@@ -14,6 +14,8 @@ Derleme tarihi: 12 Ekim 2026. Ölçümler `scripts/olcum.py` ile alındı.
 7. Test sonuçları (docs/TEST_SONUCLARI.md, tamamı)
 8. Akıllı kurallar: korelasyon ve bağlama duyarlı kural motoru (15 Ekim 2026 eki)
 9. Güvenlik: kimlik doğrulama ve yetkilendirme (15 Ekim 2026 eki)
+10. Donanım ve firmware (27 Ekim 2026 eki)
+11. Cihaz sağlığı (2 Aralık 2026 eki)
 
 ---
 
@@ -548,6 +550,7 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
 | T16 | Duman/gaz eşik aşımı (MQ-2, gerçek donanım) — 23 Kasım 2026 | ısınma sonrası temiz hava → bütan gazı | temizde alarm yok, gazda 1800 eşiği aşılınca yüksek uyarı | temizde ham ~300; gazda 2831 → #2425 yüksek - "Duman/gaz eşiği aşıldı" (17:51:04); 1292'ye inince #2432 bilgi - "normale döndü" | BAŞARILI |
 | T17 | Hareket olay kenarı ve bekleme — 23 Kasım 2026 | hareket 0 → 1; 5 kez 1 → 1; 5 sn sonra 0 → 1; 30 sn sonra 0 → 1; `hareket_gecisi` birim testi | yalnızca 0 → 1'de olay, sürerken olay yok, düğüm başına 30 sn içinde yeni olay yok, seviye moda göre | 6/6 kontrol geçti (orta, tek olay; bekleme içinde 0, sonra 1 olay; birim testi 10/10 adım) | BAŞARILI |
 | T18 | Çevrimdışı toleransı — 23 Kasım 2026 | LWT → ~1 sn sonra online; LWT → geri gelmez | 10 sn içinde geri gelirse olay yok; gelmezse süre dolunca tek uyari | 4/4 kontrol geçti (kısa kopmada 12 sn olay yok; gerçek kopmada 10,3 sn'de tek olay) | BAŞARILI |
+| T20 | Cihaz sağlığı — 2 Aralık 2026 | .../saglik mesajı (geçerli, bozuk, sözleşme dışı alanlı), 10 ölçüm, LWT kopması, zayıf sinyal dizileri | kayıt + REST + WS "saglik"; ssid/parola saklanmaz; kopma sayısı +1; 180 sn zayıf sinyalde tek uyari, 1 saat içinde tekrar yok | 17/17 kontrol geçti | BAŞARILI |
 
 #### Notlar
 - Testler test_dugum düğümü ile yapıldı; çalışma sonunda bu düğümün kayıtları
@@ -711,6 +714,14 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
   bağlanıp online → 12 sn boyunca çevrimdışı olayı yok, panel çevrimiçi. b) aynı kopma,
   geri bağlanmadan: 5 sn'de olay yok, 10,3 sn'de tek "uyari - Cihaz çevrimdışı".
   T7 (LWT'nin panele 0,0 sn'de yansıması) değişmedi.
+- T20 (2 Aralık 2026): T1-T12, T17, T18 ve T20 tek çalıştırmada başarılı (16/16). Çalıştırma
+  yalıtılmış ortamda yapıldı: geçici broker, geçici backend (port 8000) ve kampus.db'nin
+  kopyası, e-posta kapalı; gerçek veritabanının özeti (SHA-256) önce ve sonra aynı.
+  T13-T16 elle yapılan donanım testleridir, tekrarlanmadı. Zayıf sinyal süresi (180 sn) canlı
+  beklenmedi: saf kural fonksiyonu ve saati taklit edilen süreç içi çağrıyla doğrulandı.
+  Panel tarayıcıda sahte dugum2 ve dugum3 ile kontrol edildi (masaüstü ve 375 px, WebSocket
+  güncellemesi, konsol hatası yok). Firmware 1.2.0 derlendi; **karta yüklenmedi ve gerçek
+  kartla 5 dakikalık izleme yapılmadı** (kart bağlı değildi).
 
 ---
 
@@ -919,3 +930,23 @@ Durum (23.11.2026): üç sensör açık ve gerçek donanımla doğrulandı. Ger�
 kart 27 kez bağlantıyı yenileyip 1–2 sn'de geri bağlanıyordu (yayın
 zaman aşımı) — aynı gün çözüldü, yukarıdaki tablo. Kablolama sorunları için `TESHIS_MODU`
 (ağsız, GPIO 1–14 dijital + GPIO 1–10 analog, 500 ms).
+
+## 11. Cihaz sağlığı (2 Aralık 2026 eki)
+
+Her düğüm bağlanınca ve 30 sn'de bir `.../saglik` yayınlar: RSSI, çalışma süresi, boş
+bellek, firmware sürümü, IP, son yeniden başlatma nedeni. SSID ve parola yayınlanmaz;
+backend sözleşme dışı alanları saklamaz (T20). Ayrıntı: SOZLESMELER.md §3, §4, §6.3.
+
+| Parça | Ne eklendi |
+|---|---|
+| Firmware 1.2.0 | `saglikYayinla()`; uptime `esp_timer` ile (millis 49 günde taşar) |
+| Sahte üreteç | aynı mesaj, temsili değerler (IP: RFC 5737 belge adresleri) |
+| Backend | `app/saglik.py`, `saglik_gecmis` tablosu (7 gün), iki REST ucu, WS `saglik` |
+| Kural | 180 sn kesintisiz < -80 dBm → tek `uyari`; -75'te normale döner; uyarılar arası en az 1 saat |
+| Panel | "Cihaz sağlığı" bölümü: düğüm kartları, sinyal çubukları, ~1 saatlik sinyal grafiği |
+
+Tasarım kararları: kopma sayısı ek tablo yerine mevcut `durum=offline` kayıtlarından
+hesaplanır; mesaj hızı bellekte tutulur (her mesajda ek disk yazması yok).
+
+**Açık iş:** firmware 1.2.0 derlendi (Flash %57,8, RAM %16,5) ama karta yüklenmedi; gerçek
+kartla 5 dakikalık izleme yapılmadı. Yukarıdaki doğrulama sahte düğümlerledir.

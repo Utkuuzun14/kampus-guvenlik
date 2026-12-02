@@ -38,6 +38,7 @@ Kök önek: `kampus/guvenlik`. Her sensör düğümünün bir `dugum_id`'si vard
 | `kampus/guvenlik/<dugum_id>/duman`   | yukarı | ESP32 | MQ-2 duman/gaz seviyesi |
 | `kampus/guvenlik/<dugum_id>/alev`    | yukarı | ESP32 | KY-026 alev durumu |
 | `kampus/guvenlik/<dugum_id>/durum`   | yukarı | ESP32 | Cihaz çevrimiçi/çevrimdışı (LWT bunu kullanır) |
+| `kampus/guvenlik/<dugum_id>/saglik`  | yukarı | ESP32 | Cihaz sağlığı (bağlanınca ve 30 sn'de bir) |
 | `kampus/guvenlik/<dugum_id>/alarm`   | aşağı  | backend | Merkezi servisin ürettiği alarm kararı |
 
 Demo kontrol konusu (yalnızca sahte üreteç ve `scripts/senaryo.py`; backend dinlemez,
@@ -86,6 +87,20 @@ kullanılır ki backend tek tip işlesin ve ileride alan eklenebilsin.
   Yük bağlanırken sabitlendiği için `zaman` 0'dır; backend geliş anını yazar.
   Temiz kapanışta düğüm "offline"ı kendisi yayınlar, ardından DISCONNECT gönderir.
 
+### Cihaz sağlığı — `.../saglik`
+```json
+{ "dugum": "dugum1", "rssi": -61, "uptime": 3700, "bos_bellek": 181234, "surum": "1.2.0",
+  "ip": "192.168.1.18", "yeniden_baslatma": "guc", "zaman": 1730000000 }
+```
+- QoS 1, retain yok. **SSID ve parola yayınlanmaz.** Backend yalnızca bu alanları saklar;
+  başka alan gelse de yok sayar.
+- `rssi`: dBm (-127…-1) · `uptime`: açılıştan beri saniye · `bos_bellek`: bayt ·
+  `surum`: firmware sürümü (`FIRMWARE_SURUM`) · `ip`: bağlı ağdaki adres
+- `yeniden_baslatma`: `guc` | `harici` | `yazilim` | `panik` | `watchdog` | `uyku` |
+  `gerilim` | `bilinmiyor`
+- Türü/aralığı bozuk alan `null` kaydedilir; hiç geçerli alan yoksa mesaj yok sayılır.
+- Kayıt zamanı daima sunucuya varış anıdır (cihaz saati kullanılmaz).
+
 Ortak alanlar:
 - `dugum` (string): hangi düğüm
 - `zaman` (int): Unix zaman damgası (saniye). Kart RTC yoksa 0 gönderir,
@@ -106,6 +121,8 @@ aşamasında güncellenebilir (yapılandırma dosyasından okunur).
 | Alev | KY-026 | `0 → 1` geçişi | kritik | Olay kaydı + alarm konusu + e-posta (öncelikli) |
 | Alev söndü | KY-026 | `1 → 0` geçişi | bilgi | Olay kaydı |
 | Cihaz çevrimdışı | ESP32 | `durum == "offline"` (LWT veya temiz kapanış) ve `CEVRIMDISI_TOLERANS_SN` (10) içinde `online` gelmedi | uyari | Olay kaydı + panelde "çevrimdışı" işareti |
+| Zayıf sinyal | ESP32 | `SINYAL_SURE_SN` (180) boyunca kesintisiz `rssi < SINYAL_ZAYIF_DBM` (-80) | uyari | Olay kaydı |
+| Sinyal normale döndü | ESP32 | uyarıdayken `rssi >= SINYAL_NORMAL_DBM` (-75) | bilgi | Olay kaydı |
 | Yangın teyidi | korelasyon | aynı düğümde duman alarmı + alev, `KORELASYON_PENCERE_SN` içinde | kritik | Ayrı bileşik olay + alarm konusu + e-posta ("YANGIN TEYİTLİ") |
 
 Alarm seviyeleri: `bilgi < uyari < orta < yuksek < kritik`
@@ -122,6 +139,7 @@ bunu rozet olarak gösterir. Kod: `backend/app/kurallar.py`.
 | duman | normal → `> 1800` / alarmda → `< 1600` | — | yuksek / bilgi | `histerezis` |
 | alev | `0 → 1` / `1 → 0` | — | kritik / bilgi | `histerezis` |
 | durum | `offline`, 10 sn içinde `online` yok | — | uyari | `baglanti` |
+| sinyal | 180 sn `< -80` dBm / uyarıdayken `>= -75` | — | uyari / bilgi | `sinyal` |
 | yangin_teyit | duman alarmı + alev, pencere içinde | — | kritik | `korelasyon` |
 
 Eski kayıtlarda `kural` boştur (NULL); panel rozet göstermez.
@@ -188,6 +206,10 @@ Hareket mesajı uygulanan kuralı da yazar: `Hareket algılandı · gece modu`,
   düğüm `CEVRIMDISI_TOLERANS_SN` (10 sn) içinde `online` yayınlarsa (kısa yeniden
   bağlanma) olay üretilmez, gelmezse süre dolunca tek `uyari` olayı yazılır.
   Ölçüm (`sensor_gecmis`) ve panel durumu yine anında güncellenir. 0 = hemen olay.
+- Zayıf sinyal: uyarı bir kez üretilir; sinyal -75 dBm'ye dönmeden tekrarlanmaz ve son
+  uyarıdan `SINYAL_BEKLEME_SN` (3600) geçmeden yenisi üretilmez (backend yeniden başlasa da;
+  son uyarı `olaylar`'dan okunur). Arada tek bir ölçüm -80 ve üstündeyse ya da iki ölçüm arası
+  `SAGLIK_ARA_SN`'yi (90) aşarsa süre baştan sayılır. Saf fonksiyon: `saglik.sinyal_gecisi`.
 - Eşikler `.env`: `ESIK_DUMAN` (1800), `ESIK_DUMAN_NORMAL` (1600), `HAREKET_BEKLEME_SN` (30),
   `CEVRIMDISI_TOLERANS_SN` (10).
 - Sessiz kalan (mesaj göndermeyen) düğüm olay üretmez; panelde `/api/dugumler`
@@ -204,7 +226,7 @@ Her anlamlı olay (alarm dahil) buraya bir satır olarak yazılır.
 |-------|-----|----------|
 | `id` | INTEGER PK | otomatik artan |
 | `dugum` | TEXT | hangi düğüm |
-| `sensor` | TEXT | hareket / duman / alev / durum |
+| `sensor` | TEXT | hareket / duman / alev / durum / sinyal |
 | `deger` | INTEGER | okunan değer |
 | `seviye` | TEXT | bilgi/uyari/orta/yuksek/kritik |
 | `mesaj` | TEXT | insan-okur açıklama ("Alev algılandı") |
@@ -216,7 +238,7 @@ Her anlamlı olay (alarm dahil) buraya bir satır olarak yazılır.
 | `mudahale_zaman` | REAL NULL | sunucu saati |
 | `cozuldu_zaman` | REAL NULL | sunucu saati |
 | `not_metni` | TEXT NULL | son adımın notu |
-| `kural` | TEXT NULL | olayı üreten kural (§4 kural tablosu): `histerezis`, `mesai`, `mesai_disi`, `gece_modu`, `korelasyon`, `baglanti` |
+| `kural` | TEXT NULL | olayı üreten kural (§4 kural tablosu): `histerezis`, `mesai`, `mesai_disi`, `gece_modu`, `korelasyon`, `baglanti`, `sinyal` |
 | `iliskili` | TEXT NULL | bileşik olayı tetikleyen olay id'leri, JSON liste (ör. `"[412, 413]"`); API'de dizi olarak döner |
 
 `sensor` alanı bileşik olayda `yangin_teyit` olur (§4).
@@ -294,6 +316,17 @@ Ham sensör okumaları (grafik/trend için). Opsiyonel ama trend analizi için f
 | `deger` | INTEGER | okuma |
 | `zaman` | INTEGER | Unix zaman damgası |
 
+### Tablo: `saglik_gecmis`
+Sağlık mesajları. `SAGLIK_GECMIS_GUN` (7) günden eski kayıtlar yeni kayıt yazılırken silinir.
+
+| Sütun | Tip | Açıklama |
+|-------|-----|----------|
+| `id` | INTEGER PK | otomatik artan |
+| `dugum` | TEXT | düğüm |
+| `rssi`, `uptime`, `bos_bellek` | INTEGER NULL | §3 |
+| `surum`, `ip`, `yeniden_baslatma` | TEXT NULL | §3 |
+| `zaman` | INTEGER | sunucuya varış anı |
+
 ---
 
 ## 6. Backend API sözleşmesi (React'in kullanacağı)
@@ -312,6 +345,7 @@ ister; yoksa/bozuksa/süresi dolmuşsa 401, rol yetmiyorsa 403 (§9).
 - `GET /api/durum` → dugum1 durumu ve duman eşiği (`esik_duman`); eski uç, geriye uyumluluk için
 - `GET /api/dugumler` → bilinen tüm düğümler (aşağıda)
 - `GET /api/gecmis?sensor=duman&dugum=dugum1&limit=50` → bir sensörün son ham okumaları (eski → yeni)
+- `GET /api/cihaz-sagligi`, `GET /api/cihaz-sagligi/{dugum}/gecmis` → cihaz sağlığı (§6.3)
 - `GET /api/saglik` (token istemez) → `{"durum": "calisiyor", "mqtt": "bagli" | "kopuk"}`.
   `mqtt`, backend'in broker bağlantısıdır; paneldeki "Broker" ışığı buna bakar.
   Tek bir düğümün kopması bu değeri etkilemez.
@@ -366,6 +400,11 @@ başlar) tüm bağlı istemcilere:
 ```json
 { "tip": "mod", "veri": { "mod": "otomatik", "etkin_mod": "gece", "aciklama": "...",
                          "degistiren": "Ayşe K.", "degistirme_zaman": 1792063534.57 } }
+```
+
+Her sağlık mesajında (§6.3'teki özet nesnesi, `konum` ve `cevrimici` hariç):
+```json
+{ "tip": "saglik", "veri": { "dugum": "dugum1", "son": { ... }, ... } }
 ```
 
 ### 6.1 Olay yaşam döngüsü (alarm onaylama)
@@ -454,6 +493,26 @@ Başarılı geçişten sonra `olay_guncelleme` WS mesajı yayınlanır.
 Değer değiştiyse `degistiren`/`degistirme_zaman` güncellenir ve WS `{"tip": "mod"}`
 yayınlanır; aynı değer tekrar gönderilirse ikisi de olmaz.
 
+### 6.3 Cihaz sağlığı uçları
+
+**`GET /api/cihaz-sagligi`** (operatör ve admin) → `/api/dugumler` listesi + sağlık mesajı
+göndermiş düğümler. (`/api/saglik` ayrıdır: servisin kendisinin durumu.)
+```json
+[{ "dugum": "dugum1", "konum": "Ana Bina · A Kanadı", "cevrimici": true,
+   "son": { "rssi": -61, "uptime": 3700, "bos_bellek": 181234, "surum": "1.2.0",
+            "ip": "192.168.1.18", "yeniden_baslatma": "guc", "zaman": 1730000000 },
+   "son_gorulme": 1730000012, "kopma_24s": 2, "dakikadaki_mesaj": 62 }]
+```
+- `son`: son sağlık kaydı; hiç yoksa `null`.
+- `son_gorulme`: düğümün kendisinden gelen son mesaj (ölçüm ya da sağlık; LWT sayılmaz).
+- `kopma_24s`: son 24 saatteki `durum=offline` kayıtları (LWT ve temiz kapanış; 10 sn
+  toleransla olay üretmeyen kısa kopmalar da sayılır).
+- `dakikadaki_mesaj`: düğümün son 60 sn'de yayınladığı mesaj (bellekte; backend yeniden
+  başlayınca 60 sn boyunca eksik olur).
+
+**`GET /api/cihaz-sagligi/{dugum}/gecmis?limit=120`** → `son` biçiminde kayıtlar
+(eski → yeni); `limit` 1–2880, dışı 422.
+
 ---
 
 ## 7. Güvenlik kararları
@@ -516,7 +575,7 @@ Kullanıcı yoksa backend açılışta `Henüz kullanıcı yok: python scripts/k
 |---|---|---|---|
 | `GET /api/saglik`, `POST /api/giris` | ✓ | ✓ | ✓ |
 | `GET /api/ben` | 401 | ✓ | ✓ |
-| Tüm okuma uçları (`/api/olaylar*`, `/api/dugumler`, `/api/gecmis`, `/api/durum`, `/api/istatistik/mudahale`, `GET /api/ayarlar/mod`) | 401 | ✓ | ✓ |
+| Tüm okuma uçları (`/api/olaylar*`, `/api/dugumler`, `/api/gecmis`, `/api/durum`, `/api/istatistik/mudahale`, `GET /api/ayarlar/mod`, `/api/cihaz-sagligi*`) | 401 | ✓ | ✓ |
 | `PATCH /api/olaylar/{id}/durum` (alarm ilerletme) | 401 | ✓ | ✓ |
 | `WS /ws?token=` | 4401 | ✓ | ✓ |
 | `PUT /api/ayarlar/mod` (güvenlik modu) | 401 | **403** | ✓ |

@@ -32,7 +32,13 @@ function SinyalCubuklari({ rssi, soluk }) {
 // Son ~1 saatin sinyal geçmişi; kesik çizgi zayıf sinyal eşiği
 function SinyalGrafigi({ veri, dugum }) {
   const noktalar = veri.filter((o) => o.rssi != null);
-  if (noktalar.length < 2) return <div className="sinyal-grafik bos">Sinyal geçmişi birikiyor</div>;
+  if (noktalar.length < 2) {
+    return (
+      <div className="sinyal-grafik bos">
+        {noktalar.length ? "Sinyal geçmişi birikiyor" : "Sinyal geçmişi yok"}
+      </div>
+    );
+  }
   const ilk = noktalar[0].zaman;
   const sure = Math.max(1, noktalar[noktalar.length - 1].zaman - ilk);
   const parcalar = [];
