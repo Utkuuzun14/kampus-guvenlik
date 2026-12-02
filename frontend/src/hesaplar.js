@@ -82,6 +82,23 @@ export function sureBicim(sn) {
   return `${Math.floor(t / 3600)} sa${dk ? ` ${dk} dk` : ""}`;
 }
 
+// 93784 → "1 g 2 sa"; bir günden kısaysa sureBicim
+export function calismaSuresi(sn) {
+  if (sn == null || sn < 86400) return sureBicim(sn);
+  const sa = Math.floor((sn % 86400) / 3600);
+  return `${Math.floor(sn / 86400)} g${sa ? ` ${sa} sa` : ""}`;
+}
+
+// RSSI (dBm) → 0-4 çubuk ve sözlü karşılığı
+export function sinyalSeviyesi(rssi) {
+  if (rssi == null) return { cubuk: 0, ad: "Bilinmiyor" };
+  if (rssi >= -55) return { cubuk: 4, ad: "Çok iyi" };
+  if (rssi >= -67) return { cubuk: 3, ad: "İyi" };
+  if (rssi >= -75) return { cubuk: 2, ad: "Orta" };
+  if (rssi >= -80) return { cubuk: 1, ad: "Düşük" };
+  return { cubuk: 1, ad: "Zayıf" };
+}
+
 // Alarm bandındaki olay: çözülmemiş kritik/yüksek olaylardan en ağırı; kritiklerde
 // yangın teyidi tekil alevden önce gelir; eşitse en yenisi.
 // Zaman penceresi yok; olay çözülünce bant kaybolur.

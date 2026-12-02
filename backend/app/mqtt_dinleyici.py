@@ -9,11 +9,13 @@ import time
 import threading
 import paho.mqtt.client as mqtt
 
-from app import bildirim, config, kurallar, veritabani
+from app import bildirim, config, kurallar, saglik, veritabani
 
 # Yeni bir olay oluştuğunda haber verilecek dış fonksiyon (main.py bağlayacak).
 # WebSocket ile React'e canlı iletim için kullanılacak. Şimdilik None.
 olay_geri_cagirma = None
+# Yeni sağlık özeti geldiğinde çağrılır (main.py → WebSocket "saglik")
+saglik_geri_cagirma = None
 
 # Backend'in broker bağlantısı (/api/saglik bunu döndürür)
 bagli = False
@@ -60,6 +62,10 @@ def _on_message(client, userdata, msg):
         return
 
     dugum, sensor = _dugum_cikar(msg.topic)
+    if sensor == "saglik":
+        saglik.mesaj_geldi(dugum)
+        _saglik_isle(client, dugum, veri)
+        return
     # durum mesajlarında alan adı 'durum', diğerlerinde 'deger'
     if sensor == "durum":
         durum_metin = veri.get("durum", "online")
@@ -67,6 +73,8 @@ def _on_message(client, userdata, msg):
     else:
         deger = veri.get("deger", 0)
     zaman = veri.get("zaman") or int(time.time())
+    if not (sensor == "durum" and deger == 0):  # offline'ı (LWT) broker yayınlar
+        saglik.mesaj_geldi(dugum)
 
     # Ham okumayı geçmişe yaz (trend için)
     try:
@@ -97,6 +105,32 @@ def _on_message(client, userdata, msg):
         print(f"[KORELASYON] {dugum}: yangın teyitli, ilişkili olaylar {iliskili}")
         _olay_isle(client, dugum, "yangin_teyit", duman, "kritik",
                    kurallar.teyit_mesaji(dugum), zaman, "korelasyon", iliskili)
+
+
+def _saglik_isle(client, dugum, veri):
+    """Sağlık mesajı: kaydet, zayıf sinyal kuralı, canlı ilet."""
+    try:
+        kayit = saglik.isle(dugum, veri)
+    except Exception as e:
+        print(f"[DB] sağlık kaydı hatası: {e}")
+        return
+    if kayit is None:
+        print(f"[SAGLIK] {dugum}: geçersiz mesaj yok sayıldı")
+        return
+    print(f"[SAGLIK] {dugum} rssi={kayit['rssi']} uptime={kayit['uptime']} "
+          f"bellek={kayit['bos_bellek']}")
+    try:
+        karar = None
+        if kayit["rssi"] is not None:
+            karar = saglik.sinyal_degerlendir(dugum, kayit["rssi"])
+        if karar:
+            seviye, mesaj = karar
+            _olay_isle(client, dugum, "sinyal", kayit["rssi"], seviye, mesaj,
+                       kayit["zaman"], "sinyal")
+        if saglik_geri_cagirma:
+            saglik_geri_cagirma(saglik.ozet(dugum, kayit))
+    except Exception as e:
+        print(f"[SAGLIK] {dugum}: işleme hatası: {e}")
 
 
 def _durum_isle(client, dugum, deger, zaman):

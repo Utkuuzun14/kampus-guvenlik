@@ -4,7 +4,7 @@ Veritabanı sıfırlama aracı (sunum öncesi temiz başlangıç).
 1. backend/kampus.db'nin yedeğini alır: backend/yedekler/kampus_YYYYMMDD_HHMM.db
    (SQLite yedekleme API'si; backend açıkken de tutarlı bir kopya üretir)
 2. Tablo başına kayıt sayılarını gösterir, "EVET" yazılmasını ister
-3. olaylar, olay_adimlari, sensor_gecmis ve giris_kayitlari tablolarını boşaltır, id
+3. olaylar, olay_adimlari, sensor_gecmis, saglik_gecmis ve giris_kayitlari tablolarını boşaltır, id
    sayaçlarını sıfırlar, VACUUM yapar. Tablo yapısına (sütunlar, indeksler) dokunmaz.
    kullanicilar ve ayarlar tabloları KORUNUR (hesaplar ve güvenlik modu silinmez).
 
@@ -28,8 +28,8 @@ BACKEND_DIZINI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", 
 sys.path.insert(0, BACKEND_DIZINI)
 from app import config  # noqa: E402
 
-# olay_adimlari / giris_kayitlari eski veritabanında henüz olmayabilir (backend açılışta oluşturur)
-TABLOLAR = ("olaylar", "olay_adimlari", "sensor_gecmis", "giris_kayitlari")
+# olay_adimlari / saglik_gecmis / giris_kayitlari eski veritabanında henüz olmayabilir (backend açılışta oluşturur)
+TABLOLAR = ("olaylar", "olay_adimlari", "sensor_gecmis", "saglik_gecmis", "giris_kayitlari")
 KORUNAN = "kullanicilar"  # hiçbir zaman silinmez
 DENEME = 5          # kilitliyse kaç kez denensin
 BEKLEME_SN = 2      # denemeler arası bekleme
@@ -135,7 +135,7 @@ def bosalt(yol):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="olaylar, olay_adimlari, sensor_gecmis ve giris_kayitlari "
+    ap = argparse.ArgumentParser(description="olaylar, olay_adimlari, sensor_gecmis, saglik_gecmis ve giris_kayitlari "
                                              "tablolarını yedekleyip boşaltır (kullanicilar korunur)")
     ap.add_argument("--evet", action="store_true", help="onay sormadan çalış")
     arg = ap.parse_args()

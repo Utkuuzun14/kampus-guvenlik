@@ -24,6 +24,7 @@
 
 // --- Zamanlama ---
 #define YAYIN_ARALIGI_MS  3000UL   // sahte_veri.py YAYIN_ARALIGI = 3 sn
+#define SAGLIK_ARALIGI_MS 30000UL  // .../saglik mesajı (sahte_veri.py SAGLIK_ARALIGI)
 #define ISINMA_MS         60000UL  // PIR ve MQ-2 ilk 60 sn yayınlanmaz
 
 // Yalnızca LED'in "alarm" yanıp sönmesi için (karar backend'de verilir, §4).

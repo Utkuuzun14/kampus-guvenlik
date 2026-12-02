@@ -1,5 +1,5 @@
 """
-Test senaryoları scripti (rapor Tablo 6, T1-T12, T17-T18; T13-T16 elle donanım testi).
+Test senaryoları scripti (rapor Tablo 6, T1-T12, T17-T18, T20; T13-T16 elle donanım testi).
 Her senaryo için broker'a kontrollü mesaj gönderir, backend'in olayı doğru
 işleyip işlemediğini API üzerinden doğrular. T6 (e-posta) gerçek mail
 göndermez: SMTP taklit edilir, MQTT işleyicisi süreç içinde çağrılır.
@@ -18,6 +18,8 @@ bağlanan düğüm için çevrimdışı olayı üretilmediğini doğrular.
 Hareket bekleme süresi canlı backend'de geçerli olduğundan hareket gönderen
 testler (hareket_tetikle) önce 0 gönderir, gerekirse bekleme süresini bekler;
 script bu yüzden ~1-2 dk daha uzun sürer.
+T20, cihaz sağlığını doğrular: kayıt, REST uçları, WS "saglik", bozuk mesaj, mesaj
+hızı, kopma sayısı ve zayıf sinyal kuralı.
 API korumalı olduğundan script başta veritabani modülüyle rastgele adlı ve
 parolalı geçici bir admin ve operatör oluşturup giriş yapar; istekler varsayılan
 olarak admin token'ıyla, T9/T12'deki durum geçişleri operatör token'ıyla yapılır.
@@ -61,7 +63,7 @@ import sahte_veri  # noqa: E402  (aynı dizin: LWT'li client ve kopma fonksiyonu
 API = "http://127.0.0.1:8000"
 WS_URL = "ws://127.0.0.1:8000/ws"
 DUGUM = "test_dugum"
-TABLOLAR = ("olaylar", "sensor_gecmis")
+TABLOLAR = ("olaylar", "sensor_gecmis", "saglik_gecmis")
 ROL_AD = {"admin": "Admin", "operator": "Operatör"}
 
 # api_istek / ws_adresi'nin varsayılan token'ı (main() geçici admin'inkini koyar)
@@ -103,7 +105,8 @@ def test_verisini_temizle(baslangic):
         conn.close()
     print(f"\nTemizlik: {DUGUM} kayıtları silindi "
           f"(olaylar: {silinen['olaylar']}, olay_adimlari: {silinen.get('olay_adimlari', 0)}, "
-          f"sensor_gecmis: {silinen['sensor_gecmis']})")
+          f"sensor_gecmis: {silinen['sensor_gecmis']}, "
+          f"saglik_gecmis: {silinen['saglik_gecmis']})")
 
 
 def mqtt_baglan():
@@ -586,6 +589,140 @@ def test_cevrimdisi_tolerans():
             client.loop_stop()
 
     basarili = bool(kontroller) and all(kontroller)
+    print(f"    {'✓ BAŞARILI' if basarili else '✗ BAŞARISIZ'}")
+    return basarili
+
+
+def test_saglik(client):
+    """T20: .../saglik → kayıt + REST + WS; kopma ve mesaj sayısı; zayıf sinyal kuralı."""
+    from unittest import mock
+    from app import mqtt_dinleyici, saglik
+    print(f"\n[T20] Cihaz sağlığı ({DUGUM})")
+    kontroller = []
+    uc = f"/api/cihaz-sagligi/{DUGUM}/gecmis"
+
+    def kontrol(ad, kosul):
+        print(f"    {'✓' if kosul else '✗'} {ad}")
+        kontroller.append(bool(kosul))
+
+    def ozet():
+        return next((d for d in api_istek("/api/cihaz-sagligi")[1] if d["dugum"] == DUGUM), None)
+
+    def gonder(yuk):
+        client.publish(f"kampus/guvenlik/{DUGUM}/saglik", json.dumps(yuk), qos=1)
+
+    ornek = {"dugum": DUGUM, "rssi": -61, "uptime": 3700, "bos_bellek": 181234, "surum": "1.2.0",
+             "ip": "192.0.2.20", "yeniden_baslatma": "guc", "zaman": 0,
+             "ssid": "gizli-ag", "parola": "gizli-parola"}
+    kopan = None
+    try:
+        kontrol("token'sız 401 (özet ve geçmiş)",
+                api_istek("/api/cihaz-sagligi", token=None)[0] == 401
+                and api_istek(uc, token=None)[0] == 401)
+        onceki_olay = son_olay_id()
+        with ws_baglan(ws_adresi()) as ws:
+            time.sleep(0.3)
+            gonder(ornek)
+            m = ws_mesaj_bekle(ws, lambda m: m.get("tip") == "saglik"
+                               and m["veri"]["dugum"] == DUGUM)
+        kontrol("WS 'saglik' mesajı canlı geldi", m and m["veri"]["son"]["rssi"] == -61)
+        o = ozet()
+        son = o["son"]
+        kontrol("REST özeti: rssi, uptime, bellek, sürüm, IP, neden",
+                all(son[k] == ornek[k] for k in
+                    ("rssi", "uptime", "bos_bellek", "surum", "ip", "yeniden_baslatma")))
+        kontrol("zaman sunucu saati (cihaz 0 gönderse de), son görülme güncel",
+                abs(son["zaman"] - time.time()) < 5 and abs(o["son_gorulme"] - time.time()) < 5)
+        kontrol("sözleşme dışı alanlar (ssid, parola) saklanmadı ve dönmedi",
+                "gizli-" not in json.dumps([o, api_istek(uc)[1], m]))
+
+        n = len(api_istek(uc)[1])
+        gonder([1, 2])
+        gonder({"dugum": DUGUM, "rssi": "kotu", "uptime": -5, "ip": "abc"})
+        time.sleep(1)
+        kontrol("bozuk mesajlar kaydedilmedi, backend çalışıyor",
+                len(api_istek(uc)[1]) == n and api_istek("/api/saglik")[1]["mqtt"] == "bagli")
+        gonder({**ornek, "rssi": 40})
+        time.sleep(1)
+        g = api_istek(uc)[1]
+        kontrol("aralık dışı rssi null, diğer alanlar kaydedildi",
+                len(g) == n + 1 and g[-1]["rssi"] is None and g[-1]["uptime"] == 3700)
+        kontrol("geçmiş limiti: limit=1 tek kayıt, limit=0 → 422",
+                len(api_istek(uc + "?limit=1")[1]) == 1 and api_istek(uc + "?limit=0")[0] == 422)
+
+        for _ in range(10):
+            yayinla(client, "duman", 400)
+        time.sleep(1)
+        hiz = ozet()["dakikadaki_mesaj"]
+        kontrol(f"dakikadaki mesaj sayısı son yayınları içeriyor ({hiz} ≥ 10)", hiz >= 10)
+        for _ in range(200):
+            saglik.mesaj_geldi("t20_birim")
+        for i in range(50):  # 50'sini pencerenin dışına it
+            saglik._mesajlar["t20_birim"][i] -= saglik.MESAJ_PENCERE_SN + 1
+        kontrol("60 sn penceresi (birim): 200 mesajın 50'si eski → 150",
+                saglik.dakikadaki_mesaj("t20_birim") == 150)
+
+        once = ozet()["kopma_24s"]
+        kopan = sahte_veri.istemci_olustur(DUGUM, client_id="test-lwt")
+        sahte_veri.durum_yayinla(kopan, DUGUM, online=True).wait_for_publish(2)
+        time.sleep(0.5)
+        sahte_veri.baglantiyi_kopar(kopan)
+        kopan = None
+        durum_bekle(lambda d: d["son_durum"] == "offline")
+        kontrol("LWT kopması 24 saatlik sayacı 1 artırdı", ozet()["kopma_24s"] == once + 1)
+        # Çevrimdışı toleransı dolmadan geri gel: olay oluşmasın
+        kopan = sahte_veri.istemci_olustur(DUGUM, client_id="test-lwt")
+        sahte_veri.durum_yayinla(kopan, DUGUM, online=True).wait_for_publish(2)
+
+        for _ in range(5):
+            gonder({**ornek, "rssi": -85})
+        time.sleep(1.5)
+        kontrol("anlık zayıf sinyal (canlı, 5 mesaj): olay yok",
+                not [x for x in yeni_olaylar(onceki_olay) if x["sensor"] == "sinyal"])
+    except Exception as e:
+        print(f"    ✗ hata: {e!r}")
+        kontroller.append(False)
+    finally:
+        if kopan:
+            kopan.disconnect()
+            kopan.loop_stop()
+
+    # Saf kural: (saniye, rssi, beklenen)
+    ayar = {"zayif": -80, "normal": -75, "sure": 180, "bekleme": 3600, "ara": 90}
+
+    def dizi(adimlar):
+        durum = {}
+        return all(saglik.sinyal_gecisi(durum, r, t, **ayar) == b for t, r, b in adimlar)
+
+    surekli = [(t, -85, "zayif" if t == 180 else None) for t in range(0, 601, 30)]
+    kontrol("180 sn kesintisiz < -80 → tek uyarı; sürerken ve -78'de tekrar yok; -74'te normal",
+            dizi(surekli + [(630, -78, None), (660, -85, None), (690, -74, "normal")]))
+    kontrol("tam -80 zayıf sayılmaz; arada düzelen sinyal süreyi sıfırlar",
+            dizi([(t, -80, None) for t in range(0, 400, 30)])
+            and dizi([(t, -70 if t == 150 else -85, None) for t in range(0, 331, 30)]))
+    kontrol("ölçüm arası > 90 sn (düğüm kopuk) süreyi baştan başlatır",
+            dizi([(0, -85, None), (60, -85, None), (300, -85, None), (330, -85, None)]))
+    kontrol("normale dönüp yeniden zayıflasa da 1 saat dolmadan yeni uyarı yok, dolunca var",
+            dizi(surekli + [(630, -70, "normal")]
+                 + [(t, -85, None) for t in range(660, 3780, 30)] + [(3780, -85, "zayif")]))
+
+    # Kural → olay (süreç içi, sahte olay yazıcı)
+    saat, uretilen = [1000.0], []
+    with mock.patch.object(saglik, "_saat", lambda: saat[0]), \
+            mock.patch.object(saglik, "_sinyal", {}), \
+            mock.patch.object(veritabani, "saglik_ekle"), \
+            mock.patch.object(veritabani, "son_olay_zamani", return_value=None), \
+            mock.patch.object(mqtt_dinleyici, "_olay_isle", lambda c, *a: uretilen.append(a)), \
+            mock.patch("builtins.print"):
+        for _ in range(20):
+            mqtt_dinleyici._saglik_isle(None, DUGUM, {**ornek, "rssi": -86})
+            saat[0] += 30
+    kontrol("10 dk boyunca -86 dBm: tek 'uyari' olayı (sensor=sinyal, kural=sinyal)",
+            len(uretilen) == 1 and uretilen[0][1:4] == ("sinyal", -86, "uyari")
+            and uretilen[0][6] == "sinyal")
+
+    basarili = all(kontroller)
+    print(f"    {sum(kontroller)}/{len(kontroller)} kontrol")
     print(f"    {'✓ BAŞARILI' if basarili else '✗ BAŞARISIZ'}")
     return basarili
 
@@ -1163,13 +1300,14 @@ def testleri_calistir(client, baslangic, oturum):
     sonuclar.append(("T12", "Kimlik doğrulama / yetki", test_kimlik(client, oturum)))
     sonuclar.append(("T17", "Hareket kenarı + bekleme", test_hareket_kenar(client)))
     sonuclar.append(("T18", "Çevrimdışı toleransı", test_cevrimdisi_tolerans()))
+    sonuclar.append(("T20", "Cihaz sağlığı", test_saglik(client)))
 
     # Özet
     print("\n" + "=" * 60)
     print("ÖZET")
     print("=" * 60)
     sira = ["T1", "T2", "T2b", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12",
-            "T17", "T18"]
+            "T17", "T18", "T20"]
     for no, ad, sonuc in sorted(sonuclar, key=lambda x: sira.index(x[0])):
         if sonuc is True:
             durum = "BAŞARILI"

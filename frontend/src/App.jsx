@@ -14,8 +14,10 @@ import OlayTablosu from "./components/OlayTablosu";
 import OlayDetay from "./components/OlayDetay";
 import GirisEkrani from "./components/GirisEkrani";
 import Kullanicilar from "./components/Kullanicilar";
+import CihazSagligi from "./components/CihazSagligi";
 import useDugumler, { useDumanSerisi } from "./hooks/useDugumler";
 import { useMudahaleIstatistigi, olayGetir } from "./hooks/useOlayDurumu";
+import useCihazSagligi from "./hooks/useCihazSagligi";
 import useGuvenlikModu from "./hooks/useGuvenlikModu";
 import useOturum from "./hooks/useOturum";
 import { apiFetch, oturumDusur, wsAdresi, WS_YETKISIZ } from "./api";
@@ -54,6 +56,7 @@ function Panel({ kullanici, onCikis }) {
   const yenidenBaglanRef = useRef(null);
   const [istatistik, istatistikYenile] = useMudahaleIstatistigi();
   const mod = useGuvenlikModu();
+  const saglik = useCihazSagligi();
 
   // Detaydaki ilişkili olay bağlantısı: listede varsa oradan, yoksa API'den
   const iliskiliAc = async (id) => {
@@ -139,6 +142,7 @@ function Panel({ kullanici, onCikis }) {
 
       ws.onopen = () => {
         setBaglanti("canli");
+        saglik.yenile();
         mod.yenile(); // kopukken kaçan mod değişikliği
       };
 
@@ -154,6 +158,8 @@ function Panel({ kullanici, onCikis }) {
             }
           } else if (mesaj.tip === "olay_guncelleme" && mesaj.veri) {
             guncellemeUygula(mesaj.veri);
+          } else if (mesaj.tip === "saglik" && mesaj.veri) {
+            saglik.uygula(mesaj.veri);
           } else if (mesaj.tip === "mod" && mesaj.veri) {
             mod.uygula(mesaj.veri);
           }
@@ -326,6 +332,9 @@ function Panel({ kullanici, onCikis }) {
               onGuncellendi={guncellemeUygula} onDetay={setSeciliOlay} />
           </div>
         </section>
+
+        <CihazSagligi saglik={saglik.liste} gecmis={saglik.gecmis} dugumler={dugumListesi}
+          simdiSn={simdiSn} />
 
         <section id="analitik" className="satir-2">
           <IsiHaritasi olaylar={analitik} simdiSn={simdiSn} limit={ANALITIK_LIMIT} />

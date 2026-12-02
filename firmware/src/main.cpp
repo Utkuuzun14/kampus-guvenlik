@@ -7,6 +7,8 @@
  *   - Ölçüm:  {"dugum","sensor","deger","zaman"}, QoS 1, retain yok
  *   - Durum:  bağlanınca {"dugum","durum":"online","zaman"}, QoS 1
  *   - LWT:    .../durum ← {"dugum","durum":"offline","zaman":0}, QoS 1, retain yok
+ *   - Sağlık: 30 sn'de bir .../saglik (RSSI, uptime, boş bellek, sürüm, IP, yeniden
+ *     başlatma nedeni); SSID ve parola yayınlanmaz
  *   - keepalive 60 sn, her 3 sn'de bir tur: duman, hareket, alev (bu sırayla)
  *   - zaman: NTP'den epoch saniye; saat gelmeden 0 (backend kendi saatini yazar)
  * Wi-Fi: iki ağ (gizli.h WIFI_*, WIFI2_*); broker adresi mDNS (<MQTT_MDNS>.local),
@@ -19,6 +21,8 @@
 #include <ESPmDNS.h>
 #include <MQTT.h>
 #include <ArduinoJson.h>
+#include <esp_system.h>
+#include <esp_timer.h>
 #include <time.h>
 
 #include "pinler.h"
@@ -44,6 +48,9 @@
 #define MQTT_MDNS ""
 #endif
 
+// Firmware değişince elle artırılır; sağlık mesajında yayınlanır
+#define FIRMWARE_SURUM "1.2.0"
+
 // sahte_veri.py'deki "sahte-<dugum>" deseninin gerçek kart karşılığı.
 // Önek farklı: sahte üreteç yanlışlıkla aynı düğümle açılırsa iki istemci
 // broker'da birbirini sürekli düşürmesin.
@@ -67,6 +74,7 @@ static WiFiClient agIstemci;
 static MQTTClient mqtt(512);
 
 static const char *KONU_DURUM = KONU_ONEK "durum";
+static const char *KONU_SAGLIK = KONU_ONEK "saglik";
 static char lwtYuku[96];
 static char istemciId[48];
 
@@ -347,7 +355,7 @@ static const char *mqttHataMetni(lwmqtt_err_t hata, lwmqtt_return_code_t kod) {
 }
 
 static bool yayinla(const char *konu, JsonDocument &doc) {
-  char yuk[160];
+  char yuk[256];
   serializeJson(doc, yuk, sizeof(yuk));
   bool ok = mqtt.publish(konu, yuk, false, 1);   // retain yok, QoS 1
   Serial.printf("[MQTT] %s %s %s\n", ok ? "->" : "!! YAYINLANAMADI", konu, yuk);
@@ -360,6 +368,41 @@ static void durumYayinla() {
   doc["durum"] = "online";
   doc["zaman"] = zamanDamgasi();
   yayinla(KONU_DURUM, doc);
+}
+
+static const char *yenidenBaslatmaNedeni() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON:   return "guc";
+    case ESP_RST_EXT:       return "harici";
+    case ESP_RST_SW:        return "yazilim";
+    case ESP_RST_PANIC:     return "panik";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:       return "watchdog";
+    case ESP_RST_DEEPSLEEP: return "uyku";
+    case ESP_RST_BROWNOUT:  return "gerilim";
+    default:                return "bilinmiyor";
+  }
+}
+
+static unsigned long sonSaglik = 0;
+
+static void saglikYayinla() {
+  sonSaglik = millis();
+  JsonDocument doc;
+  doc["dugum"] = DUGUM_ID;
+  doc["rssi"] = WiFi.RSSI();
+  doc["uptime"] = (long long)(esp_timer_get_time() / 1000000LL);  // millis() 49 günde taşar
+  doc["bos_bellek"] = ESP.getFreeHeap();
+  doc["surum"] = FIRMWARE_SURUM;
+  doc["ip"] = WiFi.localIP().toString();
+  doc["yeniden_baslatma"] = yenidenBaslatmaNedeni();
+  doc["zaman"] = zamanDamgasi();
+  yayinla(KONU_SAGLIK, doc);
+}
+
+static void saglikDongu() {
+  if (mqtt.connected() && millis() - sonSaglik >= SAGLIK_ARALIGI_MS) saglikYayinla();
 }
 
 static void olcumYayinla(const char *sensor, int deger) {
@@ -436,6 +479,7 @@ static void mqttDongu() {
     atlananAglar = 0;
     Serial.println("[MQTT] Bağlandı (LWT kuruldu: offline, QoS 1).");
     durumYayinla();
+    saglikYayinla();                 // bağlanınca hemen, sonra 30 sn'de bir
     return;
   }
   mqttHataSayisi++;
@@ -637,6 +681,7 @@ void loop() {
   mqttDongu();
   sensorTara();
   turDongu();
+  saglikDongu();
   ledGuncelle(wifiBagli() && mqtt.connected());
 #endif
 }

@@ -14,6 +14,7 @@ tetiklenir:
   - Duman eşik aşımı düğüm başına ~10-15 dk'da bir, 2-3 ölçümlük kısa bir tepe.
   - Hareket seyrektir: her 3 sn'lik turda dugum2 %10, diğerleri %5 (izinsiz
     giriş demosu senaryo.py hareket ile)
+  - Her 30 sn'de bir sağlık mesajı (.../saglik): temsili sinyal, bellek ve IP
   - dugum2 (Spor Kompleksi): en düşük duman seviyesi
   - dugum3 (Yurt Binası): 3-5 dk'da bir bağlantısı kopar (LWT tetiklenir),
     30-60 sn sonra geri bağlanıp "online" yayınlar
@@ -42,6 +43,7 @@ import paho.mqtt.client as mqtt
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 from app import config  # noqa: E402
 
+SAGLIK_ARALIGI = 30  # sn (firmware SAGLIK_ARALIGI_MS ile aynı)
 YAYIN_ARALIGI = 3  # saniye (kaç saniyede bir okuma yayınlanır)
 # Duman eşik aşımı: iki tepe arası (sn) ve tepenin süresi (ölçüm sayısı)
 DUMAN_TEPE_ARALIGI = (600, 900)
@@ -49,14 +51,16 @@ DUMAN_TEPE_OLCUM = (2, 3)
 KONTROL_KONU = "kampus/demo/{dugum}/senaryo"
 
 # Düğüm profilleri. p_hareket: her 3 sn'lik turda hareket=1 olasılığı.
+# rssi: ortalama sinyal (dBm); ip: belge amaçlı adres (RFC 5737).
 PROFILLER = {
     "dugum1": {"duman_normal": (200, 800), "duman_alarm": (1900, 3000),
-               "p_hareket": 0.05, "kopma": None},
+               "p_hareket": 0.05, "kopma": None, "rssi": -60, "ip": "192.0.2.11"},
     "dugum2": {"duman_normal": (150, 500), "duman_alarm": (1850, 2400),
-               "p_hareket": 0.10, "kopma": None},
+               "p_hareket": 0.10, "kopma": None, "rssi": -55, "ip": "192.0.2.12"},
     # kopma: (bağlı kalma sn aralığı, kopuk kalma sn aralığı)
     "dugum3": {"duman_normal": (200, 700), "duman_alarm": (1900, 2800),
-               "p_hareket": 0.05, "kopma": ((180, 300), (30, 60))},
+               "p_hareket": 0.05, "kopma": ((180, 300), (30, 60)),
+               "rssi": -71, "ip": "192.0.2.13"},
 }
 
 _yazdir_kilit = threading.Lock()
@@ -127,6 +131,12 @@ def olcum_yayinla(client, dugum, sensor, deger):
     return client.publish(_konu(dugum, sensor), json.dumps(mesaj, ensure_ascii=False), qos=1)
 
 
+def saglik_yayinla(client, dugum, rssi, uptime, bos_bellek, surum, ip, neden="guc"):
+    mesaj = {"dugum": dugum, "rssi": rssi, "uptime": uptime, "bos_bellek": bos_bellek,
+             "surum": surum, "ip": ip, "yeniden_baslatma": neden, "zaman": int(time.time())}
+    return client.publish(_konu(dugum, "saglik"), json.dumps(mesaj, ensure_ascii=False), qos=1)
+
+
 class SahteDugum(threading.Thread):
     def __init__(self, dugum, profil, dur):
         super().__init__(name=dugum, daemon=True)
@@ -140,6 +150,10 @@ class SahteDugum(threading.Thread):
         # Duman tepesi planı
         self.tepe_zamani = time.monotonic() + random.uniform(*DUMAN_TEPE_ARALIGI)
         self.tepe_kalan = 0
+        # Sağlık: başlangıç anı (uptime), yavaş gezinen sinyal, sonraki yayın
+        self.baslangic = time.monotonic()
+        self.rssi = float(profil["rssi"])
+        self.saglik_zamani = 0.0
 
     def kontrol(self, komut):
         tur = komut.get("komut")
@@ -176,6 +190,16 @@ class SahteDugum(threading.Thread):
         isaret = " (eşik üstü)" if duman > config.ESIK_DUMAN else ""
         log(self.dugum, f"-> duman={duman}{isaret} hareket={hareket} alev=0")
 
+    def saglik(self):
+        if time.monotonic() < self.saglik_zamani:
+            return
+        self.saglik_zamani = time.monotonic() + SAGLIK_ARALIGI
+        # Ortalamaya çeken rastgele yürüyüş
+        self.rssi += 0.3 * (self.p["rssi"] - self.rssi) + random.gauss(0, 1.5)
+        saglik_yayinla(self.client, self.dugum, round(self.rssi),
+                       int(time.monotonic() - self.baslangic),
+                       random.randint(176000, 184000), "sahte-1.2.0", self.p["ip"])
+
     def kopma(self, bekle):
         baglantiyi_kopar(self.client)
         log(self.dugum, f"bağlantı koptu (LWT bekleniyor), {bekle:.0f} sn sonra geri bağlanacak")
@@ -196,10 +220,12 @@ class SahteDugum(threading.Thread):
                 bekle = istek if istek is not None else random.uniform(*self.p["kopma"][1])
                 if not self.kopma(bekle):
                     return
+                self.saglik_zamani = 0.0  # kart gibi: yeniden bağlanınca hemen sağlık
                 if kopma_zamani:
                     kopma_zamani = time.monotonic() + random.uniform(*self.p["kopma"][0])
             elif time.monotonic() >= self.duraklat_bitis:
                 self.tur()
+            self.saglik()
             self.dur.wait(YAYIN_ARALIGI)
 
         # Temiz kapanış: offline bildir, DISCONNECT gönder (LWT tetiklenmez)

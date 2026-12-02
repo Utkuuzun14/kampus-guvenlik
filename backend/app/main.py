@@ -1,12 +1,12 @@
 """
 FastAPI ana uygulaması.
 - Açılışta veritabanını kurar ve MQTT dinleyiciyi arka planda başlatır.
-- REST uçları: /api/olaylar, /api/olaylar/{id}, PATCH /api/olaylar/{id}/durum,
+- REST uçları: /api/cihaz-sagligi, /api/cihaz-sagligi/{dugum}/gecmis, /api/olaylar, /api/olaylar/{id}, PATCH /api/olaylar/{id}/durum,
   /api/istatistik/mudahale, /api/durum, /api/dugumler, /api/gecmis, /api/saglik,
   GET/PUT /api/ayarlar/mod (güvenlik modu), POST /api/giris, GET /api/ben,
   /api/kullanicilar (admin)
 - /api/saglik ve /api/giris dışındaki tüm uçlar Bearer token ister (app/kimlik.py).
-- WebSocket /ws?token=...: yeni olayları, durum güncellemelerini ve güvenlik modu
+- WebSocket /ws?token=...: yeni olayları, durum güncellemelerini, cihaz sağlığını ve güvenlik modu
   değişikliklerini bağlı istemcilere canlı iletir; token geçersizse 4401 ile kapanır.
 """
 import asyncio
@@ -17,13 +17,13 @@ import time
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
-from fastapi import (APIRouter, Depends, FastAPI, HTTPException, Request, WebSocket,
+from fastapi import (APIRouter, Depends, FastAPI, HTTPException, Query, Request, WebSocket,
                      WebSocketDisconnect)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import config, kimlik, kurallar, veritabani, mqtt_dinleyici
+from app import config, kimlik, kurallar, saglik as cihaz_sagligi, veritabani, mqtt_dinleyici
 from app.kimlik import admin_gerekli, aktif_kullanici
 
 # Otomatik modda etkin mod (mesai/gece) saat ilerledikçe değişir; bu aralıkla
@@ -85,6 +85,13 @@ def _olay_geldi(olay: dict):
     asyncio.run_coroutine_threadsafe(yonetici.yayinla(mesaj), _ana_dongu)
 
 
+def _saglik_geldi(ozet: dict):
+    if _ana_dongu is None:
+        return
+    mesaj = {"tip": "saglik", "veri": ozet}
+    asyncio.run_coroutine_threadsafe(yonetici.yayinla(mesaj), _ana_dongu)
+
+
 def _mod_yaniti(bilgi):
     """kurallar.mod_bilgisi() + modu en son kimin, ne zaman değiştirdiği."""
     zaman = veritabani.ayar_getir(MOD_ZAMAN_ANAHTAR)
@@ -115,6 +122,7 @@ async def lifespan(app: FastAPI):
     _ana_dongu = asyncio.get_event_loop()
     veritabani.kur()
     mqtt_dinleyici.olay_geri_cagirma = _olay_geldi
+    mqtt_dinleyici.saglik_geri_cagirma = _saglik_geldi
     client = mqtt_dinleyici.baslat_arka_planda()
     izleyici = asyncio.create_task(_mod_izle())
     if veritabani.kullanici_sayisi() == 0:
@@ -380,6 +388,24 @@ def dugumler():
             },
         })
     return sonuc
+
+
+@korumali.get("/api/cihaz-sagligi")
+def cihaz_sagligi_listesi():
+    """Her düğümün sağlık özeti (/api/dugumler listesi + sağlık mesajı gönderenler)."""
+    bilinen = {d["id"]: d for d in dugumler()}
+    idler = list(bilinen) + sorted(set(veritabani.saglik_dugumleri()) - set(bilinen))
+    return [{**cihaz_sagligi.ozet(i),
+             "konum": config.DUGUM_KONUMLARI.get(i),
+             "cevrimici": i in bilinen and bilinen[i]["cevrimici"]}
+            for i in idler]
+
+
+@korumali.get("/api/cihaz-sagligi/{dugum}/gecmis")
+def cihaz_sagligi_gecmisi(dugum: str, limit: Annotated[int, Query(ge=1, le=2880)]
+                          = cihaz_sagligi.GECMIS_LIMIT):
+    """Düğümün son sağlık kayıtları (eski → yeni)."""
+    return veritabani.saglik_gecmis(dugum, limit)
 
 
 @korumali.get("/api/gecmis")

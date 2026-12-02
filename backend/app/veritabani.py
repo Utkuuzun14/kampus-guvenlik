@@ -108,6 +108,22 @@ def kur():
             CREATE INDEX IF NOT EXISTS ix_gecmis_dugum_sensor
             ON sensor_gecmis (dugum, sensor, id)
         """)
+        # Cihaz sağlığı (.../saglik); yeni tablo, mevcut veriye dokunmaz
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS saglik_gecmis (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                dugum TEXT NOT NULL,
+                rssi INTEGER,
+                uptime INTEGER,
+                bos_bellek INTEGER,
+                surum TEXT,
+                ip TEXT,
+                yeniden_baslatma TEXT,
+                zaman INTEGER NOT NULL
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS ix_saglik_dugum ON saglik_gecmis (dugum, id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS ix_saglik_zaman ON saglik_gecmis (zaman)")
         # Panel kullanıcıları; yeni tablolar, mevcut veriye dokunmaz
         conn.execute("""
             CREATE TABLE IF NOT EXISTS kullanicilar (
@@ -342,6 +358,69 @@ def son_okumalar():
             ") s ON g.id = s.id"
         ).fetchall()
     return [dict(s) for s in satirlar]
+
+
+# ---------------- Cihaz sağlığı ----------------
+
+_SAGLIK_ALANLARI = ("rssi", "uptime", "bos_bellek", "surum", "ip", "yeniden_baslatma", "zaman")
+
+
+def saglik_ekle(dugum, kayit):
+    """Sağlık mesajını yazar, saklama süresi dolan kayıtları siler."""
+    with baglanti() as conn:
+        conn.execute(
+            f"INSERT INTO saglik_gecmis (dugum, {', '.join(_SAGLIK_ALANLARI)}) "
+            f"VALUES (?{', ?' * len(_SAGLIK_ALANLARI)})",
+            (dugum, *(kayit[a] for a in _SAGLIK_ALANLARI)),
+        )
+        conn.execute("DELETE FROM saglik_gecmis WHERE zaman < ?",
+                     (kayit["zaman"] - config.SAGLIK_GECMIS_GUN * 86400,))
+
+
+def saglik_son(dugum):
+    """Düğümün son sağlık kaydı; yoksa None."""
+    gecmis = saglik_gecmis(dugum, 1)
+    return gecmis[0] if gecmis else None
+
+
+def saglik_gecmis(dugum, limit):
+    """Son sağlık kayıtları (eski -> yeni)."""
+    with baglanti() as conn:
+        satirlar = conn.execute(
+            f"SELECT {', '.join(_SAGLIK_ALANLARI)} FROM saglik_gecmis WHERE dugum = ? "
+            "ORDER BY id DESC LIMIT ?", (dugum, limit)).fetchall()
+    return [dict(s) for s in reversed(satirlar)]
+
+
+def saglik_dugumleri():
+    """Sağlık mesajı göndermiş düğümler."""
+    with baglanti() as conn:
+        return [s[0] for s in conn.execute("SELECT DISTINCT dugum FROM saglik_gecmis")]
+
+
+def son_gorulme(dugum):
+    """Düğümün kendisinden gelen son mesajın zamanı (ölçüm ya da sağlık; LWT sayılmaz)."""
+    with baglanti() as conn:
+        zamanlar = [s["zaman"] for s in conn.execute(
+            "SELECT zaman FROM sensor_gecmis WHERE id IN (SELECT MAX(id) FROM sensor_gecmis "
+            "WHERE dugum = ? AND NOT (sensor = 'durum' AND deger = 0) GROUP BY sensor)", (dugum,))]
+        zamanlar += [s["zaman"] for s in conn.execute(
+            "SELECT zaman FROM saglik_gecmis WHERE dugum = ? ORDER BY id DESC LIMIT 1", (dugum,))]
+    return max(zamanlar, default=None)
+
+
+def kopma_sayisi(dugum, baslangic):
+    """`baslangic`tan beri gelen offline (LWT ya da kapanış) sayısı."""
+    with baglanti() as conn:
+        return conn.execute(
+            "SELECT COUNT(*) FROM sensor_gecmis WHERE dugum = ? AND sensor = 'durum' "
+            "AND deger = 0 AND zaman >= ?", (dugum, baslangic)).fetchone()[0]
+
+
+def son_olay_zamani(dugum, sensor, seviye):
+    with baglanti() as conn:
+        return conn.execute("SELECT MAX(zaman) FROM olaylar WHERE dugum = ? AND sensor = ? "
+                            "AND seviye = ?", (dugum, sensor, seviye)).fetchone()[0]
 
 
 def ayar_getir(anahtar, varsayilan=None):

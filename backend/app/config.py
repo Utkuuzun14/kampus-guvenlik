@@ -27,6 +27,7 @@ MQTT_KONULAR = [
     ("kampus/guvenlik/+/duman", 1),
     ("kampus/guvenlik/+/alev", 1),
     ("kampus/guvenlik/+/durum", 1),
+    ("kampus/guvenlik/+/saglik", 1),
 ]
 # Alarm yayınlama kök konusu (backend -> ... /alarm)
 MQTT_ALARM_KONU_SABLON = "kampus/guvenlik/{dugum}/alarm"
@@ -44,6 +45,18 @@ CEVRIMDISI_TOLERANS_SN = float(os.getenv("CEVRIMDISI_TOLERANS_SN", "10"))
 # Hareket olayı yalnızca 0 → 1 geçişinde; aynı düğümde bir hareket olayından
 # sonra bu süre dolmadan yeni hareket olayı üretilmez.
 HAREKET_BEKLEME_SN = float(os.getenv("HAREKET_BEKLEME_SN", "30"))
+
+# ---------------- Cihaz sağlığı ----------------
+# Sinyal SINYAL_SURE_SN boyunca kesintisiz SINYAL_ZAYIF_DBM'nin altındaysa tek "uyari"
+# olayı; SINYAL_NORMAL_DBM'ye çıkana kadar ve SINYAL_BEKLEME_SN dolmadan yenisi üretilmez.
+SINYAL_ZAYIF_DBM = int(os.getenv("SINYAL_ZAYIF_DBM", "-80"))
+SINYAL_NORMAL_DBM = int(os.getenv("SINYAL_NORMAL_DBM", "-75"))
+SINYAL_SURE_SN = float(os.getenv("SINYAL_SURE_SN", "180"))
+SINYAL_BEKLEME_SN = float(os.getenv("SINYAL_BEKLEME_SN", "3600"))
+# Sağlık mesajları 30 sn'de bir gelir; arası bunu aşarsa düğüm kopmuş sayılır.
+SAGLIK_ARA_SN = float(os.getenv("SAGLIK_ARA_SN", "90"))
+# Sağlık geçmişi bu kadar gün saklanır.
+SAGLIK_GECMIS_GUN = int(os.getenv("SAGLIK_GECMIS_GUN", "7"))
 
 # ---------------- Akıllı kurallar ----------------
 # Yangın teyidi: aynı düğümde duman alarmı ve alev bu kadar saniye içinde

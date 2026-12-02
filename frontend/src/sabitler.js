@@ -36,6 +36,7 @@ export const SENSOR_AD = {
   duman: "MQ-2 duman sensörü",
   alev: "Alev sensörü",
   durum: "Durum",
+  sinyal: "Wi-Fi sinyali",
   yangin_teyit: "Yangın teyidi (duman + alev)",
 };
 
@@ -45,6 +46,7 @@ export const SENSOR_KISA = {
   duman: "MQ-2",
   alev: "Alev",
   durum: "Sistem",
+  sinyal: "Sinyal",
   yangin_teyit: "Teyit",
 };
 
@@ -68,6 +70,7 @@ export const KURAL_AD = {
   mesai: "Mesai",
   korelasyon: "Korelasyon",
   baglanti: "Bağlantı",
+  sinyal: "Zayıf sinyal",
 };
 
 // Düğüm → harita konumu, açıya göre iki set. Koordinatlar o açının viewBox biriminde
@@ -91,6 +94,20 @@ export const DUGUM_KONUMLARI = {
 export const haritadaMi = (id) =>
   Boolean(DUGUM_KONUMLARI.kusbakisi[id] && DUGUM_KONUMLARI.perspektif[id]);
 
+
+// Cihaz sağlığı: zayıf sinyal eşiği (backend config.SINYAL_ZAYIF_DBM) ve firmware'in
+// bildirdiği yeniden başlatma nedenleri
+export const SINYAL_ZAYIF_DBM = -80;
+export const YENIDEN_BASLATMA_AD = {
+  guc: "Güç verildi",
+  harici: "Harici reset",
+  yazilim: "Yazılım",
+  panik: "Yazılım çökmesi",
+  watchdog: "Watchdog",
+  uyku: "Uykudan uyanma",
+  gerilim: "Gerilim düşüşü",
+  bilinmiyor: "Bilinmiyor",
+};
 
 // Olay yaşam döngüsü (docs/SOZLESMELER.md §6): yalnızca ileri gidilir
 export const DURUMLAR = ["yeni", "goruldu", "mudahale", "cozuldu"];
