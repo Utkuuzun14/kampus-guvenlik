@@ -39,6 +39,7 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
 | T16 | Duman/gaz eşik aşımı (MQ-2, gerçek donanım) — 23 Kasım 2026 | ısınma sonrası temiz hava → bütan gazı | temizde alarm yok, gazda 1800 eşiği aşılınca yüksek uyarı | temizde ham ~300; gazda 2831 → #2425 yüksek - "Duman/gaz eşiği aşıldı" (17:51:04); 1292'ye inince #2432 bilgi - "normale döndü" | BAŞARILI |
 | T17 | Hareket olay kenarı ve bekleme — 23 Kasım 2026 | hareket 0 → 1; 5 kez 1 → 1; 5 sn sonra 0 → 1; 30 sn sonra 0 → 1; `hareket_gecisi` birim testi | yalnızca 0 → 1'de olay, sürerken olay yok, düğüm başına 30 sn içinde yeni olay yok, seviye moda göre | 6/6 kontrol geçti (orta, tek olay; bekleme içinde 0, sonra 1 olay; birim testi 10/10 adım) | BAŞARILI |
 | T18 | Çevrimdışı toleransı — 23 Kasım 2026 | LWT → ~1 sn sonra online; LWT → geri gelmez | 10 sn içinde geri gelirse olay yok; gelmezse süre dolunca tek uyari | 4/4 kontrol geçti (kısa kopmada 12 sn olay yok; gerçek kopmada 10,3 sn'de tek olay) | BAŞARILI |
+| T19 | Ölçeklenebilirlik (yük testi) — 2 Aralık 2026 | 10/50/100/200 sanal düğüm (3 sn), 50 düğümde alarmlı ve yayın aralığı 3 → 0,5 sn stres; 31 çalıştırma, her biri 120 sn ölçüm | gecikme, kayıp ve kaynak kullanımı ölçülür; zorlanma noktası bulunur | 50 düğüm: medyan 25 ms, p95 480 ms, kayıp 0 (3/3). 100 düğüm: 3 tekrarın 1'inde doygunluk (%19 kayıp). 200 düğüm: %45–48 kayıp. Kayıpsız ve p95 < 1 sn kalan en yüksek yük ~70 mesaj/sn | ÖLÇÜLDÜ (sınır bulundu) |
 | T20 | Cihaz sağlığı — 2 Aralık 2026 | .../saglik mesajı (geçerli, bozuk, sözleşme dışı alanlı), 10 ölçüm, LWT kopması, zayıf sinyal dizileri | kayıt + REST + WS "saglik"; ssid/parola saklanmaz; kopma sayısı +1; 180 sn zayıf sinyalde tek uyari, 1 saat içinde tekrar yok | 17/17 kontrol geçti | BAŞARILI |
 
 ## Notlar
@@ -203,6 +204,12 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
   bağlanıp online → 12 sn boyunca çevrimdışı olayı yok, panel çevrimiçi. b) aynı kopma,
   geri bağlanmadan: 5 sn'de olay yok, 10,3 sn'de tek "uyari - Cihaz çevrimdışı".
   T7 (LWT'nin panele 0,0 sn'de yansıması) değişmedi.
+- T19 (2 Aralık 2026, kod `dba79c1`): `scripts/yuk_testi.py`, yalıtılmış broker, backend ve
+  veritabanı kopyasıyla, e-posta kapalı. Ham veriler ve grafikler `results/`, tablolar ve yorum
+  RAPOR_VERILERI.md §12. Gerçek veritabanında yuk_ kaydı yok, dosyanın SHA-256 özeti değişmedi.
+  İlk tam tur **geçersiz sayıldı**: test ortasında Windows'un arka plan kısması (EcoQoS) backend'in
+  CPU süresini iki katına çıkardı (aynı yükte %19 → %37) ve bir bölümde bilgisayar başka işle
+  meşguldü. Test süreçleri kısmadan muaf tutularak 31 çalıştırmanın tümü baştan ölçüldü.
 - T20 (2 Aralık 2026): T1-T12, T17, T18 ve T20 tek çalıştırmada başarılı (16/16). Çalıştırma
   yalıtılmış ortamda yapıldı: geçici broker, geçici backend (port 8000) ve kampus.db'nin
   kopyası, e-posta kapalı; gerçek veritabanının özeti (SHA-256) önce ve sonra aynı.

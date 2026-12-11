@@ -16,6 +16,7 @@ Derleme tarihi: 12 Ekim 2026. Ölçümler `scripts/olcum.py` ile alındı.
 9. Güvenlik: kimlik doğrulama ve yetkilendirme (15 Ekim 2026 eki)
 10. Donanım ve firmware (27 Ekim 2026 eki)
 11. Cihaz sağlığı (2 Aralık 2026 eki)
+12. Ölçeklenebilirlik: yük testi T19 (2 Aralık 2026 eki)
 
 ---
 
@@ -550,6 +551,7 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
 | T16 | Duman/gaz eşik aşımı (MQ-2, gerçek donanım) — 23 Kasım 2026 | ısınma sonrası temiz hava → bütan gazı | temizde alarm yok, gazda 1800 eşiği aşılınca yüksek uyarı | temizde ham ~300; gazda 2831 → #2425 yüksek - "Duman/gaz eşiği aşıldı" (17:51:04); 1292'ye inince #2432 bilgi - "normale döndü" | BAŞARILI |
 | T17 | Hareket olay kenarı ve bekleme — 23 Kasım 2026 | hareket 0 → 1; 5 kez 1 → 1; 5 sn sonra 0 → 1; 30 sn sonra 0 → 1; `hareket_gecisi` birim testi | yalnızca 0 → 1'de olay, sürerken olay yok, düğüm başına 30 sn içinde yeni olay yok, seviye moda göre | 6/6 kontrol geçti (orta, tek olay; bekleme içinde 0, sonra 1 olay; birim testi 10/10 adım) | BAŞARILI |
 | T18 | Çevrimdışı toleransı — 23 Kasım 2026 | LWT → ~1 sn sonra online; LWT → geri gelmez | 10 sn içinde geri gelirse olay yok; gelmezse süre dolunca tek uyari | 4/4 kontrol geçti (kısa kopmada 12 sn olay yok; gerçek kopmada 10,3 sn'de tek olay) | BAŞARILI |
+| T19 | Ölçeklenebilirlik (yük testi) — 2 Aralık 2026 | 10/50/100/200 sanal düğüm (3 sn), 50 düğümde alarmlı ve yayın aralığı 3 → 0,5 sn stres; 31 çalıştırma, her biri 120 sn ölçüm | gecikme, kayıp ve kaynak kullanımı ölçülür; zorlanma noktası bulunur | 50 düğüm: medyan 25 ms, p95 480 ms, kayıp 0 (3/3). 100 düğüm: 3 tekrarın 1'inde doygunluk (%19 kayıp). 200 düğüm: %45–48 kayıp. Kayıpsız ve p95 < 1 sn kalan en yüksek yük ~70 mesaj/sn | ÖLÇÜLDÜ (sınır bulundu) |
 | T20 | Cihaz sağlığı — 2 Aralık 2026 | .../saglik mesajı (geçerli, bozuk, sözleşme dışı alanlı), 10 ölçüm, LWT kopması, zayıf sinyal dizileri | kayıt + REST + WS "saglik"; ssid/parola saklanmaz; kopma sayısı +1; 180 sn zayıf sinyalde tek uyari, 1 saat içinde tekrar yok | 17/17 kontrol geçti | BAŞARILI |
 
 #### Notlar
@@ -714,6 +716,12 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
   bağlanıp online → 12 sn boyunca çevrimdışı olayı yok, panel çevrimiçi. b) aynı kopma,
   geri bağlanmadan: 5 sn'de olay yok, 10,3 sn'de tek "uyari - Cihaz çevrimdışı".
   T7 (LWT'nin panele 0,0 sn'de yansıması) değişmedi.
+- T19 (2 Aralık 2026, kod `dba79c1`): `scripts/yuk_testi.py`, yalıtılmış broker, backend ve
+  veritabanı kopyasıyla, e-posta kapalı. Ham veriler ve grafikler `results/`, tablolar ve yorum
+  RAPOR_VERILERI.md §12. Gerçek veritabanında yuk_ kaydı yok, dosyanın SHA-256 özeti değişmedi.
+  İlk tam tur **geçersiz sayıldı**: test ortasında Windows'un arka plan kısması (EcoQoS) backend'in
+  CPU süresini iki katına çıkardı (aynı yükte %19 → %37) ve bir bölümde bilgisayar başka işle
+  meşguldü. Test süreçleri kısmadan muaf tutularak 31 çalıştırmanın tümü baştan ölçüldü.
 - T20 (2 Aralık 2026): T1-T12, T17, T18 ve T20 tek çalıştırmada başarılı (16/16). Çalıştırma
   yalıtılmış ortamda yapıldı: geçici broker, geçici backend (port 8000) ve kampus.db'nin
   kopyası, e-posta kapalı; gerçek veritabanının özeti (SHA-256) önce ve sonra aynı.
@@ -950,3 +958,91 @@ hesaplanır; mesaj hızı bellekte tutulur (her mesajda ek disk yazması yok).
 
 **Açık iş:** firmware 1.2.0 derlendi (Flash %57,8, RAM %16,5) ama karta yüklenmedi; gerçek
 kartla 5 dakikalık izleme yapılmadı. Yukarıdaki doğrulama sahte düğümlerledir.
+
+## 12. Ölçeklenebilirlik: yük testi T19 (2 Aralık 2026 eki)
+
+### Ölçüm ortamı
+
+| Bileşen | Değer |
+|---|---|
+| Bilgisayar | 13th Gen Intel Core i7-13700H (14 çekirdek / 20 mantıksal), 15,6 GB RAM, Samsung MZVL2512HDJD NVMe SSD, prizde, "Dengeli" güç planı |
+| İşletim sistemi | Microsoft Windows 11 Pro 10.0.26200 |
+| Yazılım | Python 3.12.10, FastAPI 0.141.1, uvicorn 0.54.0 (tek süreç, `--reload` yok), paho-mqtt 2.1.0, psutil 7.2.2, Mosquitto 2.1.2 (kuyruk sınırları varsayılan) |
+| Kod | `dba79c1` |
+| Yerleşim | Broker, backend, sanal düğümler ve ölçüm aynı bilgisayarda (127.0.0.1) |
+
+### Yöntem
+
+- **Sanal düğüm:** gerçek kart gibi MQTT 3.1.1, ayrı bağlantı, QoS 1, LWT, `online`, boşluksuz
+  JSON; 3 sn'de duman → hareket → alev, başlangıç anları rastgele. Değerler normal (duman < 1300).
+- **Alarm senaryosu:** 50 düğüm; her ölçümde %2 olasılıkla duman > 1800, %2 hareket=1, %0,5 alev=1.
+- **Gecikme:** §4'teki 23,1 ms ölçümünün yöntemi: `hareket=1` yayını → WebSocket olayı,
+  `perf_counter`, tek süreç. Fark: saniyede 2 örnek sabit hızla yayınlanır (§4'te bir önceki
+  yanıt beklenir) ve hareket olayı 30 sn beklemeye tabi olduğu için 90 sonda kimliği
+  döndürülür. Sondalar mesaj hızına ~3,7 mesaj/sn ekler (tabloya dahil).
+- **Süre:** 15 sn ısınma (gecikme ve kaynak ölçümüne girmez) + 120 sn; ölçek ve alarm 3, stres 2
+  tekrar, stres turları araya serpildi. Her çalıştırmada yeni broker, backend ve DB kopyası.
+- **Kayıp:** tüm yayınlar − yayın bitip kuyruk boşalınca `sensor_gecmis`'e yazılanlar.
+- **CPU/RAM:** psutil, 1 sn'de bir, süreç ağacı toplamı; %100 = bir mantıksal çekirdek.
+- **Güvenlik:** e-posta kapalı (çalıştırmadan önce denetlenir), gerçek veritabanına yazılmaz.
+- Test süreçleri Windows arka plan güç kısmasından (EcoQoS) muaf tutuldu; gerekçe §7, T19 notu.
+
+### Sonuçlar (tekrarların medyanı, parantezde en düşük–en yüksek; gönderilen/alınan tekrarların toplamı)
+
+| Düğüm | Mesaj/sn | Medyan ms | p95 ms | p99 ms | Gönderilen | Alınan | Kayıp % | Backend CPU % | Backend RAM MB | Mosquitto CPU % | Mosquitto RAM MB |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10 | 13,7 | 21 (19–24) | 51 (36–119) | 162 (120–210) | 5535 | 5535 | 0,0 | 6,2 (5,7–7,4) | 59 (59–59) | 0,3 (0,3–0,7) | 10 (10–10) |
+| 50 | 53,7 | 25 (24–32) | 480 (442–482) | 624 (593–658) | 21744 | 21744 | 0,0 | 16,5 (16,4–20,5) | 59 (59–60) | 1,3 (1,0–1,8) | 11 (11–11) |
+| 100 | 103,7 | 274 (234–13547) | 1128 (997–14941) | 1323 (1145–15272) | 41991 | 39320 | 0,0 (0,0–19,1) | 24,4 (24,1–26,6) | 59 (59–60) | 2,2 (2,2–2,4) | 11 (11–11) |
+| 200 | 203,8 (203,7–203,8) | 9431 (9110–11925) | 14584 (14252–14616) | 14729 (14597–15164) | 82517 | 43913 | 46,5 (45,5–48,4) | 27,2 (27,2–27,4) | 60 (60–60) | 4,1 (4,0–4,5) | 12 (12–12) |
+| 50 + alarm | 53,7 | 22 (21–24) | 459 (405–481) | 604 (578–605) | 21743 | 21743 | 0,0 | 17,9 (17,3–18,4) | 59 (59–60) | 1,1 (1,0–1,3) | 11 (11–11) |
+
+Stres (50 düğüm, yayın aralığı düşürülür):
+
+| Aralık sn | Mesaj/sn | Medyan ms | p95 ms | p99 ms | Gönderilen | Alınan | Kayıp % | Backend CPU % | Backend RAM MB | Mosquitto CPU % | Mosquitto RAM MB |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 3,00 | 53,7 | 19 (18–20) | 441 (438–444) | 549 (544–554) | 14496 | 14496 | 0,0 | 16,8 (16,0–17,7) | 59 (59–59) | 1,2 (1,1–1,3) | 11 (11–11) |
+| 2,50 | 63,7 | 26 (22–29) | 543 (542–544) | 735 (679–791) | 17196 | 17196 | 0,0 | 21,1 (20,3–21,9) | 59 (59–59) | 1,4 (1,3–1,6) | 11 (10–11) |
+| 2,25 | 70,4 | 28 (23–33) | 590 (561–618) | 758 (731–785) | 18996 | 18996 | 0,0 | 20,8 (20,4–21,1) | 60 (60–60) | 1,3 (1,3–1,4) | 11 (11–11) |
+| 2,00 | 78,7 (78,6–78,7) | 185 (34–337) | 2086 (710–3463) | 2284 (839–3729) | 21246 | 21246 | 0,0 | 24,1 (23,7–24,5) | 59 (59–59) | 1,6 (1,6–1,6) | 11 (11–11) |
+| 1,75 | 89,4 (89,3–89,5) | 3427 (60–6795) | 7519 (752–14286) | 7742 (956–14527) | 24138 | 23654 | 2,0 (0,0–4,0) | 24,3 (24,0–24,5) | 59 (59–60) | 1,7 (1,6–1,8) | 11 (11–11) |
+| 1,50 | 103,7 | 1012 (304–1719) | 4899 (1009–8789) | 5292 (1105–9479) | 27998 | 27990 | 0,0 (0,0–0,1) | 26,9 (26,3–27,6) | 59 (59–60) | 1,9 (1,8–2,0) | 11 (11–11) |
+| 1,00 | 153,7 | 12310 (11431–13189) | 15880 (15059–16701) | 16079 (15236–16922) | 41495 | 27580 | 33,5 (31,4–35,7) | 26,0 (24,7–27,3) | 60 (60–60) | 2,5 (2,3–2,7) | 11 (11–11) |
+| 0,50 | 303,7 | 13154 (10875–15433) | 14939 (13844–16034) | 15221 (14159–16282) | 81996 | 25799 | 68,5 (64,9–72,1) | 27,5 (26,1–28,9) | 60 (60–60) | 4,1 (3,3–4,9) | 11 (11–11) |
+
+Grafikler: `results/yuk_gecikme.png`, `results/yuk_kaynak.png`, `results/yuk_stres.png`.
+Veri: `results/yuk_ozet.csv`, `yuk_gecikme_ham.csv`, `yuk_kaynak_ham.csv`.
+
+### Yorum
+
+- **50 düğüme kadar (54 mesaj/sn) kayıp yok** ve medyan gecikme ~25 ms; 10 düğümdeki ~21 ms, §4'teki
+  23,1 ms ile uyumlu. p95 ise 50 düğümde ~0,5 sn'ye çıkar: medyan tek başına yanıltıcıdır.
+- **Zorlanma noktası:** ölçüt önceden p95 > 1 sn ya da kayıp olarak belirlendi. 70 mesaj/sn'ye kadar iki
+  tekrar da ölçütün altında; 79 ve 89 mesaj/sn'de iki
+  tekrardan biri sınırı aşar, 104 mesaj/sn'de ikisi de aşar (biri kıl payı: 1009 ms; aynı yükteki 100
+  düğümde p95 997 ms ile 14,9 sn arası, 3 tekrarın birinde %19 kayıp); 154 mesaj/sn ve üstünde
+  her çalıştırma doygundur. Güvenli sınır bu bilgisayarda ~70 mesaj/sn, yani 3 sn aralıkla ~65–70 düğüm.
+- **Backend'in işleme tavanı ~75–105 mesaj/sn'dir** ve yük artınca yükselmez.
+- **Kaybın yeri:** tüm QoS 1 yayınları broker'dan PUBACK aldı, düğüm bağlantısı kopmadı; kayıp her
+  çalıştırmada broker'ın "dropped" sayacına birebir eşit. Yani mesajlar düğüm–broker arasında değil,
+  yavaş kalan backend için broker'da biriken kuyruk (varsayılan `max_queued_messages` = 1000) dolunca
+  düşer. QoS 1 bu durumda kaybı önlemez ve düğüm kaybı fark etmez.
+- **Doygunlukta gecikme ~10–15 sn'de kalır**, çünkü kuyruk sınırlıdır (~1000 mesaj / ~75–100 mesaj/sn).
+  Bu değerler yalnızca ulaşan olaylar içindir; düşen sondalar dahil edilemediğinden iyimserdir.
+- **Darboğaz CPU ya da RAM değil:** doygunlukta bile backend bir çekirdeğin ~%25'ini, ~60 MB RAM
+  kullandı; Mosquitto ~%4 ve ~12 MB. Muhtemel neden, her mesajın tek thread'de ayrı SQLite
+  bağlantısı ve commit (disk eşitleme) ile yazılmasıdır. Disk ayrıca ölçülmedi, bu bir çıkarımdır.
+- **Alarm yükü** (50 düğüm, 2 dk'da ~420 olay) gecikme ve CPU'da ölçülebilir fark yaratmadı.
+- **İyileştirme önerileri (denenmedi):** SQLite WAL + toplu commit, yazmayı ayrı thread/kuyruğa
+  almak, `max_queued_messages`'ı artırmak (kaybı geciktirir, hızı artırmaz).
+
+### Sınırlılıklar
+
+- Tek bilgisayar, yerel ağ arayüzü: Wi-Fi gecikmesi/kaybı ve gerçek ESP32 davranışı yok; yük üreten
+  süreçler aynı CPU ve diski paylaşır.
+- Bilgisayar boş değildi: sistem CPU'su ~%16–24; tekrarlar arası farkın bir kısmı bundan olabilir.
+- 120 sn'lik çalıştırmalar ve 2–3 tekrar; saatler süren çalışma ve büyüyen veritabanı denenmedi.
+- Bir WebSocket istemcisi; panelin REST yoklaması, sağlık mesajları ve `--reload` yok.
+- p99, ~240 örnekten hesaplandı (en kötü 2–3 örnek), kabadır.
+- Gerçek kurulumda EcoQoS muafiyeti yoktur: kısılmış ilk turda işleme tavanı ~60–75 mesaj/sn'ye indi (geçersiz
+  sayılan tur, yalnızca bilgi amaçlı).
