@@ -739,6 +739,8 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
   Panel tarayıcıda sahte dugum2 ve dugum3 ile kontrol edildi (masaüstü ve 375 px, WebSocket
   güncellemesi, konsol hatası yok). Firmware 1.2.0 derlendi; **karta yüklenmedi ve gerçek
   kartla 5 dakikalık izleme yapılmadı** (kart bağlı değildi).
+  → Kapandı (12 Aralık 2026): sağlık mesajlarını da içeren firmware 1.3.0 gerçek kartta 5 dk
+  izlendi; 10 sağlık mesajı geldi (GUVENLIK.md §5).
 
 ---
 
@@ -967,7 +969,7 @@ backend sözleşme dışı alanları saklamaz (T20). Ayrıntı: SOZLESMELER.md �
 Tasarım kararları: kopma sayısı ek tablo yerine mevcut `durum=offline` kayıtlarından
 hesaplanır; mesaj hızı bellekte tutulur (her mesajda ek disk yazması yok).
 
-**Açık iş:** firmware 1.2.0 derlendi (Flash %57,8, RAM %16,5) ama karta yüklenmedi; gerçek
+**Açık iş (12.12.2026'da kapandı, §13):** firmware 1.2.0 derlendi (Flash %57,8, RAM %16,5) ama karta yüklenmedi; gerçek
 kartla 5 dakikalık izleme yapılmadı. Yukarıdaki doğrulama sahte düğümlerledir.
 
 ## 12. Ölçeklenebilirlik: yük testi T19 (2 Aralık 2026 eki)
@@ -1069,6 +1071,7 @@ Tehdit modeli, gerekçeler, doğrulama ve kalan riskler: [GUVENLIK.md](GUVENLIK.
 | Panel/API | HTTP, vite geliştirme sunucusu | HTTPS, tek kaynak, CSP ve güvenlik başlıkları |
 | Oturum | JWT tarayıcı deposunda ve WS adresinde | HttpOnly, Secure, SameSite=Strict çerez |
 | Bağımlılık açıkları | 2 yüksek (npm) | 0 |
-| Firmware | Flash %57,8, RAM %16,5 | Flash %68,0, RAM %16,9 (karta yüklenmedi, açık iş) |
+| Firmware | Flash %57,8, RAM %16,5 | Flash %68,0, RAM %16,9; bağlanma +1,2 sn, bağlantı başına −36,5 KB boş bellek |
+| Kart, 5 dk | — | 310/310 yayın, 0 kopma, bellek sabit (GUVENLIK.md §5) |
 
 T21: 32/32 kontrol. T19 yük testi bu değişiklikten önceki yapıda ölçüldü.

@@ -226,3 +226,5 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
   Panel tarayıcıda sahte dugum2 ve dugum3 ile kontrol edildi (masaüstü ve 375 px, WebSocket
   güncellemesi, konsol hatası yok). Firmware 1.2.0 derlendi; **karta yüklenmedi ve gerçek
   kartla 5 dakikalık izleme yapılmadı** (kart bağlı değildi).
+  → Kapandı (12 Aralık 2026): sağlık mesajlarını da içeren firmware 1.3.0 gerçek kartta 5 dk
+  izlendi; 10 sağlık mesajı geldi (GUVENLIK.md §5).

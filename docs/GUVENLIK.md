@@ -132,8 +132,22 @@ enjekte edilen satır içi betiği CSP engelledi.
 | Flash | 757 550 B (%57,8) | 891 878 B (%68,0) | +134 KB |
 | RAM (statik) | 54 200 B (%16,5) | 55 220 B (%16,9) | +1 KB |
 
-**Açık iş:** 1.3.0 derlendi ama **karta yüklenemedi** (kartın USB'si kilitlendi, elle RST gerekiyor).
-Bağlantı süresi, çalışırken bellek kullanımı ve 5 dakikalık kararlılık izlemesi **yapılmadı**.
+Kart ölçümü (12.12.2026, telefon erişim noktası, broker bu bilgisayarda; ölçüm için geçici bir
+sürümle aynı broker'a 10'ar bağlantı):
+
+| | Düz TCP | TCP + TLS el sıkışması |
+|---|---|---|
+| Bağlantı süresi | 12–24 ms | 1204–1257 ms (≈ +1,2 sn, yalnızca bağlanırken) |
+| Boş bellek (bağlantı başına) | — | 129 KB → 92,7 KB (≈ −36,5 KB) |
+
+Broker'da: `dugum1` olarak bağlandı, TLSv1.2, ECDHE-ECDSA-AES256-GCM-SHA384; sertifika tarihi
+geçerli bulundu (NTP saati vardı).
+
+**5 dakikalık izleme** (temiz 1.3.0, 00:40:17–00:45:17): 310 yayının 310'u başarılı, Wi-Fi ve MQTT
+kopması 0, yeniden başlama 0, broker'da tek bağlantı. 10 sağlık mesajı: RSSI −29…−54 dBm,
+boş bellek 92 032–92 052 B ile sabit (sızıntı yok), backend'de dakikada 62 mesaj, 24 saatte
+kopma 0. İlk denemede kart ağa katılamadı: gizli.h'deki erişim noktası parolası güncel değildi
+(TLS ile ilgisiz).
 
 ## 6. Kurulum
 
