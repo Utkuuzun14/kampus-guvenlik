@@ -9,6 +9,8 @@
  *   - LWT:    .../durum ← {"dugum","durum":"offline","zaman":0}, QoS 1, retain yok
  *   - Sağlık: 30 sn'de bir .../saglik (RSSI, uptime, boş bellek, sürüm, IP, yeniden
  *     başlatma nedeni); SSID ve parola yayınlanmaz
+ *   - Bağlantı TLS 1.2 (8883): broker, projenin CA'sı ve <MQTT_MDNS>.local adıyla doğrulanır;
+ *     düğümün kendi hesabı vardır, ACL yalnızca kendi konularına izin verir
  *   - keepalive 60 sn, her 3 sn'de bir tur: duman, hareket, alev (bu sırayla)
  *   - zaman: NTP'den epoch saniye; saat gelmeden 0 (backend kendi saatini yazar)
  * Wi-Fi: iki ağ (gizli.h WIFI_*, WIFI2_*); broker adresi mDNS (<MQTT_MDNS>.local),
@@ -18,6 +20,7 @@
  */
 #include <Arduino.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <ESPmDNS.h>
 #include <MQTT.h>
 #include <ArduinoJson.h>
@@ -31,6 +34,12 @@
 #include "gizli.h"
 #else
 #error "include/gizli.h bulunamadi: include/gizli.example.h dosyasini include/gizli.h olarak kopyalayip doldurun (bkz. firmware/README.md)."
+#endif
+
+#if __has_include("ca_sertifika.h")
+#include "ca_sertifika.h"
+#else
+#error "include/ca_sertifika.h bulunamadi: python scripts/guvenlik_kur.py calistirin."
 #endif
 
 #ifndef DUGUM_ID
@@ -47,9 +56,10 @@
 #ifndef MQTT_MDNS
 #define MQTT_MDNS ""
 #endif
+static_assert(sizeof(MQTT_MDNS) > 1, "MQTT_MDNS bos: TLS sertifikasi <MQTT_MDNS>.local adiyla dogrulanir");
 
 // Firmware değişince elle artırılır; sağlık mesajında yayınlanır
-#define FIRMWARE_SURUM "1.2.0"
+#define FIRMWARE_SURUM "1.3.0"
 
 // sahte_veri.py'deki "sahte-<dugum>" deseninin gerçek kart karşılığı.
 // Önek farklı: sahte üreteç yanlışlıkla aynı düğümle açılırsa iki istemci
@@ -66,11 +76,63 @@
 #define NTP_SUNUCU2 "pool.ntp.org"
 #define TZ_ISTANBUL "<+03>-3"        // Europe/Istanbul (UTC+3, yaz saati yok)
 #define GECERLI_EPOCH 1700000000L    // bundan küçükse saat henüz gelmemiştir
+// Sertifika tarihi için saat beklenir; bu sürede gelmezse (ağda NTP kapalı olabilir)
+// tarih denetimi olmadan bağlanılır, CA ve ad denetimi her zaman yapılır.
+#define NTP_BEKLEME_MS 15000UL
+#define TLS_ZAMAN_ASIMI_SN 15
 
 // ============================================================
 // Ortak durum
 // ============================================================
-static WiFiClient agIstemci;
+// MQTT kütüphanesi IP ya da adla bağlanır; sertifika her durumda broker'ın mDNS adına
+// göre doğrulanır (adres IP olsa da). Arduino çekirdeği mbedTLS'i tarih denetimi
+// olmadan derlediği için geçerlilik tarihi burada ayrıca kontrol edilir.
+class TlsIstemci : public WiFiClientSecure {
+ public:
+  unsigned long elSikismaMs = 0;
+  bool tarihDenetlendi = false;
+
+  int connect(IPAddress ip, uint16_t port) override {
+    unsigned long bas = millis();
+    if (!WiFiClientSecure::connect(ip, port, MQTT_MDNS ".local", CA_SERTIFIKA, nullptr, nullptr)) {
+      return 0;
+    }
+    elSikismaMs = millis() - bas;
+    if (!tarihGecerli()) {
+      Serial.println("[TLS] Sertifikanın tarihi geçersiz, bağlantı kapatıldı.");
+      stop();
+      return 0;
+    }
+    return 1;
+  }
+  int connect(const char *host, uint16_t port) override {
+    IPAddress ip;
+    return ip.fromString(host) || WiFi.hostByName(host, ip) ? connect(ip, port) : 0;
+  }
+
+  const mbedtls_ssl_context *oturum() { return &sslclient->ssl_ctx; }
+
+ private:
+  static int karsilastir(const mbedtls_x509_time &s, const struct tm &t) {
+    const int a[] = {s.year, s.mon, s.day, s.hour, s.min, s.sec};
+    const int b[] = {t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec};
+    for (int i = 0; i < 6; i++) {
+      if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
+    }
+    return 0;
+  }
+  bool tarihGecerli() {
+    time_t simdi = time(nullptr);
+    tarihDenetlendi = simdi >= GECERLI_EPOCH;
+    if (!tarihDenetlendi) return true;
+    const mbedtls_x509_crt *s = getPeerCertificate();
+    struct tm utc;
+    gmtime_r(&simdi, &utc);
+    return s && karsilastir(s->valid_from, utc) <= 0 && karsilastir(s->valid_to, utc) >= 0;
+  }
+};
+
+static TlsIstemci agIstemci;
 static MQTTClient mqtt(512);
 
 static const char *KONU_DURUM = KONU_ONEK "durum";
@@ -271,6 +333,7 @@ static void wifiDongu() {
     case WIFI_BAGLANIYOR:
       if (s == WL_CONNECTED) {
         wifiDurum = WIFI_BAGLI;
+        wifiZaman = simdi;             // NTP bekleme süresi buradan sayılır
         wifiBekleme = 2000;
         Serial.printf("[WiFi] Bağlandı (ağ %d). IP: %s, sinyal: %d dBm\n", aktifAg + 1,
                       WiFi.localIP().toString().c_str(), WiFi.RSSI());
@@ -346,7 +409,8 @@ static const char *mqttHataMetni(lwmqtt_err_t hata, lwmqtt_return_code_t kod) {
   }
   switch (hata) {
     case LWMQTT_NETWORK_FAILED_CONNECT:
-      return "broker'a ulaşılamadı (IP/port, Mosquitto çalışıyor mu, güvenlik duvarı 1883?)";
+      return "broker'a ulaşılamadı (IP/port, Mosquitto, güvenlik duvarı 8883) ya da "
+             "sertifika doğrulanamadı";
     case LWMQTT_NETWORK_TIMEOUT:       return "zaman aşımı";
     case LWMQTT_PONG_TIMEOUT:          return "ping yanıtı gelmedi";
     case LWMQTT_CONNECTION_DENIED:     return "bağlantı reddedildi";
@@ -417,6 +481,7 @@ static void olcumYayinla(const char *sensor, int deger) {
 }
 
 static void mqttHazirla() {
+  agIstemci.setHandshakeTimeout(TLS_ZAMAN_ASIMI_SN);
   snprintf(istemciId, sizeof(istemciId), ISTEMCI_ONEK "%s", DUGUM_ID);
   JsonDocument lwt;
   lwt["dugum"] = DUGUM_ID;
@@ -456,6 +521,7 @@ static void mqttDongu() {
   }
 
   if (millis() - mqttSonDeneme < mqttBekleme) return;
+  if (time(nullptr) < GECERLI_EPOCH && millis() - wifiZaman < NTP_BEKLEME_MS) return;
   mqttSonDeneme = millis();
 
   // Tek deneme en fazla ~MQTT_ZAMAN_ASIMI_MS sürer (TCP + CONNACK); döngü
@@ -477,6 +543,10 @@ static void mqttDongu() {
     mqttHataSayisi = 0;
     sonBasariliAg = aktifAg;         // sonraki taramada bu ağ önce denenir
     atlananAglar = 0;
+    Serial.printf("[TLS] %s, %s; TCP + el sıkışma %lu ms, boş bellek %u B (en düşük %u B)\n",
+                  mbedtls_ssl_get_version(agIstemci.oturum()),
+                  agIstemci.tarihDenetlendi ? "sertifika tarihi geçerli" : "saat yok, tarih denetlenmedi",
+                  agIstemci.elSikismaMs, ESP.getFreeHeap(), ESP.getMinFreeHeap());
     Serial.println("[MQTT] Bağlandı (LWT kuruldu: offline, QoS 1).");
     durumYayinla();
     saglikYayinla();                 // bağlanınca hemen, sonra 30 sn'de bir

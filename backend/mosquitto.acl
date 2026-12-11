@@ -1,0 +1,18 @@
+# Mosquitto erişim listesi. Yazılmayan her şey yasaktır. %u = bağlanan kullanıcı adı.
+# Yeni düğüm eklemek için burada değişiklik gerekmez, yalnızca hesap açılır.
+
+# Backend: tüm düğümleri okur, yalnızca alarm konusuna yazar
+user backend
+topic read kampus/guvenlik/+/hareket
+topic read kampus/guvenlik/+/duman
+topic read kampus/guvenlik/+/alev
+topic read kampus/guvenlik/+/durum
+topic read kampus/guvenlik/+/saglik
+topic write kampus/guvenlik/+/alarm
+
+# Her düğüm yalnızca kendi konularına
+pattern write kampus/guvenlik/%u/#
+pattern read kampus/guvenlik/%u/alarm
+# Kendi durumu ve demo kontrolü (sahte üreteç, senaryo.py, olcum.py)
+pattern readwrite kampus/demo/%u/senaryo
+pattern read kampus/guvenlik/%u/durum

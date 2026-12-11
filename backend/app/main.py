@@ -5,25 +5,29 @@ FastAPI ana uygulaması.
   /api/istatistik/mudahale, /api/durum, /api/dugumler, /api/gecmis, /api/saglik,
   GET/PUT /api/ayarlar/mod (güvenlik modu), POST /api/giris, GET /api/ben,
   /api/kullanicilar (admin)
-- /api/saglik ve /api/giris dışındaki tüm uçlar Bearer token ister (app/kimlik.py).
-- WebSocket /ws?token=...: yeni olayları, durum güncellemelerini, cihaz sağlığını ve güvenlik modu
-  değişikliklerini bağlı istemcilere canlı iletir; token geçersizse 4401 ile kapanır.
+- /api/saglik, /api/giris ve /api/cikis dışındaki tüm uçlar oturum ister: panelde HttpOnly
+  çerez, betiklerde Bearer (app/kimlik.py). Derlenmiş panel (frontend/dist) / adresindedir.
+- WebSocket /ws: yeni olayları, durum güncellemelerini, cihaz sağlığını ve güvenlik modu
+  değişikliklerini bağlı istemcilere canlı iletir; oturum geçersizse 4401 ile kapanır.
 """
 import asyncio
 import json
 import logging
+import os
 import re
 import time
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
-from fastapi import (APIRouter, Depends, FastAPI, HTTPException, Query, Request, WebSocket,
+from fastapi import (APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket,
                      WebSocketDisconnect)
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import config, kimlik, kurallar, saglik as cihaz_sagligi, veritabani, mqtt_dinleyici
+from app import config, guvenlik, kimlik, kurallar, saglik as cihaz_sagligi, veritabani, mqtt_dinleyici
 from app.kimlik import admin_gerekli, aktif_kullanici
 
 # Otomatik modda etkin mod (mesai/gece) saat ilerledikçe değişir; bu aralıkla
@@ -136,15 +140,19 @@ async def lifespan(app: FastAPI):
         pass
 
 
-app = FastAPI(title="Kampus Guvenlik API", lifespan=lifespan)
+# Etkileşimli API dokümanı kapalı: uçları dışarıya listelemesin
+app = FastAPI(title="Kampus Guvenlik API", lifespan=lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=config.CORS_KAYNAKLAR,
+    allow_origins=config.PANEL_KAYNAKLAR,
     allow_methods=["GET", "POST", "PUT", "PATCH"],
     allow_headers=["Authorization", "Content-Type"],
     expose_headers=["Retry-After"],
 )
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=config.IZINLI_HOSTLAR)
+app.add_middleware(guvenlik.GuvenlikKatmani)  # en dışta: her yanıta başlık eklenir
 
 # /api/saglik ve /api/giris dışındaki her uç bu router'da: token tek yerde zorunlu
 korumali = APIRouter(dependencies=[Depends(aktif_kullanici)])
@@ -164,6 +172,8 @@ GIRIS_HATA_MESAJI = "Kullanıcı adı veya parola hatalı"
 class GirisIstegi(BaseModel):
     kullanici_adi: Annotated[str, StringConstraints(max_length=64)]
     parola: Annotated[str, StringConstraints(max_length=256)]
+    hatirla: bool = False     # çerez tarayıcı kapanınca silinmesin (en çok token süresi)
+    token_iste: bool = False  # betikler: token gövdede dönsün, çerez yazılmasın
 
 
 def _kullanici_ozeti(k):
@@ -171,9 +181,9 @@ def _kullanici_ozeti(k):
 
 
 @app.post("/api/giris")
-def giris(istek: GirisIstegi, http: Request):
+def giris(istek: GirisIstegi, http: Request, yanit: Response):
     """
-    {token, kullanici}. 401: hatalı/pasif (hangisi olduğu söylenmez).
+    {kullanici} ve HttpOnly oturum çerezi (token_iste: {token, kullanici}). 401: hatalı/pasif (hangisi olduğu söylenmez).
     429: aynı kullanıcı adı + IP için çok fazla hatalı deneme (Retry-After).
     """
     sonuc, veri = kimlik.giris_yap(istek.kullanici_adi, istek.parola, kimlik.istemci_ip(http))
@@ -185,7 +195,17 @@ def giris(istek: GirisIstegi, http: Request):
     if sonuc == "hatali":
         raise HTTPException(401, GIRIS_HATA_MESAJI)
     token, kullanici = veri
-    return {"token": token, "kullanici": _kullanici_ozeti(kullanici)}
+    if istek.token_iste:
+        return {"token": token, "kullanici": _kullanici_ozeti(kullanici)}
+    yanit.set_cookie(config.CEREZ_ADI, token, httponly=True, secure=True, samesite="strict",
+                     path="/", max_age=int(config.TOKEN_SURE_SAAT * 3600) if istek.hatirla else None)
+    return {"kullanici": _kullanici_ozeti(kullanici)}
+
+
+@app.post("/api/cikis", status_code=204)
+def cikis(yanit: Response):
+    """Oturum çerezini siler (JavaScript HttpOnly çerezi silemez)."""
+    yanit.delete_cookie(config.CEREZ_ADI, httponly=True, secure=True, samesite="strict", path="/")
 
 
 @korumali.get("/api/ben")
@@ -417,9 +437,9 @@ app.include_router(korumali)
 
 
 @app.websocket("/ws")
-async def ws_ucu(ws: WebSocket, token: str | None = None):
+async def ws_ucu(ws: WebSocket):
     # Önce kabul edilir: kabulsüz kapatma istemciye 4401 değil HTTP 403 olarak gider
-    if kimlik.token_kullanicisi(token) is None:
+    if kimlik.ws_kullanicisi(ws) is None:
         await ws.accept()
         await ws.close(code=WS_YETKISIZ, reason="Oturum geçersiz")
         return
@@ -429,3 +449,10 @@ async def ws_ucu(ws: WebSocket, token: str | None = None):
             await ws.receive_text()
     except WebSocketDisconnect:
         yonetici.ayril(ws)
+
+
+# En sonda: API yollarıyla eşleşmeyen istekler panel dosyalarına gider
+if os.path.isdir(config.PANEL_DIZINI):
+    app.mount("/", StaticFiles(directory=config.PANEL_DIZINI, html=True), name="panel")
+else:
+    print("[APP] UYARI: panel derlenmemiş (frontend/dist yok): cd frontend && npm run build")

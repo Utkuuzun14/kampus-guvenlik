@@ -32,6 +32,7 @@ const ACIK_LIMIT = 200;
 // Oturum yoksa giriş ekranı, varsa panel. Kullanıcı değişince panel sıfırdan kurulur.
 function App() {
   const { oturum, giris, cikis } = useOturum();
+  if (oturum === undefined) return <div className="oturum-bekle">Sunucuya bağlanılıyor…</div>;
   if (!oturum) return <GirisEkrani onGiris={giris} />;
   return <Panel key={oturum.kullanici.kullanici_adi} kullanici={oturum.kullanici} onCikis={cikis} />;
 }

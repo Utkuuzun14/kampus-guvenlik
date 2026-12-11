@@ -1,0 +1,174 @@
+# Güvenlik
+
+Son güncelleme: 12 Aralık 2026. Otomatik doğrulama: T21 (`scripts/test_guvenlik.py`).
+
+## 1. Korunan varlıklar ve güven sınırları
+
+| Varlık | Neden önemli |
+|---|---|
+| Alarm bütünlüğü (hareket, duman, alev) | Sahte "yangın yok" ya da sahte alarm doğrudan can ve iş güvenliğini etkiler |
+| Alarm sürekliliği | Sistem susturulursa olay fark edilmez |
+| Yönetim yetkisi (mod, kullanıcılar) | Mod değişince gece hareketi alarm üretmez |
+| Parolalar, anahtarlar | Diğer hepsinin kapısı |
+| Hareket kayıtları | Binanın ne zaman boş olduğunu gösterir |
+
+```
+ [kampüs Wi-Fi'si: güvenilmez]          │ [sunucu bilgisayar: güvenilir]
+ ESP32 düğüm ──TLS 1.2+, 8883──────────▶│ Mosquitto ──127.0.0.1:1883──▶ Backend ──▶ SQLite
+   hesap: dugum1                        │  ACL          hesap: backend     │
+                                        │                                  ▼
+                                        │              Tarayıcı ◀─HTTPS/WSS─ localhost:8000
+```
+
+## 2. Tehdit modeli
+
+| Saldırgan | Hedefi | Yöntem | Önlem |
+|---|---|---|---|
+| Aynı Wi-Fi'deki dinleyici | Parola, hareket verisi | Paket yakalama | MQTT TLS (§4.1) |
+| Aynı Wi-Fi'de araya giren | Sahte broker, veri değiştirme | ARP/mDNS yanıltma | Kart CA'yı ve sunucu adını doğrular (§4.1) |
+| Düğümü ele geçiren (fiziksel erişim) | Diğer düğümler adına yayın, backend'i düşürme | Flash'tan parola okuma | Düğüm başına hesap, ACL, sabit istemci kimliği (§4.2) |
+| Ağdaki yetkisiz istemci | Sahte alarm, dinleme | Anonim ya da sızmış ortak parola | Anonim kapalı, ortak hesap kaldırıldı (§4.2) |
+| Kötü niyetli web sitesi | Operatörün oturumuyla işlem | CSRF, siteler arası WebSocket, DNS rebinding | SameSite=Strict, Origin ve Host denetimi (§4.3) |
+| Panele betik enjekte eden | Oturum çalma | XSS | Token JavaScript'e görünmez, sıkı CSP (§4.3) |
+| Parola deneyen | Panel girişi | Kaba kuvvet | 5 hatada 60 sn kilit, scrypt (SOZLESMELER §7) |
+| Herkese açık depoyu okuyan | Sızmış sırlar | Git geçmişi | Sızan parola iptal edildi, gizli dosyalar izlenmiyor (§3) |
+
+Kapsam dışı: sunucu bilgisayarda yönetici yetkisi olan saldırgan, Wi-Fi sinyalini bozma
+(jamming), işletim sistemi açıkları.
+
+## 3. Denetim bulguları (11–12 Aralık 2026)
+
+| Önem | Bulgu | Kaynak | Durum |
+|---|---|---|---|
+| **Kritik** | Ortak MQTT parolası herkese açık depoda: `docs/MOSQUITTO_KURULUM.md`, commit `6af20a8` | geçmiş taraması | **Düzeltildi:** hesap kaldırıldı, tüm parolalar yenilendi, dosyadan silindi. Git geçmişinde duruyor ama artık hiçbir şeyi açmıyor |
+| **Yüksek** | MQTT ağda şifresiz (parola dahil), 1883 tüm arayüzlere açık | yapılandırma | **Düzeltildi:** §4.1 |
+| **Yüksek** | Tüm düğümler ve backend aynı hesapta, ACL yok | yapılandırma | **Düzeltildi:** §4.2 |
+| **Yüksek** | vite 8.3.x: Windows'ta komut çalıştırma, dosya okuma (GHSA-r825-w8mm-5pxw vd.) | npm audit | **Düzeltildi:** `npm audit fix`; ayrıca günlük kullanımda geliştirme sunucusu artık çalışmıyor |
+| **Yüksek** | source-map-js: hizmet engelleme (GHSA-68fv-2mgg-jv7q) | npm audit | **Düzeltildi** |
+| Orta | JWT `sessionStorage`/`localStorage`'da ve WebSocket adresinde | inceleme | **Düzeltildi:** §4.3 |
+| Orta | Güvenlik başlıkları yok, `/docs` açık | inceleme | **Düzeltildi:** §4.3 |
+| Orta (yanlış pozitif) | B608: SQL metin birleştirme (20 yer) | bandit | İncelendi: birleştirilen parçalar koddaki sabit tablo/kolon adları ve `?` yer tutucuları; kullanıcı verisi hep parametre |
+| Orta (yanlış pozitif) | B310: `urlopen` | bandit | Adresler sabit; `ortak.ac` yalnızca https kabul eder |
+| Düşük | Yerel IP adresleri ve bilgisayar adı dokümanlarda | geçmiş taraması | Kabul edildi |
+| Düşük | B311, B603, B404, B607, B105, B110 | bandit | Üreteçteki rastgelelik ve sabit komutlar; güvenlik amaçlı rastgelelik `secrets` ile |
+
+- pip-audit: `requirements.txt`'te bilinen açık yok. Düzeltmeden sonra npm audit: 0.
+- bandit: yüksek önemde bulgu yok.
+- Geçmiş taraması (53 commit, tüm dallar): gitleaks kurulu olmadığından özel anahtar, JWT,
+  bulut anahtarı ve parola kalıpları ile `.env` ve `gizli.h`'deki **gerçek değerler** her
+  commit'te arandı (değerler yazdırılmadan). Wi-Fi, SMTP ve JWT sırları geçmişte **yok**.
+- Geçmiş yeniden yazılmadı: zorla push gerektirir ve kopyaları geri almaz. Sızan parolanın
+  çözümü iptal edilmesidir.
+
+## 4. Ne, neden değişti
+
+### 4.1 MQTT TLS
+- **Proje CA'sı** (`scripts/guvenlik_kur.py`): ECDSA P-256, 10 yıl. Sunucu sertifikası 825 gün;
+  adlar `<bilgisayar>.local`, `localhost`, `127.0.0.1`. ECDSA seçildi çünkü sertifika küçük ve
+  ESP32'de el sıkışma belleği az.
+- **Ad kısıtı:** CA yalnızca bu adlar için geçerli sertifika imzalayabilir. CA anahtarı çalınsa
+  bile tarayıcı, örneğin bir banka adına imzalanmış sertifikayı reddeder.
+- **Mosquitto:** ağdan yalnızca 8883, en az TLS 1.2. 1883 yalnızca `127.0.0.1`'de: backend ve
+  yerel betikler aynı bilgisayarda olduğu için trafik ağa çıkmaz. Backend, broker başka
+  bilgisayardaysa TLS ayarı (`MQTT_CA`) olmadan başlamaz.
+- **Kart (firmware 1.3.0):** `WiFiClientSecure`, gömülü CA. Broker'a yedek IP ile bağlansa da
+  sertifika `<MQTT_MDNS>.local` adına göre doğrulanır. Arduino çekirdeği mbedTLS'i tarih
+  denetimi **olmadan** derlediği için (`MBEDTLS_HAVE_TIME_DATE` kapalı) geçerlilik tarihi
+  firmware'de ayrıca kontrol edilir; bunun için en çok 15 sn NTP beklenir.
+- `max_packet_size 4096`, `max_connections 200`: bellek tüketme saldırısını sınırlar.
+
+### 4.2 Cihaz başına kimlik ve ACL
+- Hesaplar: `backend`, `dugum1`, `dugum2`, `dugum3`, `test_dugum`; her biri 192 bit rastgele parola.
+  Eski ortak `kampus` hesabı yok.
+- **ACL** (`backend/mosquitto.acl`): düğüm yalnızca `kampus/guvenlik/<kendi adı>/#`'a yazar; başka
+  düğümü okuyamaz. Backend beş ölçüm konusunu okur, yalnızca `.../alarm`'a yazar.
+- **İstemci kimliği = kullanıcı adı** (8883'te): MQTT'de aynı kimlikle bağlanan ikinci istemci
+  ilkini düşürür. Bu ayar olmadan ele geçirilmiş bir düğüm, ACL'ye rağmen
+  `kampus-backend` kimliğiyle bağlanıp sistemi susturabilirdi.
+
+### 4.3 Panel ve API
+- **HTTPS**, aynı CA ile. Paneli artık backend sunar (`https://localhost:8000`); panel ve API
+  aynı kaynakta olduğundan CORS'a ihtiyaç kalmadı, izin listesi yalnızca panel adresi.
+- **Oturum çerezi:** JWT tarayıcı deposundaydı; sayfaya enjekte edilen bir betik onu okuyup
+  gönderebilirdi. Şimdi `__Host-` önekli, `HttpOnly`, `Secure`, `SameSite=Strict` çerezde ve giriş
+  yanıtının gövdesinde dönmüyor. Betikler `token_iste` ile Bearer kullanır. WebSocket'in
+  `?token=` parametresi kaldırıldı (adresler günlüklere düşer).
+- **CSRF:** çerezle gelen yazma isteklerinde ve WebSocket'te `Origin` panel adresi olmalı.
+- **Başlıklar:** CSP (`script-src 'self'`, satır içi yok), `X-Frame-Options: DENY`,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP; API
+  yanıtlarında `no-store`. `Host` denetimi. `/docs` ve `/openapi.json` kapalı.
+- **HSTS varsayılan kapalı:** HSTS tüm portları kapsar; `localhost` için açılsa bu bilgisayardaki
+  diğer `http://localhost` projeleri açılmaz olurdu. Gerçek alan adında `HSTS_AKTIF=true`.
+
+## 5. Doğrulama
+
+T1–T12, T17, T18, T20 ve T21 bu yapılandırmayla çalıştırıldı: **17/17** (T21: 32/32 kontrol).
+Veritabanı kopyası kullanıldı, e-posta kapalıydı.
+
+**Trafik karşılaştırması** (aynı bağlantı ve tek ölçüm, araya giren kayıt vekili):
+
+| | 1883 (şifresiz, yalnızca 127.0.0.1) | 8883 (TLS) |
+|---|---|---|
+| Kaydedilen | 209 bayt | ~2300 bayt |
+| Parola | **düz metin görünüyor** | yok |
+| Kullanıcı adı, konu, ölçüm | görünüyor | yok |
+| İlk baytlar | MQTT CONNECT | `16 03 01` (TLS el sıkışması) |
+
+Şifresiz kayıt denetim amaçlıdır: aramanın parolayı gerçekten bulabildiğini gösterir. Yöntem
+Wireshark değil, TCP akışını olduğu gibi kaydeden bir vekildir (tshark kurulu değil, paket
+yakalama yönetici yetkisi ister); bu istemci aynı bilgisayardadır.
+
+**ACL:** `dugum1` hesabıyla `dugum2/duman`, `dugum2/durum`, `backend/alarm` ve ilgisiz bir konuya
+yayın → dördü de PUBACK 135 (Not authorized), backend'e ulaşmadı. `#` aboneliğiyle başka düğümün
+verisi gelmedi; LWT ile başka düğüm çevrimdışı gösterilemedi.
+
+**Panel** (başsız Chrome): giriş, canlı veri ve çıkış çalışıyor; `document.cookie` ve depolar boş,
+enjekte edilen satır içi betiği CSP engelledi.
+
+### Firmware
+
+| | 1.2.0 (şifresiz) | 1.3.0 (TLS) | Fark |
+|---|---|---|---|
+| Flash | 757 550 B (%57,8) | 891 878 B (%68,0) | +134 KB |
+| RAM (statik) | 54 200 B (%16,5) | 55 220 B (%16,9) | +1 KB |
+
+**Açık iş:** 1.3.0 derlendi ama **karta yüklenemedi** (kartın USB'si kilitlendi, elle RST gerekiyor).
+Bağlantı süresi, çalışırken bellek kullanımı ve 5 dakikalık kararlılık izlemesi **yapılmadı**.
+
+## 6. Kurulum
+
+```bash
+pip install -r scripts/requirements-guvenlik.txt
+```
+```bash
+python scripts/guvenlik_kur.py
+```
+1. Betik CA'yı, sertifikayı ve hesapları üretir; `backend/.env` ve `firmware/include/gizli.h`'yi
+   günceller. Parola yazdırmaz.
+2. Yönetici PowerShell'de bir kez (güvenlik duvarı 8883, eski servis ve eski parola dosyası):
+   `powershell -ExecutionPolicy Bypass -File scripts\yonetici_guvenlik.ps1`
+3. **Tarayıcının CA'ya güvenmesi** (yalnızca bu Windows kullanıcısı; onay penceresi çıkar):
+   `certutil -user -addstore Root guvenlik\ca.crt`
+   Geri almak için: `certutil -user -delstore Root "Kampus Guvenlik Proje CA"`
+4. Firmware'i yükle, `scripts\baslat.bat` ile başlat.
+
+**Parola sızarsa:** `python scripts/guvenlik_kur.py --parola-yenile`, broker ve backend'i yeniden
+başlat, firmware'i yeniden yükle. **Sertifika** 825 günde biter: `--sertifika-yenile` (CA aynı
+kaldığı için kart yeniden yüklenmez).
+
+Git'e girmeyenler: `guvenlik/`, `backend/.env`, `firmware/include/gizli.h`, `ca_sertifika.h`,
+`*.key`, `*.crt`, `*.pem`. `guvenlik/` klasörünü yalnızca bu Windows kullanıcısı ve SYSTEM okuyabilir.
+
+## 7. Kalan riskler
+
+| Risk | Etki | Olası önlem |
+|---|---|---|
+| Karta fiziksel erişimle flash'tan Wi-Fi ve `dugum1` parolası okunabilir | ACL sayesinde etki tek düğümle sınırlı; Wi-Fi parolası açığa çıkar | Flash şifreleme + Secure Boot |
+| Ele geçirilen düğüm kendi adına sahte ölçüm yollayabilir | O bölgede yanlış/eksik alarm | Çapraz sensör kontrolü, fiziksel koruma |
+| NTP yoksa kart sertifika tarihini denetlemeden bağlanır (CA ve ad yine denetlenir) | Süresi dolmuş sunucu anahtarı kullanılabilir | Saat olmadan bağlanmamak (NTP'siz ağda sistem durur) |
+| JWT sunucuda iptal edilemez: çıkış çerezi siler ama kopyalanmış token 8 saate kadar geçerli; parola değişimi eski token'ı düşürmez | Çalınmış oturum | Kullanıcı başına oturum sürümü. Hesabı pasif yapmak hemen etkilidir |
+| Aynı bilgisayardaki 1883 ve SQLite şifresiz | Yalnızca o bilgisayara girmiş saldırgan | Disk şifreleme (BitLocker) |
+| CA anahtarı sunucuda duruyor | Çalınırsa sahte broker kurulabilir | İmzadan sonra çevrimdışı saklamak |
+| Hizmet engelleme: düğüm yayın hızı sınırsız, backend ~70 mesaj/sn'de zorlanır (T19) | Alarm gecikmesi/kaybı | Hız sınırı, toplu yazma |
+| Güvenlik duvarı betiği çalıştırılana kadar eski 1883 kuralı durur | 1883 ağda dinlenmediği için erişilemez; eski servis başlarsa açılır | §6 adım 2 |
+| Yazı tipleri Google'dan yüklenir | Panelin açıldığı zaman Google'a görünür | Yazı tiplerini yerel sunmak |

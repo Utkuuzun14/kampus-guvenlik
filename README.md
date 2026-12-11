@@ -38,6 +38,9 @@ kampus-guvenlik/
 7. E-posta bildirim + uçtan uca test
 
 ## İlk kurulum: `.env` ve ilk admin
+> Önce sertifikalar ve MQTT hesapları: [docs/GUVENLIK.md](docs/GUVENLIK.md) §6
+> (`python scripts/guvenlik_kur.py`). Betik `backend/.env`'deki MQTT satırlarını kendisi doldurur.
+
 1. `backend/.env.example` dosyasını `backend/.env` olarak kopyalayıp doldur. Kimlik
    doğrulama için:
    - `JWT_GIZLI_ANAHTAR` — uzun rastgele bir değer:
@@ -46,7 +49,7 @@ kampus-guvenlik/
      (`--reload` ile her kod değişikliğinde de) tüm oturumlar düşer.
    - `TOKEN_SURE_SAAT` — oturum süresi (varsayılan 8 saat)
    - `CORS_KAYNAKLAR` — panel başka bir adresten açılacaksa (varsayılan
-     localhost/127.0.0.1, 5173 ve 5174)
+     `https://localhost:8000`)
    - `SENARYO_KULLANICI` / `SENARYO_PAROLA` — yalnızca `senaryo.py --mod` için,
      admin rolünde bir kullanıcı
 2. İlk admini oluştur (backend venv aktifken, proje kökünden):
@@ -68,8 +71,9 @@ Komutlar proje kökünden, backend venv aktifken çalıştırılır.
    sensor_gecmis ve giris_kayitlari boşaltılır, tablo yapısı korunur; kullanıcılar
    ve güvenlik modu **silinmez**. Backend açıkken de çalışır; ardından backend'i
    yeniden başlatmak bellekteki alarm durumunu da sıfırlar.
-1. **Sistemi başlat:** `scripts\baslat.bat` → Broker, Backend, Sahte Veri (üç düğüm)
-   ve React paneli ayrı pencerelerde açılır. Panel: http://localhost:5173 →
+1. **Sistemi başlat:** `scripts\baslat.bat` → panel derlenir; Broker, Backend (panel dahil)
+   ve Sahte Veri (üç düğüm) ayrı pencerelerde açılır. Gerçek kart takılıyken:
+   `scripts\baslat.bat dugum2,dugum3`. Panel: https://localhost:8000 →
    giriş ekranı. İki sekme hazırla: birinde **admin**, diğerinde (gizli pencerede ya
    da başka tarayıcıda) **operatör** ile giriş yap. Üst barda ad + rol rozeti görünür.
 2. **Sakin durum (~1 dk):** panelde "Aktif düğüm 3/3", haritada üç düğüm yeşil çizgiyle

@@ -1,92 +1,52 @@
-import { API, WS_URL, OTURUM_ANAHTAR, ESKI_OPERATOR_ANAHTAR } from "./sabitler";
+import { WS_URL, ESKI_DEPO_ANAHTARLARI } from "./sabitler";
 
-// Oturum ve backend erişimi. Tüm REST çağrıları apiFetch'ten geçer (Authorization:
-// Bearer). Herhangi bir istek 401 alırsa oturum temizlenir ve OTURUM_DUSTU olayı
-// yayılır; useOturum bunu dinleyip giriş ekranına döner.
-// Oturum { token, kullanici: { kullanici_adi, ad_soyad, rol } } sessionStorage'da,
-// "Beni hatırla" işaretliyse localStorage'da tutulur.
+// Oturum ve backend erişimi. Token panele hiç gelmez: backend onu HttpOnly, Secure,
+// SameSite=Strict çerezde tutar, tarayıcı her isteğe kendisi ekler. Böylece sayfaya
+// betik enjekte edilse bile token okunup dışarı gönderilemez. Burada yalnızca
+// kullanıcı bilgisi (ad, rol) bellekte tutulur. Herhangi bir istek 401 alırsa
+// OTURUM_DUSTU olayı yayılır; useOturum bunu dinleyip giriş ekranına döner.
 
 export const OTURUM_DUSTU = "kg-oturum-dustu";
 
-// Depolama erişimi gizli pencere / engellenmiş site verisinde hata verebilir
-const depo = (kalici) => {
+for (const anahtar of ESKI_DEPO_ANAHTARLARI) {
   try {
-    return kalici ? window.localStorage : window.sessionStorage;
+    window.sessionStorage.removeItem(anahtar);
+    window.localStorage.removeItem(anahtar);
   } catch {
-    return null;
-  }
-};
-
-function depodanOku() {
-  for (const kalici of [false, true]) {
-    try {
-      const o = JSON.parse(depo(kalici)?.getItem(OTURUM_ANAHTAR) ?? "null");
-      if (o?.token && o?.kullanici) return { oturum: o, kalici };
-    } catch {
-      // bozuk kayıt: yok say
-    }
-  }
-  return { oturum: null, kalici: false };
-}
-
-function depoyaYaz(oturum, kalici) {
-  depoTemizle();
-  try {
-    depo(kalici)?.setItem(OTURUM_ANAHTAR, JSON.stringify(oturum));
-  } catch {
-    // saklanamazsa oturum yalnızca bu sayfa açıkken sürer
+    // depolama erişimi yok (gizli pencere): silinecek bir şey de yok
   }
 }
 
-function depoTemizle() {
-  for (const kalici of [false, true]) {
-    try {
-      depo(kalici)?.removeItem(OTURUM_ANAHTAR);
-    } catch {
-      // yok say
-    }
-  }
-}
+let aktif = null; // { kullanici: { kullanici_adi, ad_soyad, rol } }
 
-// Operatör adı artık token'dan geliyor; eski panelin hatırladığı ad bir kez silinir
-try {
-  window.localStorage.removeItem(ESKI_OPERATOR_ANAHTAR);
-} catch {
-  // yok say
-}
-
-let { oturum: aktif, kalici: aktifKalici } = depodanOku();
-
-export const aktifOturum = () => aktif;
-
-// Sunucudan gelen güncel kullanıcı bilgisi (ör. rol değişmiş) oturuma yazılır
-export function kullaniciGuncelle(kullanici) {
-  if (!aktif) return null;
-  aktif = { ...aktif, kullanici };
-  depoyaYaz(aktif, aktifKalici);
+// Açılışta: çerez geçerliyse oturum, değilse null. Ağ hatasında hata fırlatır.
+export async function oturumGetir() {
+  const cevap = await fetch("/api/ben");
+  if (cevap.status === 401) return null;
+  if (!cevap.ok) throw new Error(`HTTP ${cevap.status}`);
+  aktif = { kullanici: await cevap.json() };
   return aktif;
 }
 
 export function oturumDusur() {
   const vardi = Boolean(aktif);
   aktif = null;
-  depoTemizle();
   if (vardi) window.dispatchEvent(new Event(OTURUM_DUSTU));
 }
 
-export function cikisYap() {
+export async function cikisYap() {
   aktif = null;
-  depoTemizle();
+  await fetch("/api/cikis", { method: "POST" });
 }
 
 // Hata: { durum: HTTP kodu (0: sunucuya ulaşılamadı), mesaj, kalan: 429'da saniye }
 export async function girisYap(kullaniciAdi, parola, hatirla) {
   let cevap;
   try {
-    cevap = await fetch(`${API}/api/giris`, {
+    cevap = await fetch("/api/giris", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kullanici_adi: kullaniciAdi, parola }),
+      body: JSON.stringify({ kullanici_adi: kullaniciAdi, parola, hatirla: Boolean(hatirla) }),
     });
   } catch {
     throw { durum: 0 };
@@ -96,9 +56,7 @@ export async function girisYap(kullaniciAdi, parola, hatirla) {
     const kalan = Number(cevap.headers.get("Retry-After") ?? veri?.kalan_sn) || null;
     throw { durum: cevap.status, mesaj: veri?.detail, kalan };
   }
-  aktif = { token: veri.token, kullanici: veri.kullanici };
-  aktifKalici = Boolean(hatirla);
-  depoyaYaz(aktif, aktifKalici);
+  aktif = { kullanici: veri.kullanici };
   return aktif;
 }
 
@@ -106,11 +64,10 @@ export async function girisYap(kullaniciAdi, parola, hatirla) {
 export async function apiFetch(yol, secenek = {}) {
   const basliklar = { ...secenek.headers };
   if (secenek.body != null) basliklar["Content-Type"] = "application/json";
-  const token = aktif?.token;
-  if (token) basliklar.Authorization = `Bearer ${token}`;
-  const cevap = await fetch(`${API}${yol}`, { ...secenek, headers: basliklar });
+  const oturum = aktif;
+  const cevap = await fetch(yol, { ...secenek, headers: basliklar });
   // Yanıt gelene kadar başka biri (çıkış, yeni giriş) oturumu değiştirmiş olabilir
-  if (cevap.status === 401 && token && aktif?.token === token) oturumDusur();
+  if (cevap.status === 401 && oturum && aktif === oturum) oturumDusur();
   return cevap;
 }
 
@@ -124,6 +81,6 @@ export async function apiJson(yol, secenek) {
   }
 }
 
-// WebSocket adresi; backend geçersiz token'da bağlantıyı 4401 ile kapatır
+// WebSocket adresi; kimlik çerezle gider. Backend geçersiz oturumda 4401 ile kapatır.
 export const WS_YETKISIZ = 4401;
-export const wsAdresi = () => `${WS_URL}?token=${encodeURIComponent(aktif?.token ?? "")}`;
+export const wsAdresi = () => WS_URL;

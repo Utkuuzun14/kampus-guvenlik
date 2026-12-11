@@ -13,3 +13,12 @@ node_modules/
 # Firmware (PlatformIO)
 .pio/
 firmware/include/gizli.h
+
+# Güvenlik: CA, sertifikalar, MQTT parolaları (scripts/guvenlik_kur.py)
+guvenlik/
+firmware/include/ca_sertifika.h
+*.key
+*.pem
+*.crt
+.env.*
+!.env.example

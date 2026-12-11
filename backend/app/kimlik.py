@@ -2,7 +2,8 @@
 Kimlik doğrulama ve yetkilendirme (docs/SOZLESMELER.md §9).
 - JWT (HS256) üretme/çözme: sub (kullanici_adi), rol, ad, iat, exp
 - FastAPI bağımlılıkları: aktif_kullanici (geçerli token), admin_gerekli (rol)
-- WebSocket için aynı doğrulama: ws_kullanici
+- Token iki yoldan gelir: panel HttpOnly çerezle (JavaScript okuyamaz), betikler
+  Authorization: Bearer ile. Adres çubuğunda (?token=) taşınmaz.
 - Kaba kuvvet koruması: (kullanıcı adı, IP) başına hatalı deneme sayacı (bellekte)
 Rol her istekte veritabanından okunur; token'daki rol yalnızca bilgi amaçlıdır.
 Böylece pasif yapılan ya da rolü düşürülen kullanıcının eski token'ı hemen etkisizleşir.
@@ -15,7 +16,7 @@ import jwt
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app import config, veritabani
+from app import config, guvenlik, veritabani
 
 ALGORITMA = "HS256"
 _bearer = HTTPBearer(auto_error=False)
@@ -65,11 +66,25 @@ def _yetkisiz(mesaj="Oturum geçersiz veya süresi dolmuş"):
     return HTTPException(401, mesaj, headers={"WWW-Authenticate": "Bearer"})
 
 
-def aktif_kullanici(kimlik: HTTPAuthorizationCredentials | None = Depends(_bearer)):
-    """Bearer token zorunlu: yoksa/bozuksa/süresi dolmuşsa/kullanıcı pasifse 401."""
-    if kimlik is None:
+def ws_kullanicisi(ws):
+    """
+    WebSocket el sıkışması: Bearer başlığı ya da çerez. Tarayıcılar WS'ye CORS uygulamadığı
+    için çerezle gelen bağlantıda Origin burada denetlenir (siteler arası WS ele geçirme).
+    """
+    yetki = ws.headers.get("authorization", "")
+    cerez = ws.cookies.get(config.CEREZ_ADI)
+    if not guvenlik.kaynak_uygun(ws.headers, cerezli=bool(cerez)):
+        return None
+    return token_kullanicisi(yetki[7:] if yetki.startswith("Bearer ") else cerez)
+
+
+def aktif_kullanici(istek: Request,
+                    kimlik: HTTPAuthorizationCredentials | None = Depends(_bearer)):
+    """Bearer ya da çerez zorunlu: yoksa/bozuksa/süresi dolmuşsa/kullanıcı pasifse 401."""
+    token = kimlik.credentials if kimlik else istek.cookies.get(config.CEREZ_ADI)
+    if not token:
         raise _yetkisiz("Giriş yapılmamış")
-    kullanici = token_kullanicisi(kimlik.credentials)
+    kullanici = token_kullanicisi(token)
     if kullanici is None:
         raise _yetkisiz()
     return kullanici

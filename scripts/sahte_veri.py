@@ -41,7 +41,9 @@ import paho.mqtt.client as mqtt
 
 # backend/app/config.py'deki ayarları kullanmak için yol ekle
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app import config  # noqa: E402
+import ortak  # noqa: E402
 
 SAGLIK_ARALIGI = 30  # sn (firmware SAGLIK_ARALIGI_MS ile aynı)
 YAYIN_ARALIGI = 3  # saniye (kaç saniyede bir okuma yayınlanır)
@@ -87,7 +89,7 @@ def istemci_olustur(dugum, client_id=None, kontrol=None):
         protocol=mqtt.MQTTv5,
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
     )
-    client.username_pw_set(config.MQTT_KULLANICI, config.MQTT_PAROLA)
+    client.username_pw_set(*ortak.dugum_hesabi(dugum))
     client.will_set(_konu(dugum, "durum"),
                     json.dumps({"dugum": dugum, "durum": "offline", "zaman": 0}), qos=1)
     if kontrol:

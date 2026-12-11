@@ -42,7 +42,6 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.parse
 import urllib.request
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -178,7 +177,8 @@ def sonda(parola, token, hazir, basla, dur, kapat, kuyruk):
 
     c.on_publish = onaylandi
     bekleyen, sonuc, ws_olay, kilit = {}, [], [0], threading.Lock()
-    ws = connect(f"ws://{HOST}:{API_PORT}/ws?token={urllib.parse.quote(token)}", max_queue=None)
+    ws = connect(f"ws://{HOST}:{API_PORT}/ws", max_queue=None,
+                 additional_headers={"Authorization": f"Bearer {token}"})
 
     def al():
         try:
@@ -349,7 +349,7 @@ class Ortam:
 
         # load_dotenv var olan ortam değişkenini ezmez: bunlar .env'den önceliklidir
         self.ortam = {**os.environ, "MQTT_HOST": HOST, "MQTT_PORT": str(MQTT_PORT),
-                      "MQTT_KULLANICI": KULLANICI, "MQTT_PAROLA": self.parola,
+                      "MQTT_KULLANICI": KULLANICI, "MQTT_PAROLA": self.parola, "MQTT_CA": "",
                       "VERITABANI_YOLU": self.db, "BILDIRIM_AKTIF": "false",
                       "SMTP_KULLANICI": "", "SMTP_PAROLA": "", "PYTHONIOENCODING": "utf-8",
                       "JWT_GIZLI_ANAHTAR": secrets.token_urlsafe(48)}
@@ -399,7 +399,8 @@ class Ortam:
             config.VERITABANI_YOLU = onceki
         istek = urllib.request.Request(
             f"http://{HOST}:{API_PORT}/api/giris", method="POST",
-            data=json.dumps({"kullanici_adi": "yuk_operator", "parola": parola}).encode(),
+            data=json.dumps({"kullanici_adi": "yuk_operator", "parola": parola,
+                             "token_iste": True}).encode(),
             headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(istek, timeout=10) as r:
             return json.load(r)["token"]

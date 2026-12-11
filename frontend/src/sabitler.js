@@ -1,7 +1,7 @@
 // Panelin ortak sabitleri
 
-export const API = "http://127.0.0.1:8000";
-export const WS_URL = "ws://127.0.0.1:8000/ws";
+// Panel ve API aynı adrestedir (backend frontend/dist'i sunar; geliştirmede vite proxy).
+export const WS_URL = `wss://${window.location.host}/ws`;
 
 export const KURUM = "Samsun Üniversitesi · IoT Güvenlik";
 
@@ -129,10 +129,9 @@ export const DURUM_EYLEM = {
   cozuldu: "Çöz",
 };
 
-// Oturum (token + kullanıcı) bu anahtarla sessionStorage / localStorage'da tutulur
-export const OTURUM_ANAHTAR = "kg_oturum";
-// Eski panel operatör adını burada hatırlıyordu; artık kullanılmıyor, açılışta silinir
-export const ESKI_OPERATOR_ANAHTAR = "kg_operator";
+// Eski panelin tarayıcı deposundaki kayıtları (token dahil); açılışta silinir.
+// Oturum artık JavaScript'in okuyamadığı HttpOnly çerezdedir.
+export const ESKI_DEPO_ANAHTARLARI = ["kg_oturum", "kg_operator"];
 
 // Roller (docs/SOZLESMELER.md §9)
 export const ROLLER = ["admin", "operator"];

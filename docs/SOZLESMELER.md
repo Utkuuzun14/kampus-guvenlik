@@ -15,7 +15,7 @@ React arayüz) uyacağı ortak kuralları tanımlar. Herhangi bir parçayı yazm
 ESP32-S2 (sensör düğümü)
    │  Wi-Fi + MQTT publish (JSON, QoS 1, LWT)
    ▼
-Mosquitto broker  (auth + ileride TLS)
+Mosquitto broker  (TLS 8883, düğüm başına hesap + ACL)
    │  MQTT subscribe
    ▼
 FastAPI backend  (kural motoru + SQLite + REST/WebSocket)
@@ -332,7 +332,8 @@ Sağlık mesajları. `SAGLIK_GECMIS_GUN` (7) günden eski kayıtlar yeni kayıt 
 ## 6. Backend API sözleşmesi (React'in kullanacağı)
 
 ### REST uç noktaları
-`/api/saglik` ve `/api/giris` dışındaki **tüm** uçlar `Authorization: Bearer <token>`
+`/api/saglik`, `/api/giris` ve `/api/cikis` dışındaki **tüm** uçlar oturum (panelde HttpOnly
+çerez, betiklerde `Authorization: Bearer <token>`)
 ister; yoksa/bozuksa/süresi dolmuşsa 401, rol yetmiyorsa 403 (§9).
 
 - `POST /api/giris`, `GET /api/ben`, `/api/kullanicilar` → kimlik ve kullanıcı yönetimi (§9)
@@ -373,7 +374,7 @@ Düğüm listesi = `config.DUGUM_KONUMLARI` (hiç veri göndermemiş olsa da) +
 - `konum`: tanımsız düğümde `null`.
 
 ### WebSocket
-- `WS /ws?token=<token>` → backend, yeni bir olay/alarm oluştuğunda bu kanaldan React'e
+- `WS /ws` (kimlik: çerez ya da Bearer başlığı; `?token=` 12.12.2026'da kaldırıldı) → backend, yeni bir olay/alarm oluştuğunda bu kanaldan React'e
   anında JSON gönderir. React canlı güncellenir. Token yoksa/geçersizse bağlantı
   kabul edilip hemen **4401** koduyla kapatılır (panel giriş ekranına döner, yeniden
   bağlanmayı denemez). Token yalnızca bağlanırken denetlenir. Uvicorn loglarında
@@ -517,8 +518,10 @@ göndermiş düğümler. (`/api/saglik` ayrıdır: servisin kendisinin durumu.)
 
 ## 7. Güvenlik kararları
 
-- MQTT broker'da **kullanıcı adı + parola** zorunlu (anonim erişim kapalı).
-- Geliştirme sonrası **TLS** (şifreli MQTT) eklenecek — rapor 2.6 ile uyumlu.
+- **Ayrıntı, tehdit modeli ve kalan riskler: [GUVENLIK.md](GUVENLIK.md).**
+- MQTT: ağdan yalnızca **TLS** (8883, proje CA'sı); 1883 yalnızca 127.0.0.1. Her düğüm ve
+  backend ayrı hesapla bağlanır (kullanıcı adı = `dugum_id`), anonim erişim kapalı. ACL:
+  düğüm yalnızca `kampus/guvenlik/<dugum_id>/#`'a yazar; backend okur, `.../alarm`'a yazar.
 - QoS 1: kritik mesajların en az bir kez ulaşması garanti.
 - LWT: kart ani kopunca broker otomatik "offline" yayınlar.
 - **Panel girişi (§9):** parolalar `hashlib.scrypt` (n=2¹⁴, r=8, p=1) ve
@@ -530,8 +533,12 @@ göndermiş düğümler. (`/api/saglik` ayrıdır: servisin kendisinin durumu.)
 - **Kaba kuvvet koruması:** aynı kullanıcı adı + IP için 5 hatalı denemeden sonra
   60 sn kilit (429); kullanıcı yokken de aynı süren scrypt hesabı yapılır.
   Her deneme `giris_kayitlari`'na yazılır (denetim kaydı).
-- **CORS:** yalnızca paneli sunan adresler (`CORS_KAYNAKLAR`; varsayılan
-  `localhost`/`127.0.0.1` :5173 ve :5174), `*` kullanılmaz.
+- **CORS / Origin:** yalnızca panel adresi (`CORS_KAYNAKLAR`; varsayılan
+  `https://localhost:8000`), `*` kullanılmaz. Çerezle gelen yazma isteğinde ve WS'de
+  `Origin` bu listede olmalı, yoksa 403 / 4401. `Host` yalnızca `IZINLI_HOSTLAR`.
+- **Giriş yanıtı:** `POST /api/giris {kullanici_adi, parola, hatirla?, token_iste?}` →
+  `{kullanici}` + `__Host-kg_oturum` çerezi (HttpOnly, Secure, SameSite=Strict). `token_iste:
+  true` (betikler) çerez yerine `{token, kullanici}` döndürür. `POST /api/cikis` → 204, çerez silinir.
 
 ---
 
@@ -577,7 +584,7 @@ Kullanıcı yoksa backend açılışta `Henüz kullanıcı yok: python scripts/k
 | `GET /api/ben` | 401 | ✓ | ✓ |
 | Tüm okuma uçları (`/api/olaylar*`, `/api/dugumler`, `/api/gecmis`, `/api/durum`, `/api/istatistik/mudahale`, `GET /api/ayarlar/mod`, `/api/cihaz-sagligi*`) | 401 | ✓ | ✓ |
 | `PATCH /api/olaylar/{id}/durum` (alarm ilerletme) | 401 | ✓ | ✓ |
-| `WS /ws?token=` | 4401 | ✓ | ✓ |
+| `WS /ws` | 4401 | ✓ | ✓ |
 | `PUT /api/ayarlar/mod` (güvenlik modu) | 401 | **403** | ✓ |
 | `GET/POST /api/kullanicilar`, `PATCH /api/kullanicilar/{ad}` | 401 | **403** | ✓ |
 
@@ -589,12 +596,12 @@ Kullanıcı yoksa backend açılışta `Henüz kullanıcı yok: python scripts/k
    │  {kullanici_adi, parola} ──▶│ kilit? (ad+IP, 5 hata → 60 sn) ─429│
    │                             │ scrypt(parola, tuz) == parola_hash?│◀── kullanicilar
    │                             │ giris_kayitlari'na yaz ───────────▶│
-   │◀── {token, kullanici} ──────│ JWT HS256 {sub, rol, ad, iat, exp} │
+   │◀── {kullanici} + çerez ─────│ JWT HS256 {sub, rol, ad, iat, exp} │
    │                             │                                    │
-   │  GET /api/... + Bearer ────▶│ imza + exp doğrula → kullanıcıyı   │
+   │  GET /api/... (çerez) ─────▶│ imza + exp doğrula → kullanıcıyı   │
    │                             │ DB'den oku (aktif? rol?) ─────────▶│
    │◀── 200 / 401 / 403 ─────────│                                    │
-   │  WS /ws?token=... ─────────▶│ aynı doğrulama; geçersizse 4401    │
+   │  WS /ws (çerez + Origin) ──▶│ aynı doğrulama; geçersizse 4401    │
 ```
 
 - **İçerik:** `sub` (kullanici_adi), `rol`, `ad` (görünen ad), `iat`, `exp`.

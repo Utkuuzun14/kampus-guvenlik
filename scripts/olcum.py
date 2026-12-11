@@ -40,6 +40,7 @@ import websockets
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_senaryolari as ts  # noqa: E402  (db yolu, MQTT bağlantısı, temizlik)
+import ortak  # noqa: E402
 import sahte_veri as sv  # noqa: E402  (LWT'li client ve kopma fonksiyonu)
 from app import config  # noqa: E402
 
@@ -70,7 +71,7 @@ def yayinla(client, sensor, deger):
 
 async def _uctan_uca(client, tekrar):
     sureler, kayip = [], 0
-    async with websockets.connect(ts.ws_adresi()) as ws:
+    async with websockets.connect(ortak.WS_URL, **ortak.ws_secenek(ts.TOKEN)) as ws:
         await asyncio.sleep(0.5)
         for _ in range(tekrar):
             t0 = time.perf_counter()
@@ -165,7 +166,7 @@ def olc_lwt(tekrar=5):
 
     izleyici = mqtt.Client(client_id="olcum-izleyici", protocol=mqtt.MQTTv5,
                            callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
-    izleyici.username_pw_set(config.MQTT_KULLANICI, config.MQTT_PAROLA)
+    izleyici.username_pw_set(*ortak.dugum_hesabi(DUGUM))
 
     def on_message(c, u, msg):
         if json.loads(msg.payload.decode("utf-8")).get("durum") == "offline":

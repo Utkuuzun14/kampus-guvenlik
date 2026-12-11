@@ -17,6 +17,7 @@ Derleme tarihi: 12 Ekim 2026. Ölçümler `scripts/olcum.py` ile alındı.
 10. Donanım ve firmware (27 Ekim 2026 eki)
 11. Cihaz sağlığı (2 Aralık 2026 eki)
 12. Ölçeklenebilirlik: yük testi T19 (2 Aralık 2026 eki)
+13. Güvenlik sertleştirmesi (12 Aralık 2026 eki)
 
 ---
 
@@ -553,6 +554,7 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
 | T18 | Çevrimdışı toleransı — 23 Kasım 2026 | LWT → ~1 sn sonra online; LWT → geri gelmez | 10 sn içinde geri gelirse olay yok; gelmezse süre dolunca tek uyari | 4/4 kontrol geçti (kısa kopmada 12 sn olay yok; gerçek kopmada 10,3 sn'de tek olay) | BAŞARILI |
 | T19 | Ölçeklenebilirlik (yük testi) — 2 Aralık 2026 | 10/50/100/200 sanal düğüm (3 sn), 50 düğümde alarmlı ve yayın aralığı 3 → 0,5 sn stres; 31 çalıştırma, her biri 120 sn ölçüm | gecikme, kayıp ve kaynak kullanımı ölçülür; zorlanma noktası bulunur | 50 düğüm: medyan 25 ms, p95 480 ms, kayıp 0 (3/3). 100 düğüm: 3 tekrarın 1'inde doygunluk (%19 kayıp). 200 düğüm: %45–48 kayıp. Kayıpsız ve p95 < 1 sn kalan en yüksek yük ~70 mesaj/sn | ÖLÇÜLDÜ (sınır bulundu) |
 | T20 | Cihaz sağlığı — 2 Aralık 2026 | .../saglik mesajı (geçerli, bozuk, sözleşme dışı alanlı), 10 ölçüm, LWT kopması, zayıf sinyal dizileri | kayıt + REST + WS "saglik"; ssid/parola saklanmaz; kopma sayısı +1; 180 sn zayıf sinyalde tek uyari, 1 saat içinde tekrar yok | 17/17 kontrol geçti | BAŞARILI |
+| T21 | Güvenlik — 12 Aralık 2026 | TLS (doğru/yanlış CA ve ad, şifresiz istemci), ağdan 1883, anonim / yanlış parola / eski hesap, dugum1 hesabıyla başka konuya yayın, abonelik, LWT ve istemci kimliği; HTTPS, başlıklar, CORS/Origin, çerez, çıkış; 8883 trafik kaydı | yalnızca doğrulanmış TLS; ACL dışı yayın PUBACK 135; trafikte parola ve konu yok; token JavaScript'e görünmez; yabancı kaynak 403/4401 | 32/32 kontrol geçti | BAŞARILI |
 
 #### Notlar
 - Testler test_dugum düğümü ile yapıldı; çalışma sonunda bu düğümün kayıtları
@@ -716,6 +718,13 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
   bağlanıp online → 12 sn boyunca çevrimdışı olayı yok, panel çevrimiçi. b) aynı kopma,
   geri bağlanmadan: 5 sn'de olay yok, 10,3 sn'de tek "uyari - Cihaz çevrimdışı".
   T7 (LWT'nin panele 0,0 sn'de yansıması) değişmedi.
+- T21 (12 Aralık 2026): ayrıntı ve sonuçlar docs/GUVENLIK.md §5. Aynı çalıştırmada T1-T12, T17,
+  T18 ve T20 de yeni yapıda (TLS'li broker yapılandırması, düğüm hesapları, HTTPS) başarılı:
+  17/17. Veritabanı kopyası kullanıldı, e-posta kapalı. Düzeltilen test kusuru: T21'in ilk
+  sürümünde "reddedilen yayın ulaşmadı" kontrolü API 401 dönerken de geçiyordu; artık yanıt 200
+  olmalı ve izinli yayının ulaştığı da aranıyor. `websockets.sync` istemcisi TLS'te ara sıra el
+  sıkışmada kilitlendi (25 denemede 7); sunucu asyncio ve Node istemcileriyle 60/60 yanıt
+  verdiği için sorun istemcideydi, testler asyncio istemcisine geçti.
 - T19 (2 Aralık 2026, kod `dba79c1`): `scripts/yuk_testi.py`, yalıtılmış broker, backend ve
   veritabanı kopyasıyla, e-posta kapalı. Ham veriler ve grafikler `results/`, tablolar ve yorum
   RAPOR_VERILERI.md §12. Gerçek veritabanında yuk_ kaydı yok, dosyanın SHA-256 özeti değişmedi.
@@ -800,6 +809,8 @@ MQTT konu/payload sözleşmesi ve histerezis eşikleri değişmedi.
 ---
 
 ## 9. Güvenlik: kimlik doğrulama ve yetkilendirme (15 Ekim 2026 eki)
+
+> Token'ın saklanması ve WebSocket kimliği 12.12.2026'da değişti: §13.
 
 Bu bölüm 12 Ekim derlemesinden sonra eklenen panel girişini özetler; ayrıntılı
 sözleşme `docs/SOZLESMELER.md` §5, §7 ve §9'da, test sonuçları
@@ -1046,3 +1057,18 @@ Veri: `results/yuk_ozet.csv`, `yuk_gecikme_ham.csv`, `yuk_kaynak_ham.csv`.
 - p99, ~240 örnekten hesaplandı (en kötü 2–3 örnek), kabadır.
 - Gerçek kurulumda EcoQoS muafiyeti yoktur: kısılmış ilk turda işleme tavanı ~60–75 mesaj/sn'ye indi (geçersiz
   sayılan tur, yalnızca bilgi amaçlı).
+
+## 13. Güvenlik sertleştirmesi (12 Aralık 2026 eki)
+
+Tehdit modeli, gerekçeler, doğrulama ve kalan riskler: [GUVENLIK.md](GUVENLIK.md).
+
+| Konu | Önce | Sonra |
+|---|---|---|
+| MQTT (ağ) | şifresiz 1883, tüm arayüzler | yalnızca TLS 8883; 1883 yalnızca 127.0.0.1 |
+| MQTT hesabı | tek ortak hesap (parola açık depoda) | düğüm başına hesap, ACL, sabit istemci kimliği |
+| Panel/API | HTTP, vite geliştirme sunucusu | HTTPS, tek kaynak, CSP ve güvenlik başlıkları |
+| Oturum | JWT tarayıcı deposunda ve WS adresinde | HttpOnly, Secure, SameSite=Strict çerez |
+| Bağımlılık açıkları | 2 yüksek (npm) | 0 |
+| Firmware | Flash %57,8, RAM %16,5 | Flash %68,0, RAM %16,9 (karta yüklenmedi, açık iş) |
+
+T21: 32/32 kontrol. T19 yük testi bu değişiklikten önceki yapıda ölçüldü.

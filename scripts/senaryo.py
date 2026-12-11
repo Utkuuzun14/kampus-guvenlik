@@ -30,10 +30,10 @@ import paho.mqtt.client as mqtt
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend"))
 from app import config  # noqa: E402
+import ortak  # noqa: E402
 import sahte_veri as sv  # noqa: E402
 
 ADIM = sv.YAYIN_ARALIGI  # 3 sn, üreteçle aynı ölçüm aralığı
-API = "http://127.0.0.1:8000"
 MODLAR = ("otomatik", "mesai", "mesai_disi", "gece")
 
 
@@ -46,8 +46,8 @@ def _json_istek(yol, yontem="GET", govde=None, token=None):
     if token:
         basliklar["Authorization"] = f"Bearer {token}"
     veri = None if govde is None else json.dumps(govde).encode("utf-8")
-    istek = urllib.request.Request(f"{API}{yol}", data=veri, method=yontem, headers=basliklar)
-    with urllib.request.urlopen(istek, timeout=5) as r:
+    istek = urllib.request.Request(f"{ortak.API}{yol}", data=veri, method=yontem, headers=basliklar)
+    with ortak.ac(istek) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
@@ -62,7 +62,8 @@ def giris_tokeni():
                           "Kullanıcı yoksa: python scripts/kullanici_ekle.py")
     try:
         return _json_istek("/api/giris", "POST",
-                           {"kullanici_adi": kullanici, "parola": parola})["token"]
+                           {"kullanici_adi": kullanici, "parola": parola,
+                            "token_iste": True})["token"]
     except urllib.error.HTTPError as e:
         if e.code == 429:
             raise GirisHatasi("Çok fazla hatalı giriş denemesi; 1 dk sonra tekrar deneyin.") from None
@@ -83,13 +84,14 @@ def mod_istek(token, mod=None):
         raise
 
 
-def baglan():
+def baglan(dugum):
+    """Senaryo, düğümün kendi hesabıyla yayınlar (ACL başka hesaba izin vermez)."""
     client = mqtt.Client(
         client_id=f"senaryo-{random.randint(1000, 9999)}",
         protocol=mqtt.MQTTv5,
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
     )
-    client.username_pw_set(config.MQTT_KULLANICI, config.MQTT_PAROLA)
+    client.username_pw_set(*ortak.dugum_hesabi(dugum))
     client.connect(config.MQTT_HOST, config.MQTT_PORT, keepalive=60)
     client.loop_start()
     return client
@@ -204,7 +206,7 @@ def main():
             return 1
         print(f"[senaryo] Güvenlik modu: {onceki_mod} → {arg.mod} ({bilgi['aciklama']})")
 
-    client = baglan()
+    client = baglan(arg.dugum)
     try:
         if arg.senaryo == "yangin":
             yangin(client, arg.dugum)

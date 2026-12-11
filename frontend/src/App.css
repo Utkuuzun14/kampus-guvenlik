@@ -2045,3 +2045,5 @@ a:focus-visible {
 .saglik-deger dd { margin: 2px 0 0; font-size: 14px; overflow-wrap: anywhere; }
 .saglik-deger dd.vurgulu { color: var(--uyari); }
 .saglik-alt { color: var(--metin-sonuk); font-size: 11px; }
+
+.oturum-bekle { min-height: 100vh; display: grid; place-items: center; color: var(--metin-soluk); }

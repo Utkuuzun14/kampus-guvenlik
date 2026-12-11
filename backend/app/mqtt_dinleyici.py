@@ -223,6 +223,8 @@ def istemci_olustur():
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
     )
     client.username_pw_set(config.MQTT_KULLANICI, config.MQTT_PAROLA)
+    if config.MQTT_CA:
+        client.tls_set(ca_certs=config.MQTT_CA)
     client.on_connect = _on_connect
     client.on_message = _on_message
     client.on_disconnect = _on_disconnect

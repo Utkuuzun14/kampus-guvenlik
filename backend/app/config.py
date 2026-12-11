@@ -3,6 +3,7 @@ Yapılandırma modülü.
 Tüm ayarlar tek yerde toplanır. Gizli değerler (.env) ortam değişkeninden,
 sabit değerler doğrudan buradan okunur.
 """
+import ipaddress
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -16,10 +17,24 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
 
 # ---------------- MQTT ayarları ----------------
-MQTT_HOST = os.getenv("MQTT_HOST", "localhost")
+MQTT_HOST = os.getenv("MQTT_HOST", "127.0.0.1")
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
-MQTT_KULLANICI = os.getenv("MQTT_KULLANICI", "kampus")
+MQTT_KULLANICI = os.getenv("MQTT_KULLANICI", "backend")
 MQTT_PAROLA = os.getenv("MQTT_PAROLA", "")
+# Broker başka bilgisayardaysa TLS zorunlu: CA dosyası (port 8883)
+MQTT_CA = os.getenv("MQTT_CA", "").strip()
+
+
+def _yerel_mi(adres):
+    try:
+        return ipaddress.ip_address(adres).is_loopback
+    except ValueError:
+        return adres.lower() == "localhost"
+
+
+if not MQTT_CA and not _yerel_mi(MQTT_HOST):
+    raise ValueError("MQTT_HOST bu bilgisayar değil ama MQTT_CA tanımsız: parola ağda şifresiz "
+                     "giderdi. MQTT_CA'yı ve 8883 portunu ayarlayın.")
 
 # Backend'in abone olacağı konular (sözleşmedeki + jokerli yapı)
 MQTT_KONULAR = [
@@ -113,7 +128,7 @@ BILDIRIM_AKTIF = (os.getenv("BILDIRIM_AKTIF", "true").strip().lower() in ("1", "
                   and bool(SMTP_KULLANICI and SMTP_PAROLA))
 
 # Maildeki panel bağlantısı
-PANEL_URL = os.getenv("PANEL_URL", "http://localhost:5173")
+PANEL_URL = os.getenv("PANEL_URL", "https://localhost:8000")
 
 # ---------------- Kimlik doğrulama ----------------
 # JWT (HS256) imza anahtarı. .env'de yoksa her açılışta rastgele üretilir:
@@ -128,11 +143,21 @@ TOKEN_SURE_SAAT = float(os.getenv("TOKEN_SURE_SAAT", "8"))
 # Kaba kuvvet koruması: aynı kullanıcı adı + IP için bu kadar hatadan sonra kilit
 GIRIS_HATA_SINIRI = 5
 GIRIS_KILIT_SN = 60
-# Panelin açıldığı adresler (virgülle ayrılmış); "*" kullanılmaz
-CORS_KAYNAKLAR = [k.strip() for k in os.getenv(
-    "CORS_KAYNAKLAR",
-    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174",
+# Panelin açıldığı adresler (virgülle ayrılmış): CORS ve Origin denetimi. "*" kullanılmaz.
+PANEL_KAYNAKLAR = [k.strip() for k in (
+    os.getenv("CORS_KAYNAKLAR", "").strip() or "https://localhost:8000,https://127.0.0.1:8000"
 ).split(",") if k.strip()]
+# İsteğin Host başlığı bunlardan biri olmalı (DNS rebinding'e karşı)
+IZINLI_HOSTLAR = [h.strip() for h in os.getenv("IZINLI_HOSTLAR", "localhost,127.0.0.1").split(",")
+                  if h.strip()]
+# Panel oturumu çerezi. __Host- öneki: yalnızca HTTPS, alan adı genişletilemez.
+CEREZ_ADI = "__Host-kg_oturum"
+# HSTS tüm portları kapsar: "localhost"ta açılırsa bilgisayardaki diğer http://localhost
+# projelerini bozar. Yalnızca gerçek bir alan adında açın.
+HSTS_AKTIF = os.getenv("HSTS_AKTIF", "false").strip().lower() in ("1", "true", "evet")
+# Derlenmiş panel (npm run build)
+PANEL_DIZINI = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "frontend", "dist")
 
 # Düğüm -> kampüs konum adı. Tek kaynak burası (/api/dugumler); frontend/src/sabitler.js
 # yalnızca harita koordinatlarını tutar.

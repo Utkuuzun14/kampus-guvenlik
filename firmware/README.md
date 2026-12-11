@@ -102,10 +102,10 @@ copy firmware\include\gizli.example.h firmware\include\gizli.h
 |---|---|
 | `WIFI_SSID`, `WIFI_PAROLA` | Ağ 1, ör. ev ağı (**2.4 GHz**, aşağıdaki Wi-Fi notu) |
 | `WIFI2_SSID`, `WIFI2_PAROLA` | Ağ 2, ör. iPhone Kişisel Erişim Noktası; kullanılmıyorsa `""` |
-| `MQTT_MDNS` | Bilgisayarın adı (`hostname` komutu), `.local` olmadan; `""` = mDNS kapalı |
+| `MQTT_MDNS` | Bilgisayarın adı (`hostname` komutu), `.local` olmadan. Zorunlu: TLS sertifikası bu adla doğrulanır |
 | `MQTT_HOST`, `MQTT_HOST2` | Yedek: mDNS çözülemezse ağ 1 / ağ 2'deki bilgisayar IP'si (adım 3); `""` = yedek yok |
-| `MQTT_PORT` | `1883` |
-| `MQTT_KULLANICI`, `MQTT_PAROLA` | Mosquitto `passwd` kullanıcısı (backend'in kullandığı kullanıcı) |
+| `MQTT_PORT` | `8883` (TLS; `scripts/guvenlik_kur.py` yazar) |
+| `MQTT_KULLANICI`, `MQTT_PAROLA` | Düğümün kendi hesabı (`dugum1`); `scripts/guvenlik_kur.py` yazar |
 | `DUGUM_ID` | `"dugum1"` |
 
 `gizli.h` yoksa derleme şu hatayla durur: `include/gizli.h bulunamadi: ...`.
@@ -132,22 +132,15 @@ ipconfig
 
 "Kablosuz LAN bağdaştırıcısı Wi-Fi" altındaki **IPv4 Adresi** (ör. `192.168.1.9`).
 
-## 4. Windows Güvenlik Duvarı: 1883'e gelen bağlantı izni
+## 4. TLS ve Windows Güvenlik Duvarı (8883)
 
-TCP 1883 kuralı **tüm profillerde** (Etki alanı, Özel, Ortak) geçerli olmalı: telefon erişim
-noktası Windows'ta genelde "Ortak" profilde açılır. Kontrol (yönetici gerekmez):
+1. `python scripts/guvenlik_kur.py` (proje kökünden) CA'yı üretir, `include/ca_sertifika.h`'yi ve
+   `gizli.h`'deki port/hesabı yazar. `ca_sertifika.h` yoksa derleme anlaşılır bir hatayla durur.
+2. Yönetici PowerShell'de bir kez: `powershell -ExecutionPolicy Bypass -File scripts\yonetici_guvenlik.ps1`
+   (8883'ü yerel alt ağa açar, eski 1883 kurallarını siler).
 
-```powershell
-Get-NetFirewallRule -Direction Inbound -Enabled True | Where-Object { ($_ | Get-NetFirewallPortFilter).LocalPort -contains '1883' } | Select-Object DisplayName,Profile,Action
-```
-
-`Profile` sütunu `Any` olmalı. Kural yoksa yönetici PowerShell/cmd'de bir kez:
-
-```bash
-netsh advfirewall firewall add rule name="Mosquitto 1883" dir=in action=allow protocol=TCP localport=1883 profile=any
-```
-
-Mosquitto'nun ağdan dinlediğini (`listener 1883 0.0.0.0`) `backend/mosquitto.conf`'ta kontrol edin.
+Kart broker'ı proje CA'sı ve `<MQTT_MDNS>.local` adıyla doğrular; tarih denetimi için bağlanınca
+en çok 15 sn NTP bekler. Ayrıntı: [docs/GUVENLIK.md](../docs/GUVENLIK.md).
 
 ## 5. Derleme ve yükleme
 
@@ -184,7 +177,7 @@ pio device monitor
 [WiFi] Ağ 1 'ev-agi' ağına bağlanılıyor...
 [WiFi] Bağlandı (ağ 1). IP: 192.168.1.18, sinyal: -67 dBm
 [MQTT] mDNS: Utku.local -> 192.168.1.9
-[MQTT] 192.168.1.9:1883 adresine bağlanılıyor (istemci: esp32-dugum1)...
+[MQTT] 192.168.1.9:8883 adresine bağlanılıyor (istemci: esp32-dugum1)...
 [MQTT] Bağlandı (LWT kuruldu: offline, QoS 1).
 [MQTT] -> kampus/guvenlik/dugum1/durum {"dugum":"dugum1","durum":"online","zaman":0}
 [ISINMA] PIR/MQ-2 ısınıyor: 45 sn kaldı (bu sürede yayınlanmaz)
@@ -227,7 +220,7 @@ Kart evde ve okulda aynı firmware'le çalışır; `gizli.h`'de iki ağ ve `MQTT
    - `mDNS: ... çözülemedi` ve `broker adresi yok` → `MQTT_HOST2`'ye bilgisayarın erişim
      noktasındaki IP'sini yazıp (ipconfig, genelde `172.20.10.x`) yeniden yükleyin.
    - `Görünen bilinen ağların hepsi bu tur denendi` → bilgisayar aynı ağda değil ya da
-     Mosquitto kapalı / 1883 güvenlik duvarında kapalı (adım 4).
+     Mosquitto kapalı / 8883 güvenlik duvarında kapalı (adım 4) / CA değişti (`guvenlik_kur.py` sonrası yeniden yükleyin).
 
 **Ağ seçimi nasıl çalışır:** kart görünen bilinen ağlardan, son MQTT'ye bağlandığı ağı
 önce dener (açılışta ağ 1). O ağda broker'a 3 denemede (~15 sn) ulaşamazsa (bilgisayar başka

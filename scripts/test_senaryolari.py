@@ -1,5 +1,5 @@
 """
-Test senaryoları scripti (rapor Tablo 6, T1-T12, T17-T18, T20; T13-T16 elle donanım testi).
+Test senaryoları scripti (rapor Tablo 6, T1-T12, T17-T18, T20-T21; T13-T16 elle donanım testi).
 Her senaryo için broker'a kontrollü mesaj gönderir, backend'in olayı doğru
 işleyip işlemediğini API üzerinden doğrular. T6 (e-posta) gerçek mail
 göndermez: SMTP taklit edilir, MQTT işleyicisi süreç içinde çağrılır.
@@ -19,7 +19,8 @@ Hareket bekleme süresi canlı backend'de geçerli olduğundan hareket gönderen
 testler (hareket_tetikle) önce 0 gönderir, gerekirse bekleme süresini bekler;
 script bu yüzden ~1-2 dk daha uzun sürer.
 T20, cihaz sağlığını doğrular: kayıt, REST uçları, WS "saglik", bozuk mesaj, mesaj
-hızı, kopma sayısı ve zayıf sinyal kuralı.
+hızı, kopma sayısı ve zayıf sinyal kuralı. T21 (test_guvenlik.py) TLS, ACL, HTTPS ve
+oturum güvenliğini doğrular.
 API korumalı olduğundan script başta veritabani modülüyle rastgele adlı ve
 parolalı geçici bir admin ve operatör oluşturup giriş yapar; istekler varsayılan
 olarak admin token'ıyla, T9/T12'deki durum geçişleri operatör token'ıyla yapılır.
@@ -48,25 +49,24 @@ import secrets
 import sqlite3
 import threading
 import urllib.error
-import urllib.parse
 import urllib.request
 
 import paho.mqtt.client as mqtt
 from websockets.exceptions import ConnectionClosed
-from websockets.sync.client import connect as ws_baglan  # uvicorn bağımlılığı, venv'de var
 
 BACKEND_DIZINI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
 sys.path.insert(0, BACKEND_DIZINI)
 from app import config, kurallar, veritabani  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ortak  # noqa: E402
 import sahte_veri  # noqa: E402  (aynı dizin: LWT'li client ve kopma fonksiyonu)
 
-API = "http://127.0.0.1:8000"
-WS_URL = "ws://127.0.0.1:8000/ws"
+API = ortak.API
 DUGUM = "test_dugum"
 TABLOLAR = ("olaylar", "sensor_gecmis", "saglik_gecmis")
 ROL_AD = {"admin": "Admin", "operator": "Operatör"}
 
-# api_istek / ws_adresi'nin varsayılan token'ı (main() geçici admin'inkini koyar)
+# api_istek / ws_baglan'ın varsayılan token'ı (main() geçici admin'inkini koyar)
 TOKEN = None
 # Bu çalıştırmadaki tüm API yanıt gövdeleri (T12: parola özeti hiçbir yanıtta yok mu)
 YANITLAR = []
@@ -115,7 +115,7 @@ def mqtt_baglan():
         protocol=mqtt.MQTTv5,
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
     )
-    client.username_pw_set(config.MQTT_KULLANICI, config.MQTT_PAROLA)
+    client.username_pw_set(*ortak.dugum_hesabi(DUGUM))
     client.connect(config.MQTT_HOST, config.MQTT_PORT, keepalive=60)
     client.loop_start()
     return client
@@ -136,7 +136,7 @@ def api_istek_tam(yol, yontem="GET", govde=None, token=...):
     veri = None if govde is None else json.dumps(govde).encode("utf-8")
     istek = urllib.request.Request(f"{API}{yol}", data=veri, method=yontem, headers=basliklar)
     try:
-        with urllib.request.urlopen(istek, timeout=5) as r:
+        with ortak.ac(istek) as r:
             kod, metin, ust = r.status, r.read().decode("utf-8"), r.headers
     except urllib.error.HTTPError as e:
         kod, metin, ust = e.code, e.read().decode("utf-8"), e.headers
@@ -149,10 +149,9 @@ def api_istek(yol, yontem="GET", govde=None, token=...):
     return api_istek_tam(yol, yontem, govde, token)[:2]
 
 
-def ws_adresi(token=...):
-    """/ws adresi, ?token= ile (token verilmezse TOKEN; None: tokensız)."""
-    token = TOKEN if token is ... else token
-    return f"{WS_URL}?token={urllib.parse.quote(token)}" if token else WS_URL
+def ws_baglan(token=...):
+    """/ws bağlantısı; token başlıkta gider (verilmezse TOKEN; None: tokensız)."""
+    return ortak.WsBaglanti(**ortak.ws_secenek(TOKEN if token is ... else token))
 
 
 @contextmanager
@@ -172,8 +171,8 @@ def gecici_kullanicilar(*roller):
             parola = secrets.token_urlsafe(18)
             k = veritabani.kullanici_ekle(ad, f"Test {ROL_AD[rol]} {ek}", rol, parola)
             adlar.append(ad)
-            kod, v = api_istek("/api/giris", "POST", {"kullanici_adi": ad, "parola": parola},
-                               token=None)
+            kod, v = api_istek("/api/giris", "POST", {"kullanici_adi": ad, "parola": parola,
+                                                            "token_iste": True}, token=None)
             if kod != 200:
                 raise RuntimeError(f"geçici {rol} giriş yapamadı (HTTP {kod}); backend çalışıyor mu?")
             oturumlar[rol] = {**k, "parola": parola, "token": v["token"]}
@@ -620,7 +619,7 @@ def test_saglik(client):
                 api_istek("/api/cihaz-sagligi", token=None)[0] == 401
                 and api_istek(uc, token=None)[0] == 401)
         onceki_olay = son_olay_id()
-        with ws_baglan(ws_adresi()) as ws:
+        with ws_baglan() as ws:
             time.sleep(0.3)
             gonder(ornek)
             m = ws_mesaj_bekle(ws, lambda m: m.get("tip") == "saglik"
@@ -771,7 +770,7 @@ def test_yasam_dongusu(client, baslangic, operator):
             raise Exception("alarm oluşmadı, kalan adımlar atlandı")
         oid = olay["id"]
 
-        with ws_baglan(ws_adresi(), open_timeout=5) as ws:
+        with ws_baglan() as ws:
             # Eski istemci gibi sahte onaylayan gönderilir; sunucu token sahibini yazmalı
             kod, v = durum_patch(oid, {"durum": "goruldu", "onaylayan": "Sahte Kişi",
                                        "not": "Kamera kontrol ediliyor"})
@@ -976,7 +975,7 @@ def test_mod(client):
         return next((o for o in yeni_olaylar(onceki_id) if o["sensor"] == "hareket"), None)
 
     try:
-        with ws_baglan(ws_adresi(), open_timeout=5) as ws:
+        with ws_baglan() as ws:
             kod, v = mod_ayarla("mesai")
             mesaj = ws_mesaj_bekle(ws, lambda m: m.get("tip") == "mod")
             kontrol(f"PUT mesai → {kod} {v}", kod == 200 and v["mod"] == "mesai"
@@ -1045,10 +1044,10 @@ def test_mod(client):
     return basarili
 
 
-def ws_kapanis_kodu(adres):
+def ws_kapanis_kodu(token):
     """WS'ye bağlanıp sunucunun kapatma kodunu döndürür (açık kalırsa None)."""
     try:
-        with ws_baglan(adres, open_timeout=5) as ws:
+        with ws_baglan(token) as ws:
             ws.recv(timeout=3)
     except ConnectionClosed as e:
         return e.rcvd.code if e.rcvd else None
@@ -1114,7 +1113,7 @@ def test_kimlik(client, oturum):
         kod, v = api_istek("/api/ayarlar/mod", "PUT", {"mod": "gece"}, token=op["token"])
         kontrol(f"operatör PUT /api/ayarlar/mod → {kod}, mod değişmedi",
                 kod == 403 and api_istek("/api/ayarlar/mod")[1]["mod"] == "mesai_disi")
-        with ws_baglan(ws_adresi(op["token"]), open_timeout=5) as ws:
+        with ws_baglan(op["token"]) as ws:
             kod, v = mod_ayarla("gece")
             mesaj = ws_mesaj_bekle(ws, lambda m: m.get("tip") == "mod")
         kontrol(f"admin PUT /api/ayarlar/mod → {kod}, degistiren=\"{v.get('degistiren')}\"",
@@ -1162,10 +1161,10 @@ def test_kimlik(client, oturum):
             kontrol(f"canlı: .env anahtarıyla imzalı token → {kod}; aynı token süresi "
                     f"dolmuş (exp 60 sn önce) → {kod2}", kod == 200 and kod2 == 401)
 
-        kodlar = [ws_kapanis_kodu(WS_URL), ws_kapanis_kodu(f"{WS_URL}?token=bozuk")]
+        kodlar = [ws_kapanis_kodu(None), ws_kapanis_kodu("bozuk")]
         kontrol(f"WS tokensız / bozuk token → kapanış kodu {kodlar}", kodlar == [4401, 4401])
         kontrol("WS geçerli token → bağlantı açık kalır",
-                ws_kapanis_kodu(ws_adresi(op["token"])) is None)
+                ws_kapanis_kodu(op["token"]) is None)
     except Exception as e:
         print(f"    ✗ hata: {e!r}")
         kontroller.append(False)
@@ -1279,7 +1278,7 @@ def testleri_calistir(client, baslangic, oturum):
     # T5: Web arayüzü (API erişilebilir mi)
     print("\n[T5] Web arayüzü / API erişimi")
     try:
-        with urllib.request.urlopen(f"{API}/api/saglik", timeout=5) as r:
+        with ortak.ac(f"{API}/api/saglik") as r:
             saglik = json.loads(r.read().decode("utf-8"))
         if saglik.get("durum") == "calisiyor" and saglik.get("mqtt") == "bagli":
             print("    API /api/saglik yanıt veriyor, backend broker'a bağlı (mqtt=bagli).")
@@ -1301,13 +1300,15 @@ def testleri_calistir(client, baslangic, oturum):
     sonuclar.append(("T17", "Hareket kenarı + bekleme", test_hareket_kenar(client)))
     sonuclar.append(("T18", "Çevrimdışı toleransı", test_cevrimdisi_tolerans()))
     sonuclar.append(("T20", "Cihaz sağlığı", test_saglik(client)))
+    from test_guvenlik import test_guvenlik
+    sonuclar.append(("T21", "Güvenlik (TLS, ACL, HTTPS)", test_guvenlik(oturum)))
 
     # Özet
     print("\n" + "=" * 60)
     print("ÖZET")
     print("=" * 60)
     sira = ["T1", "T2", "T2b", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12",
-            "T17", "T18", "T20"]
+            "T17", "T18", "T20", "T21"]
     for no, ad, sonuc in sorted(sonuclar, key=lambda x: sira.index(x[0])):
         if sonuc is True:
             durum = "BAŞARILI"

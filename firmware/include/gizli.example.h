@@ -22,8 +22,11 @@
 // Yedek: mDNS çözülemezse bağlı ağın sabit IP'si (ipconfig). "" = yedek yok.
 #define MQTT_HOST      "192.168.1.100"   // ağ 1
 #define MQTT_HOST2     ""                // ağ 2
-#define MQTT_PORT      1883
-#define MQTT_KULLANICI "kampus"
+// TLS: sertifikadaki ad <MQTT_MDNS>.local olmalı (scripts/guvenlik_kur.py), yani
+// MQTT_MDNS boş bırakılamaz; sabit IP'ye bağlanırken de sertifika bu ada göre doğrulanır.
+// Port ve hesabı da o betik yazar.
+#define MQTT_PORT      8883
+#define MQTT_KULLANICI "dugum1"
 #define MQTT_PAROLA    "mqtt-parolasi"
 
 // Düğüm kimliği: topic'lerde ve JSON'da kullanılır (kampus/guvenlik/<DUGUM_ID>/...)

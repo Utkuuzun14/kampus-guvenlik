@@ -49,7 +49,7 @@ Son güncelleme: Oturum 3 sonu
 4. React panel (yeni cmd):
    cd C:\Users\utkuu\Desktop\kampus-guvenlik\frontend
    npm run dev
-   -> tarayıcı: http://localhost:5173 (veya 5174)
+   -> tarayıcı: https://localhost:8000 (backend sunar; adımlar eski, güncel: scripts\baslat.bat)
 
 ## Notlar
 - Mosquitto servisi (net start) STOPPED'a düşüyor; elle başlatma çalışıyor. Servis sorunu sonra çözülecek.
