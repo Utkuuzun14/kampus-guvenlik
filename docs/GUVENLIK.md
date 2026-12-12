@@ -132,6 +132,10 @@ enjekte edilen satır içi betiği CSP engelledi.
 | Flash | 757 550 B (%57,8) | 891 878 B (%68,0) | +134 KB |
 | RAM (statik) | 54 200 B (%16,5) | 55 220 B (%16,9) | +1 KB |
 
+**Yönetici adımı** (12.12.2026): `scripts/yonetici_guvenlik.ps1` çalıştırıldı. Güvenlik duvarında
+yalnızca `Mosquitto 8883 (TLS)` kaldı (yerel alt ağ), eski servis devre dışı, eski parola dosyası
+silindi; broker yeniden başlatılınca kart 5 sn'de TLS ile yeniden bağlandı.
+
 Kart ölçümü (12.12.2026, telefon erişim noktası, broker bu bilgisayarda; ölçüm için geçici bir
 sürümle aynı broker'a 10'ar bağlantı):
 
@@ -192,5 +196,4 @@ Git'e girmeyenler: `guvenlik/`, `backend/.env`, `firmware/include/gizli.h`, `ca_
 | Aynı bilgisayardaki 1883 ve SQLite şifresiz | Yalnızca o bilgisayara girmiş saldırgan | Disk şifreleme (BitLocker) |
 | CA anahtarı sunucuda duruyor | Çalınırsa sahte broker kurulabilir | İmzadan sonra çevrimdışı saklamak |
 | Hizmet engelleme: düğüm yayın hızı sınırsız, backend ~70 mesaj/sn'de zorlanır (T19) | Alarm gecikmesi/kaybı | Hız sınırı, toplu yazma |
-| Güvenlik duvarı betiği çalıştırılana kadar eski 1883 kuralı durur | 1883 ağda dinlenmediği için erişilemez; eski servis başlarsa açılır | §6 adım 2 |
 | Yazı tipleri Google'dan yüklenir | Panelin açıldığı zaman Google'a görünür | Yazı tiplerini yerel sunmak |
