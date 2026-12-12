@@ -149,6 +149,14 @@ boş bellek 92 032–92 052 B ile sabit (sızıntı yok), backend'de dakikada 62
 kopma 0. İlk denemede kart ağa katılamadı: gizli.h'deki erişim noktası parolası güncel değildi
 (TLS ile ilgisiz).
 
+**Sensörler takılıyken 5 dakikalık izleme** (12.12.2026, 16:19–16:24, gerçek sistem: backend,
+gerçek veritabanı, sahte dugum2/dugum3 yanında): 310/310 yayın, Wi-Fi/MQTT kopması 0, panel 30 sn'de
+bir yapılan 11 okumanın hepsinde `dugum1` çevrimiçi. Panelde sensör verisi: MQ-2 343 → 244 (ısınan
+sensör, temiz hava; eşik 1800), PIR 3 kez tetiklendi ve 4 hareket olayı oluştu (30 sn bekleme),
+alev hep 0. Cihaz sağlığı: firmware 1.3.0, dakikada 62 mesaj, 24 saatte 0 kopma, RSSI −25…−45 dBm,
+boş bellek 92 112 B'de sabit. Not: güvenlik modu elle "Mesai"de olduğu için hareket olayları
+"bilgi" seviyesindeydi.
+
 ## 6. Kurulum
 
 ```bash
