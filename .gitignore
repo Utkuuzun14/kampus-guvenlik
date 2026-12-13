@@ -22,3 +22,7 @@ firmware/include/ca_sertifika.h
 *.crt
 .env.*
 !.env.example
+
+# Ağ nöbetçisi: yerel ağ yapılandırması ve MAC listeleri repoya girmez
+scripts/ag_nobetcisi.json
+ag_bilinen*.json

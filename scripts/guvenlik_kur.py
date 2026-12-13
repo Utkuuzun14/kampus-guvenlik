@@ -6,7 +6,7 @@ anahtarlar ekrana yazdırılmaz.
   guvenlik/ca.key, ca.crt           proje CA'sı (10 yıl)
   guvenlik/sunucu.key, sunucu.crt   Mosquitto ve backend (825 gün): <bilgisayar>.local, localhost
   guvenlik/mosquitto_passwd         parolaların özetleri (mosquitto_passwd -U)
-  guvenlik/dugumler.env             düğüm parolaları (yalnızca sahte üreteç ve testler okur)
+  guvenlik/dugumler.env             düğüm ve ağ nöbetçisi ("ag") parolaları (betikler okur)
   backend/.env                      backend'in MQTT hesabı (diğer satırlara dokunulmaz)
   firmware/include/gizli.h          dugum1'in MQTT hesabı, port 8883
   firmware/include/ca_sertifika.h   firmware'e gömülen CA sertifikası
@@ -42,6 +42,9 @@ CA_BASLIK = os.path.join(KOK, "firmware", "include", "ca_sertifika.h")
 MOSQUITTO_PASSWD = r"C:\Program Files\mosquitto\mosquitto_passwd.exe"
 KART = "dugum1"
 DUGUMLER = (KART, "dugum2", "dugum3", "test_dugum")
+# Ağ nöbetçisi (scripts/ag_nobetcisi.py): ACL ile yalnızca kampus/guvenlik/ag/# konusuna yazar
+AG_HESAP = "ag"
+TEST_AG = "test_ag"  # canlı testlerin nöbetçi hesabı
 
 
 def yol(ad):
@@ -191,7 +194,7 @@ def main():
 
     eski = env_oku(yol("dugumler.env"))
     hesaplar = {}
-    for d in sorted({*DUGUMLER, *arg.dugum, *eski}):
+    for d in sorted({*DUGUMLER, AG_HESAP, TEST_AG, *arg.dugum, *eski}):
         hesaplar[d] = (None if arg.parola_yenile else eski.get(d)) or secrets.token_urlsafe(24)
     env = env_oku(ENV)
     backend = env.get("MQTT_PAROLA") if env.get("MQTT_KULLANICI") == "backend" else None

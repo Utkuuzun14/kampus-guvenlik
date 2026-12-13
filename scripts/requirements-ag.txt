@@ -1,0 +1,3 @@
+# Ağ nöbetçisi (scripts/ag_nobetcisi.py). Windows'ta ayrıca Npcap gerekir: https://npcap.com
+scapy==2.6.1
+paho-mqtt==2.1.0

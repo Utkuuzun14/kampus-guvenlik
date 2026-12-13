@@ -4,7 +4,9 @@ Samsun Üniversitesi — Yazılım Mühendisliği Bitirme Projesi
 Öğrenci: Utku Uzun
 
 Kampüs ortamında hareket, duman/gaz ve alev olaylarını algılayıp merkezi olarak
-izleyen, düşük maliyetli ve açık kaynaklı bir IoT güvenlik sistemi.
+izleyen, düşük maliyetli ve açık kaynaklı bir IoT güvenlik sistemi. Proje yönü:
+**Sistem Odaları için Siber-Fiziksel Güvenlik Nöbetçisi** — fiziksel sensör olayları ağ
+olaylarıyla ilişkilendirilir, tespitler MITRE ATT&CK teknik kimlikleriyle eşlenir.
 
 ## Teknoloji yığını
 - **Donanım:** ESP32-S2 (Wemos S2 Mini) + PIR, MQ-2, KY-026 sensörleri
@@ -13,6 +15,8 @@ izleyen, düşük maliyetli ve açık kaynaklı bir IoT güvenlik sistemi.
 - **Veritabanı:** SQLite
 - **Arayüz:** React (canlı dashboard), kullanıcı girişi ve rol tabanlı yetki (admin / operatör)
 - **Bildirim:** E-posta (SMTP), kritik olaylarda
+- **Ağ nöbetçisi:** Python + scapy, ARP/DHCP'yi pasif dinler (yeni cihaz, ARP zehirleme,
+  ağ taraması); "fiziksel sızma" korelasyonu: hareket + ağda yeni cihaz
 
 ## Klasör yapısı
 ```
@@ -24,7 +28,7 @@ kampus-guvenlik/
 │   └── app/
 ├── frontend/              → React dashboard
 ├── firmware/              → ESP32-S2 kodu (PlatformIO)
-├── scripts/               → yardımcı araçlar (sahte veri üreteci vb.)
+├── scripts/               → yardımcı araçlar (sahte veri üreteci, ağ nöbetçisi, testler)
 └── ...
 ```
 
@@ -60,6 +64,38 @@ kampus-guvenlik/
 3. Diğer kullanıcılar panelden eklenir: admin olarak giriş → sol menüde
    **Kullanıcılar** (dişli simgesi) → ekle, rol değiştir, pasif yap, parola sıfırla.
    Operatör alarmları ilerletir; güvenlik modunu ve kullanıcıları yalnızca admin değiştirir.
+
+## Ağ nöbetçisi (siber-fiziksel katman)
+
+> ⚠️ **Yalnızca kendi ağınızda (ya da yazılı izniniz olan ağda) kullanın.** Başkasına ait
+> bir ağın trafiğini dinlemek yasal ve etik sorun doğurur. Nöbetçi hiç paket göndermez
+> (yalnızca dinler) ve yalnızca yapılandırılan arayüz ile alt ağda çalışır.
+
+`scripts/ag_nobetcisi.py`, laptopun Wi-Fi arayüzünde ARP ve DHCP trafiğini **pasif**
+dinler ve şunları MQTT (TLS 8883, yalnızca `kampus/guvenlik/ag/#`'a yazabilen `ag` hesabı)
+ile backend'e bildirir: **yeni cihaz** (orta, T1200), **ARP zehirleme** (kritik, T1557.002),
+**ağ taraması** (yüksek, T1018). Backend, bir düğümdeki hareketle ağdaki yeni cihazı
+120 sn içinde (sıra fark etmeksizin) görürse **FİZİKSEL SIZMA** (kritik) üretir; gece/mesai
+dışında ayrıca vurgulanır. Panelde olaylar ATT&CK kimliğiyle, cihazlar "Ağ" kartında
+(MAC'in son yarısı maskeli) görünür. Ayrıntı: [docs/SOZLESMELER.md](docs/SOZLESMELER.md) §4.1.
+
+Kurulum (Windows):
+1. **Npcap** kurun: https://npcap.com → "Npcap installer". Kurulumda
+   *"Restrict Npcap driver's access to Administrators only"* **işaretsiz** kalsın (işaretlenirse
+   nöbetçi yönetici olarak çalıştırılmalıdır); *"WinPcap API-compatible Mode"* gerekmez.
+   Kurulum yönetici onayı ister.
+2. `pip install -r scripts/requirements-ag.txt` (backend venv'inde)
+3. MQTT hesabı: `python scripts/guvenlik_kur.py` (`ag` hesabını ekler; broker'ı yeniden başlatın)
+4. `copy scriptsg_nobetcisi.example.json scriptsg_nobetcisi.json` → `arayuz` (ör. `Wi-Fi`)
+   ve `alt_ag` (ör. telefonun erişim noktası `192.168.43.0/24`) yazın. Bu dosya ve bilinen
+   cihaz listesi (`guvenlik/ag_bilinen.json`) gitignore'dadır; MAC adresleri repoya girmez.
+5. İlk çalıştırmada öğrenme modu: `python scripts/ag_nobetcisi.py --ogren 300` (5 dk boyunca
+   görülen cihazlar "bilinen" olur), sonra nöbet: `python scripts/ag_nobetcisi.py`.
+   `--listele` cihazları maskeli gösterir, `--onayla <MAC>` bir cihazı bilinenlere ekler.
+
+Testler: `python scripts/test_ag.py` (simüle, broker gerekmez) ve `test_senaryolari.py`
+içindeki T22/T23 (simüle olaylarla canlı; gerçek ARP zehirleme yapılmaz). Canlı testler
+`test_ag` hesabını kullanır, çalışan gerçek nöbetçiyi etkilemez.
 
 ## Sunum senaryosu
 Ön koşul: `backend/.env` dolu (e-posta için `SMTP_KULLANICI` / `SMTP_PAROLA`).

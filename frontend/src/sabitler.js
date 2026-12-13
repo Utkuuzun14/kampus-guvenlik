@@ -38,6 +38,10 @@ export const SENSOR_AD = {
   durum: "Durum",
   sinyal: "Wi-Fi sinyali",
   yangin_teyit: "Yangın teyidi (duman + alev)",
+  yeni_cihaz: "Ağ nöbetçisi · yeni cihaz",
+  arp_zehirleme: "Ağ nöbetçisi · ARP zehirleme",
+  ag_taramasi: "Ağ nöbetçisi · ağ taraması",
+  fiziksel_sizma: "Fiziksel sızma (hareket + yeni cihaz)",
 };
 
 // Tablodaki kısa sensör adları
@@ -48,10 +52,20 @@ export const SENSOR_KISA = {
   durum: "Sistem",
   sinyal: "Sinyal",
   yangin_teyit: "Teyit",
+  yeni_cihaz: "Ağ",
+  arp_zehirleme: "Ağ",
+  ag_taramasi: "Ağ",
+  fiziksel_sizma: "Sızma",
 };
 
-// Bileşik (korelasyon) olayın sensör adı
+// Bileşik (korelasyon) olayların sensör adları
 export const YANGIN_TEYIT = "yangin_teyit";
+export const FIZIKSEL_SIZMA = "fiziksel_sizma";
+export const BILESIK_ETIKET = { yangin_teyit: "YANGIN TEYİTLİ", fiziksel_sizma: "FİZİKSEL SIZMA" };
+
+// MITRE ATT&CK teknik sayfası (backend app/attack.py ile aynı biçim)
+export const attackAdresi = (kimlik) =>
+  `https://attack.mitre.org/techniques/${kimlik.replace(".", "/")}/`;
 
 // Güvenlik modu (GET/PUT /api/ayarlar/mod). Hareket seviyesi moda göre değişir.
 export const MODLAR = ["otomatik", "mesai", "mesai_disi", "gece"];
@@ -71,6 +85,10 @@ export const KURAL_AD = {
   korelasyon: "Korelasyon",
   baglanti: "Bağlantı",
   sinyal: "Zayıf sinyal",
+  korelasyon_mesai_disi: "Korelasyon · mesai dışı",
+  ag_yeni_cihaz: "Yeni cihaz",
+  ag_arp: "ARP zehirleme",
+  ag_tarama: "Ağ taraması",
 };
 
 // Düğüm → harita konumu, açıya göre iki set. Koordinatlar o açının viewBox biriminde

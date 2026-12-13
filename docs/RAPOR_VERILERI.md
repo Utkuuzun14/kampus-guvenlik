@@ -737,10 +737,10 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
   T13-T16 elle yapılan donanım testleridir, tekrarlanmadı. Zayıf sinyal süresi (180 sn) canlı
   beklenmedi: saf kural fonksiyonu ve saati taklit edilen süreç içi çağrıyla doğrulandı.
   Panel tarayıcıda sahte dugum2 ve dugum3 ile kontrol edildi (masaüstü ve 375 px, WebSocket
-  güncellemesi, konsol hatası yok). Firmware 1.2.0 derlendi; **karta yüklenmedi ve gerçek
-  kartla 5 dakikalık izleme yapılmadı** (kart bağlı değildi).
-  → Kapandı (12 Aralık 2026): sağlık mesajlarını da içeren firmware 1.3.0 gerçek kartta 5 dk
-  izlendi; 10 sağlık mesajı geldi (GUVENLIK.md §5).
+  güncellemesi, konsol hatası yok). Bu tarihte firmware 1.2.0 yalnızca derlenmişti (kart
+  bağlı değildi). Güncel durum (12 Aralık 2026): kartta sağlık mesajlarını ve TLS'yi içeren
+  firmware **1.3.0 yüklü ve doğrulandı**: 5 dk izlemede 310/310 yayın, 10 sağlık mesajı, kopma 0;
+  sensörler takılıyken ikinci bir 5 dk izleme de yapıldı (GUVENLIK.md §5).
 
 ---
 
@@ -960,7 +960,7 @@ backend sözleşme dışı alanları saklamaz (T20). Ayrıntı: SOZLESMELER.md �
 
 | Parça | Ne eklendi |
 |---|---|
-| Firmware 1.2.0 | `saglikYayinla()`; uptime `esp_timer` ile (millis 49 günde taşar) |
+| Firmware 1.2.0 → 1.3.0 | `saglikYayinla()`; uptime `esp_timer` ile (millis 49 günde taşar). Kartta 1.3.0 (+TLS) yüklü |
 | Sahte üreteç | aynı mesaj, temsili değerler (IP: RFC 5737 belge adresleri) |
 | Backend | `app/saglik.py`, `saglik_gecmis` tablosu (7 gün), iki REST ucu, WS `saglik` |
 | Kural | 180 sn kesintisiz < -80 dBm → tek `uyari`; -75'te normale döner; uyarılar arası en az 1 saat |
@@ -969,8 +969,10 @@ backend sözleşme dışı alanları saklamaz (T20). Ayrıntı: SOZLESMELER.md �
 Tasarım kararları: kopma sayısı ek tablo yerine mevcut `durum=offline` kayıtlarından
 hesaplanır; mesaj hızı bellekte tutulur (her mesajda ek disk yazması yok).
 
-**Açık iş (12.12.2026'da kapandı, §13):** firmware 1.2.0 derlendi (Flash %57,8, RAM %16,5) ama karta yüklenmedi; gerçek
-kartla 5 dakikalık izleme yapılmadı. Yukarıdaki doğrulama sahte düğümlerledir.
+**Gerçek kart (güncel, 12.12.2026, §13):** sağlık mesajları ilk kez firmware 1.2.0'da eklendi
+(Flash %57,8, RAM %16,5) ve o gün yalnızca sahte düğümlerle doğrulandı. Kartta şu an bu
+özelliği TLS ile birlikte içeren **firmware 1.3.0 yüklü ve doğrulandı**: 5 dk izlemede 310/310
+yayın, 10 sağlık mesajı, boş bellek sabit, kopma 0 (GUVENLIK.md §5).
 
 ## 12. Ölçeklenebilirlik: yük testi T19 (2 Aralık 2026 eki)
 
@@ -1075,3 +1077,24 @@ Tehdit modeli, gerekçeler, doğrulama ve kalan riskler: [GUVENLIK.md](GUVENLIK.
 | Kart, 5 dk | — | 310/310 yayın, 0 kopma, bellek sabit (GUVENLIK.md §5) |
 
 T21: 32/32 kontrol. T19 yük testi bu değişiklikten önceki yapıda ölçüldü.
+
+---
+## 14. Siber-fiziksel katman: ağ nöbetçisi ve fiziksel sızma (13 Aralık 2026 eki)
+
+Proje yönü (danışman onayı): **Sistem Odaları için Siber-Fiziksel Güvenlik Nöbetçisi.**
+Fiziksel sensör olayları, laptopun Wi-Fi arayüzünde pasif dinlenen ARP/DHCP trafiğiyle
+ilişkilendirilir. Ayrıntı: SOZLESMELER.md §4.1.
+
+| Parça | Ne eklendi |
+|---|---|
+| Ağ nöbetçisi | `scripts/ag_nobetcisi.py` (Python + scapy): yeni cihaz, ARP zehirleme (IP-MAC değişimi, ağ geçidi, çoklu IP, gratuitous seli), ağ taraması. Paket göndermez; yalnızca yapılandırılan arayüz ve alt ağ; öğrenme modu |
+| MQTT | `kampus/guvenlik/ag/{olay,envanter,durum}`, TLS 8883, `ag` hesabı; ACL ile yalnızca kendi kökü |
+| Kural motoru | yeni cihaz orta, ARP zehirleme kritik, tarama yüksek; **fiziksel sızma** = hareket + yeni cihaz, 120 sn, sıra fark etmez → kritik; gece/mesai dışında ayrıca vurgu |
+| ATT&CK | her ağ ve sızma olayında teknik kimliği: T1200, T1557.002, T1018 (attack.mitre.org, v20.1) |
+| Panel | olaylarda ATT&CK rozeti (teknik sayfasına bağlantı), "Ağ" kartı (bilinen/bilinmeyen, MAC'in son yarısı maskeli) |
+| Gizlilik | tam MAC yalnızca TLS'li MQTT'de ve yerel veritabanında; yapılandırma ve bilinen liste gitignore'da |
+
+Doğrulama: birim testleri 28/28, canlı T22 11/11 ve T23 7/7 (simüle olaylar, gerçek zehirleme
+yok); uçtan uca korelasyon gecikmesi 41–72 ms (MQTT yayını → backend → WebSocket, 4 ölçüm).
+Gerçek ağ denemesi (ikinci telefonun erişim noktasına bağlanması + PIR) Npcap kurulumundan
+sonra yapılacak.

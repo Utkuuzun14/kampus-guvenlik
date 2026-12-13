@@ -11,7 +11,7 @@ import secrets
 import sqlite3
 import time
 from contextlib import contextmanager
-from app import config
+from app import attack, config
 
 # Olay yaşam döngüsü (docs/SOZLESMELER.md §5, §6): yalnızca ileri gidilir
 DURUMLAR = ["yeni", "goruldu", "mudahale", "cozuldu"]
@@ -31,6 +31,7 @@ _YENI_KOLONLAR = [
     ("not_metni", "TEXT"),
     ("kural", "TEXT"),      # olayı üreten kural: histerezis, gece_modu, korelasyon...
     ("iliskili", "TEXT"),   # bileşik olayın tetikleyen olay id'leri, JSON liste "[412, 413]"
+    ("attack", "TEXT"),     # MITRE ATT&CK teknik kimliği (app/attack.py), ör. "T1557.002"
 ]
 
 _AKIS_YER = ",".join("?" * len(AKIS_SEVIYELERI))  # SQL IN (...) yer tutucuları
@@ -149,6 +150,17 @@ def kur():
             )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS ix_giris_zaman ON giris_kayitlari (zaman)")
+        # Ağ nöbetçisinin gördüğü cihazlar (envanter). Tam MAC yalnızca bu yerel dosyada
+        # (gitignore) durur; API maskeli döndürür.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS ag_cihazlar (
+                mac TEXT PRIMARY KEY,
+                ip TEXT,
+                bilinen INTEGER NOT NULL DEFAULT 0,
+                ilk_gorulme INTEGER,
+                son_gorulme INTEGER
+            )
+        """)
 
 
 def _olaylar_gocu(conn):
@@ -194,6 +206,7 @@ def _olay_dict(satir):
         olay["iliskili"] = json.loads(metin) if metin else None
     except ValueError:
         olay["iliskili"] = None
+    olay["attack_ad"] = attack.ad(olay.get("attack"))
     return olay
 
 
@@ -201,7 +214,9 @@ def olay_ekle(dugum, sensor, deger, seviye, mesaj, zaman=None, kural=None, ilisk
     """
     olaylar tablosuna bir kayıt ekler ve eklenen kaydı (dict) döndürür.
     kural: olayı üreten kural etiketi; iliskili: tetikleyen olay id'leri (liste).
+    ATT&CK kimliği olay türünden (sensor) app/attack.py ile belirlenir.
     """
+    teknik = attack.teknik(sensor)
     if not zaman:
         zaman = int(time.time())
     # bilgi/uyari operatör akışına girmez: oluşurken çözülmüş sayılır
@@ -212,11 +227,11 @@ def olay_ekle(dugum, sensor, deger, seviye, mesaj, zaman=None, kural=None, ilisk
     with baglanti() as conn:
         cur = conn.execute(
             "INSERT INTO olaylar (dugum, sensor, deger, seviye, mesaj, zaman, "
-            "durum, onaylayan, goruldu_zaman, mudahale_zaman, cozuldu_zaman, kural, iliskili) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "durum, onaylayan, goruldu_zaman, mudahale_zaman, cozuldu_zaman, kural, iliskili, "
+            "attack) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (dugum, sensor, deger, seviye, mesaj, zaman,
              durum, onaylayan, kapanis, kapanis, kapanis,
-             kural, json.dumps(iliskili) if iliskili else None),
+             kural, json.dumps(iliskili) if iliskili else None, teknik),
         )
         yeni_id = cur.lastrowid
     return {
@@ -225,6 +240,7 @@ def olay_ekle(dugum, sensor, deger, seviye, mesaj, zaman=None, kural=None, ilisk
         "durum": durum, "onaylayan": onaylayan, "goruldu_zaman": kapanis,
         "mudahale_zaman": kapanis, "cozuldu_zaman": kapanis, "not_metni": None,
         "kural": kural, "iliskili": list(iliskili) if iliskili else None,
+        "attack": teknik, "attack_ad": attack.ad(teknik),
     }
 
 
@@ -595,3 +611,30 @@ def giris_kaydet(kullanici_adi, ip, basarili):
             "INSERT INTO giris_kayitlari (zaman, kullanici_adi, ip, basarili) VALUES (?, ?, ?, ?)",
             (time.time(), (kullanici_adi or "").strip().lower()[:64], ip, 1 if basarili else 0),
         )
+
+
+# ---------------- Ağ envanteri (ag_cihazlar) ----------------
+
+def ag_cihaz_yaz(cihazlar):
+    """Envanter mesajındaki cihazları ekler/günceller. cihazlar: [{mac, ip, bilinen, ilk, son}]"""
+    with baglanti() as conn:
+        conn.executemany(
+            "INSERT INTO ag_cihazlar (mac, ip, bilinen, ilk_gorulme, son_gorulme) "
+            "VALUES (:mac, :ip, :bilinen, :ilk, :son) ON CONFLICT(mac) DO UPDATE SET "
+            "ip = excluded.ip, bilinen = excluded.bilinen, "
+            "ilk_gorulme = MIN(COALESCE(ilk_gorulme, excluded.ilk_gorulme), excluded.ilk_gorulme), "
+            "son_gorulme = MAX(COALESCE(son_gorulme, 0), excluded.son_gorulme)", cihazlar)
+
+
+def ag_cihazlari():
+    """Tüm cihazlar, son görülen önce. Tam MAC döner: yalnızca backend içinde kullanılır."""
+    with baglanti() as conn:
+        return [dict(s) for s in conn.execute(
+            "SELECT mac, ip, bilinen, ilk_gorulme, son_gorulme FROM ag_cihazlar "
+            "ORDER BY son_gorulme DESC")]
+
+
+def ag_cihaz_sil(macler):
+    """Test kayıtlarını temizlemek için."""
+    with baglanti() as conn:
+        conn.executemany("DELETE FROM ag_cihazlar WHERE mac = ?", [(m,) for m in macler])

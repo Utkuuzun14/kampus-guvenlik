@@ -9,13 +9,15 @@ import time
 import threading
 import paho.mqtt.client as mqtt
 
-from app import bildirim, config, kurallar, saglik, veritabani
+from app import ag, bildirim, config, kurallar, saglik, veritabani
 
 # Yeni bir olay oluştuğunda haber verilecek dış fonksiyon (main.py bağlayacak).
 # WebSocket ile React'e canlı iletim için kullanılacak. Şimdilik None.
 olay_geri_cagirma = None
 # Yeni sağlık özeti geldiğinde çağrılır (main.py → WebSocket "saglik")
 saglik_geri_cagirma = None
+# Ağ envanteri ya da nöbetçi durumu değişince çağrılır (main.py → WebSocket "ag")
+ag_geri_cagirma = None
 
 # Backend'in broker bağlantısı (/api/saglik bunu döndürür)
 bagli = False
@@ -62,6 +64,9 @@ def _on_message(client, userdata, msg):
         return
 
     dugum, sensor = _dugum_cikar(msg.topic)
+    if dugum in kurallar.AG_DUGUMLERI:
+        _ag_isle(client, dugum, sensor, veri)
+        return
     if sensor == "saglik":
         saglik.mesaj_geldi(dugum)
         _saglik_isle(client, dugum, veri)
@@ -94,6 +99,8 @@ def _on_message(client, userdata, msg):
     if not alarm_var:
         return
     olay = _olay_isle(client, dugum, sensor, deger, seviye, mesaj, zaman, kural)
+    if olay is not None and sensor == "hareket":
+        _sizma_kontrol(client, "hareket", olay, dugum, zaman)
     if olay is None or sensor not in ("duman", "alev"):
         return
 
@@ -105,6 +112,52 @@ def _on_message(client, userdata, msg):
         print(f"[KORELASYON] {dugum}: yangın teyitli, ilişkili olaylar {iliskili}")
         _olay_isle(client, dugum, "yangin_teyit", duman, "kritik",
                    kurallar.teyit_mesaji(dugum), zaman, "korelasyon", iliskili)
+
+
+def _ag_isle(client, ag_dugum, konu, veri):
+    """
+    kampus/guvenlik/ag/<konu>: ağ nöbetçisi. Yalnızca olay, envanter ve durum işlenir;
+    "ag" bir sensör düğümü olmadığı için ag/hareket gibi konular yok sayılır.
+    """
+    if konu == "olay":
+        ag.mesaj_geldi(ag_dugum)
+        cozum = ag.olay_coz(veri)
+        if cozum is None:
+            print("[AG] geçersiz olay mesajı yok sayıldı")
+            return
+        tur, mac, ip, neden, sayi, eski_mac = cozum
+        seviye, kural, mesaj = kurallar.ag_olayi(tur, mac, ip, neden, sayi, eski_mac)
+        zaman = int(time.time())  # olay zamanı sunucu saati (laptop saati ile aynı makine)
+        print(f"[AG] {tur} -> {seviye}: {mesaj}")
+        olay = _olay_isle(client, ag_dugum, tur, sayi or 1, seviye, mesaj, zaman, kural)
+        if olay is not None and tur == "yeni_cihaz":
+            _sizma_kontrol(client, "yeni_cihaz", olay, None, zaman, ag_dugum)
+    elif konu == "envanter":
+        sayi = ag.envanter_isle(veri, ag_dugum)
+        print(f"[AG] {ag_dugum} envanter: {sayi} cihaz")
+    elif konu == "durum":
+        ag.durum_isle(veri, ag_dugum)
+        print(f"[AG] {ag_dugum} {veri.get('durum') if isinstance(veri, dict) else '?'}")
+    else:
+        print(f"[AG] beklenmeyen konu yok sayıldı: ag/{konu}")
+        return
+    if ag_geri_cagirma:
+        try:
+            ag_geri_cagirma(ag.ozet())
+        except Exception as e:
+            print(f"[AG] geri çağırma hatası: {e}")
+
+
+def _sizma_kontrol(client, tur, olay, dugum, zaman, kaynak=None):
+    """Hareket ya da yeni cihaz olayı: fiziksel sızma korelasyonu."""
+    sonuc = kurallar.sizmaya_bildir(tur, olay["id"], dugum, kaynak)
+    if not sonuc:
+        return
+    hareket_dugumu, iliskili = sonuc
+    kural, mesaj = kurallar.sizma_olayi(hareket_dugumu)
+    print(f"[KORELASYON] {hareket_dugumu}: fiziksel sızma, ilişkili olaylar {iliskili}")
+    _olay_isle(client, hareket_dugumu, "fiziksel_sizma", 1, "kritik", mesaj, zaman,
+               kural, iliskili)
 
 
 def _saglik_isle(client, dugum, veri):

@@ -1,7 +1,7 @@
 // Olay verisinden panel göstergelerini hesaplayan saf fonksiyonlar.
 // Olay listeleri yeni → eski sıralıdır (REST ve WebSocket bu sırayı korur).
 import {
-  SEVIYELER, SEVIYE_AD, TEHDIT_PENCERE_SN, DURUMLAR, AKIS_SEVIYELERI, YANGIN_TEYIT,
+  SEVIYELER, SEVIYE_AD, TEHDIT_PENCERE_SN, DURUMLAR, AKIS_SEVIYELERI, BILESIK_ETIKET,
 } from "./sabitler";
 
 // Türkçe karakterleri ASCII'ye çevirir ("yüksek" → "yuksek")
@@ -23,7 +23,10 @@ export const seviyeAnahtari = (seviye) => {
 
 // "ALEV ALGILANDI" → "Alev algılandı"
 export const cumleDuzeni = (metin) => {
-  const kucuk = String(metin ?? "").toLocaleLowerCase("tr-TR");
+  const kucuk = String(metin ?? "").toLocaleLowerCase("tr-TR")
+    // Kısaltmalar büyük kalır (ağ olayları): "ARP", "MAC", "IP" ("ıp" olmasın)
+    .replace(/(^|[^\p{L}])(arp|mac|ıp|dhcp)(?=[^\p{L}]|$)/gu,
+      (_, once, k) => once + (k === "ıp" ? "IP" : k.toUpperCase()));
   return kucuk.charAt(0).toLocaleUpperCase("tr-TR") + kucuk.slice(1);
 };
 
@@ -108,7 +111,7 @@ export function bantOlayi(acikAlarmlar) {
   );
   if (bant.length === 0) return { olay: null, adet: 0 };
   const agirlik = (o) =>
-    SEVIYELER.indexOf(seviyeAnahtari(o.seviye)) * 2 + (o.sensor === YANGIN_TEYIT ? 1 : 0);
+    SEVIYELER.indexOf(seviyeAnahtari(o.seviye)) * 2 + (BILESIK_ETIKET[o.sensor] ? 1 : 0);
   const olay = bant.reduce((en, o) =>
     agirlik(o) > agirlik(en) || (agirlik(o) === agirlik(en) && o.id > en.id) ? o : en
   );

@@ -42,8 +42,23 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
 | T19 | Ölçeklenebilirlik (yük testi) — 2 Aralık 2026 | 10/50/100/200 sanal düğüm (3 sn), 50 düğümde alarmlı ve yayın aralığı 3 → 0,5 sn stres; 31 çalıştırma, her biri 120 sn ölçüm | gecikme, kayıp ve kaynak kullanımı ölçülür; zorlanma noktası bulunur | 50 düğüm: medyan 25 ms, p95 480 ms, kayıp 0 (3/3). 100 düğüm: 3 tekrarın 1'inde doygunluk (%19 kayıp). 200 düğüm: %45–48 kayıp. Kayıpsız ve p95 < 1 sn kalan en yüksek yük ~70 mesaj/sn | ÖLÇÜLDÜ (sınır bulundu) |
 | T20 | Cihaz sağlığı — 2 Aralık 2026 | .../saglik mesajı (geçerli, bozuk, sözleşme dışı alanlı), 10 ölçüm, LWT kopması, zayıf sinyal dizileri | kayıt + REST + WS "saglik"; ssid/parola saklanmaz; kopma sayısı +1; 180 sn zayıf sinyalde tek uyari, 1 saat içinde tekrar yok | 17/17 kontrol geçti | BAŞARILI |
 | T21 | Güvenlik — 12 Aralık 2026 | TLS (doğru/yanlış CA ve ad, şifresiz istemci), ağdan 1883, anonim / yanlış parola / eski hesap, dugum1 hesabıyla başka konuya yayın, abonelik, LWT ve istemci kimliği; HTTPS, başlıklar, CORS/Origin, çerez, çıkış; 8883 trafik kaydı | yalnızca doğrulanmış TLS; ACL dışı yayın PUBACK 135; trafikte parola ve konu yok; token JavaScript'e görünmez; yabancı kaynak 403/4401 | 32/32 kontrol geçti | BAŞARILI |
+| T22 | Ağ nöbetçisi olayları — 13 Aralık 2026 (simüle) | `test_ag` hesabıyla TLS 8883 üzerinden yeni cihaz, ARP zehirleme (ağ geçidinin MAC'i değişti), ağ taraması (40 hedef); geçersiz yükler; nöbetçinin uydurduğu `hareket` konusu; ACL dışı yayınlar; envanter | orta/kritik/yüksek + kural + ATT&CK T1200/T1557.002/T1018; MAC'ler maskeli; geçersiz yük olay üretmez; ACL PUBACK 135; `/api/ag` maskeli, oturumsuz 401 | 11/11 kontrol geçti | BAŞARILI |
+| T23 | Fiziksel sızma korelasyonu — 13 Aralık 2026 (simüle) | `test_dugum` hareketi + `test_ag` yeni cihaz, iki sırada (2 sn arayla); sonra ikinci yeni cihaz | her sırada tek kritik `fiziksel_sizma`, ATT&CK T1200, `iliskili` = iki olay; mesai dışı modda `korelasyon_mesai_disi` vurgusu; eşleşmiş hareket ikinci kez kullanılmaz | 7/7 kontrol geçti; uçtan uca (MQTT yayını → korelasyon → WebSocket) 72 ve 56 ms | BAŞARILI |
 
 ## Notlar
+- **13 Aralık 2026, tam çalıştırma (T1-T23):** hepsi başarılı. Birim testleri:
+  `python scripts/test_ag.py` 28/28 (tespit mantığı, korelasyon, ATT&CK, maskeleme, e-posta,
+  scapy ile bellekte oluşturulan ARP/DHCP paketlerinin çözümü; hiç paket gönderilmez).
+  T21'in "CA'yı tanımayan istemci" kontrolü ilk çalıştırmada düştü: proje CA'sı tarayıcı için
+  Windows güven deposuna eklendiğinden `ssl.create_default_context()` onu tanıyordu (test
+  kusuru, güvenlik açığı değil). Kontrol güven deposu boş bir bağlamla yapılacak şekilde
+  düzeltildi; tekrarında 32/32.
+- T22/T23 gerçek ARP zehirleme ya da tarama yapmaz; olaylar nöbetçinin yayınlayacağı
+  biçimde MQTT'ye simüle edilir. `test_ag` mail üretmez ve korelasyonu yalnızca `test_dugum`
+  ile eşleşir. Backend bekleyen olayları 120 sn tuttuğundan T23, önceki test olaylarının
+  penceresini bekler (art arda çalıştırmada ~2 dk).
+- Gerçek ağ denemesi (telefon erişim noktası, ikinci telefon + PIR): Npcap kurulmadığı için
+  **henüz yapılmadı** (README "Ağ nöbetçisi").
 - Testler test_dugum düğümü ile yapıldı; çalışma sonunda bu düğümün kayıtları
   silindi (olaylar: 8, sensor_gecmis: 20). Gerçek veri kirlenmedi.
 - Olay id'leri artarak oluştu (#6 → #8): gerçekten yeni olay üretildiği doğrulandı.
@@ -224,7 +239,7 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
   T13-T16 elle yapılan donanım testleridir, tekrarlanmadı. Zayıf sinyal süresi (180 sn) canlı
   beklenmedi: saf kural fonksiyonu ve saati taklit edilen süreç içi çağrıyla doğrulandı.
   Panel tarayıcıda sahte dugum2 ve dugum3 ile kontrol edildi (masaüstü ve 375 px, WebSocket
-  güncellemesi, konsol hatası yok). Firmware 1.2.0 derlendi; **karta yüklenmedi ve gerçek
-  kartla 5 dakikalık izleme yapılmadı** (kart bağlı değildi).
-  → Kapandı (12 Aralık 2026): sağlık mesajlarını da içeren firmware 1.3.0 gerçek kartta 5 dk
-  izlendi; 10 sağlık mesajı geldi (GUVENLIK.md §5).
+  güncellemesi, konsol hatası yok). Bu tarihte firmware 1.2.0 yalnızca derlenmişti (kart
+  bağlı değildi). Güncel durum (12 Aralık 2026): kartta sağlık mesajlarını ve TLS'yi içeren
+  firmware **1.3.0 yüklü ve doğrulandı**: 5 dk izlemede 310/310 yayın, 10 sağlık mesajı, kopma 0;
+  sensörler takılıyken ikinci bir 5 dk izleme de yapıldı (GUVENLIK.md §5).

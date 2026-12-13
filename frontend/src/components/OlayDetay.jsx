@@ -7,6 +7,8 @@ import { olayGetir } from "../hooks/useOlayDurumu";
 import DurumRozeti from "./DurumRozeti";
 import DurumIlerlet from "./DurumIlerlet";
 import KuralRozeti from "./KuralRozeti";
+import AttackRozeti from "./AttackRozeti";
+import BilesikEtiket from "./BilesikEtiket";
 
 const ADIM_RENK = {
   olustu: "var(--metin-soluk)",
@@ -113,7 +115,8 @@ export default function OlayDetay({ olay, konumlar, onKapat, onGuncellendi, onIl
           <span id={baslikId} className="bolum-baslik">{cumleDuzeni(olay.mesaj)}</span>
           <span className="bolum-alt">
             {olay.dugum}{konum ? ` · ${konum}` : ""} · {SENSOR_AD[olay.sensor] ?? olay.sensor}
-            {olay.deger != null ? (teyit ? ` · duman ${olay.deger} + alev` : ` · değer ${olay.deger}`) : ""}
+            {olay.sensor === "fiziksel_sizma" ? " · hareket + ağda yeni cihaz"
+              : olay.deger != null ? (teyit ? ` · duman ${olay.deger} + alev` : ` · değer ${olay.deger}`) : ""}
           </span>
         </div>
         <button type="button" className="filtre-btn" onClick={() => dialogRef.current?.close()}
@@ -127,9 +130,17 @@ export default function OlayDetay({ olay, konumlar, onKapat, onGuncellendi, onIl
           {s ? SEVIYE_AD[s] : olay.seviye}
         </span>
         {akista && <DurumRozeti olay={olay} />}
-        {teyit && <span className="teyit-etiket">YANGIN TEYİTLİ</span>}
+        <BilesikEtiket olay={olay} />
         <KuralRozeti kural={olay.kural} />
+        <AttackRozeti olay={olay} />
       </div>
+
+      {olay.attack && (
+        <p className="attack-satir">
+          MITRE ATT&amp;CK: <span className="mono">{olay.attack}</span>
+          {olay.attack_ad ? ` · ${olay.attack_ad}` : ""}
+        </p>
+      )}
 
       {olay.iliskili?.length > 0 && (
         <IliskiliOlaylar idler={olay.iliskili} onIliskili={onIliskili} />

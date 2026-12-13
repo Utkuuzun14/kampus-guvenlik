@@ -1,4 +1,4 @@
-import { SENSOR_AD, YANGIN_TEYIT } from "../sabitler";
+import { SENSOR_AD, YANGIN_TEYIT, FIZIKSEL_SIZMA, BILESIK_ETIKET } from "../sabitler";
 import { cumleDuzeni, durumu, saatBicim, seviyeAnahtari } from "../hesaplar";
 import DurumRozeti from "./DurumRozeti";
 import DurumIlerlet from "./DurumIlerlet";
@@ -8,9 +8,13 @@ import DurumIlerlet from "./DurumIlerlet";
 export default function AlarmBandi({ olay, adet, konumlar, onGuncellendi, onDetay }) {
   const konum = konumlar[olay.dugum];
   const kritik = seviyeAnahtari(olay.seviye) === "kritik";
-  const teyit = olay.sensor === YANGIN_TEYIT;
-  const etiket = teyit ? "YANGIN TEYİTLİ" : `${kritik ? "KRİTİK" : "YÜKSEK"} ALARM`;
-  const deger = teyit ? `duman ${olay.deger ?? "?"} + alev` : `değer ${olay.deger}`;
+  // Bileşik (korelasyon) olaylar: yangın teyidi ve fiziksel sızma
+  const teyit = Boolean(BILESIK_ETIKET[olay.sensor]);
+  const mesaiDisi = olay.kural === "korelasyon_mesai_disi" ? " · MESAİ DIŞI" : "";
+  const etiket = teyit ? `${BILESIK_ETIKET[olay.sensor]}${mesaiDisi}`
+    : `${kritik ? "KRİTİK" : "YÜKSEK"} ALARM`;
+  const deger = olay.sensor === YANGIN_TEYIT ? `duman ${olay.deger ?? "?"} + alev`
+    : olay.sensor === FIZIKSEL_SIZMA ? "hareket + ağda yeni cihaz" : `değer ${olay.deger}`;
 
   return (
     <div role="alert" className={teyit ? "alarm-bandi alarm-teyit" : "alarm-bandi"}>
@@ -37,6 +41,7 @@ export default function AlarmBandi({ olay, adet, konumlar, onGuncellendi, onDeta
         <div className="alarm-detay">
           {olay.dugum} · {SENSOR_AD[olay.sensor] ?? olay.sensor} · {deger}
           {teyit && olay.iliskili?.length > 0 && ` · ${olay.iliskili.map((i) => `#${i}`).join(" + ")}`}
+          {olay.attack && ` · ATT&CK ${olay.attack}`}
         </div>
       </div>
       <DurumIlerlet olay={olay} onGuncellendi={onGuncellendi} anaSinif="alarm-onay" />

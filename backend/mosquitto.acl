@@ -9,8 +9,16 @@ topic read kampus/guvenlik/+/alev
 topic read kampus/guvenlik/+/durum
 topic read kampus/guvenlik/+/saglik
 topic write kampus/guvenlik/+/alarm
+# Ağ nöbetçisi (scripts/ag_nobetcisi.py, hesap "ag"); ag/durum yukarıdaki +/durum ile
+topic read kampus/guvenlik/ag/olay
+topic read kampus/guvenlik/ag/envanter
+# Canlı testlerin nöbetçi hesabı (test_senaryolari.py T22/T23)
+topic read kampus/guvenlik/test_ag/olay
+topic read kampus/guvenlik/test_ag/envanter
 
-# Her düğüm yalnızca kendi konularına
+# Her hesap yalnızca kendi konularına. Ağ nöbetçisi de bu kuralla yalnızca
+# kampus/guvenlik/ag/#'a yazar; başka düğüm ag/olay'a yazamaz. Backend, "ag" altındaki
+# sensör konularını (ag/hareket vb.) yok sayar: nöbetçi düğüm olayı uyduramaz.
 pattern write kampus/guvenlik/%u/#
 pattern read kampus/guvenlik/%u/alarm
 # Kendi durumu ve demo kontrolü (sahte üreteç, senaryo.py, olcum.py)

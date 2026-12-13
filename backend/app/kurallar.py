@@ -15,6 +15,10 @@ Akıllı kurallar:
 - Yangın teyidi (korelasyon): aynı düğümde duman alarma girişi ve alev=1,
   sıra fark etmeksizin KORELASYON_PENCERE_SN içinde gelirse bileşik
   "yangin_teyit" olayı. Saf fonksiyon: korelasyon. Durum bellekte tutulur.
+- Ağ olayları (ağ nöbetçisi, kampus/guvenlik/ag/olay): yeni cihaz orta, ARP
+  zehirleme kritik, ağ taraması yuksek. ATT&CK kimliği app/attack.py'de.
+- Fiziksel sızma (korelasyon): bir düğümde hareket olayı + ağda yeni cihaz,
+  sıra fark etmeksizin SIZMA_PENCERE_SN içinde → kritik. Saf fonksiyon: sizma_korelasyonu.
 - Hareket: olay yalnızca 0 → 1 geçişinde ve aynı düğümün son hareket
   olayından HAREKET_BEKLEME_SN geçmişse. PIR her 3 sn'lik turda 1 yayınlasa
   da tek olay oluşur. Saf fonksiyon: hareket_gecisi. Durum bellekte tutulur.
@@ -213,6 +217,109 @@ def hareket_bildir(dugum, deger):
     with _kilit:
         durum = _hareket.setdefault(dugum, {})
         return hareket_gecisi(durum, deger, _saat(), config.HAREKET_BEKLEME_SN)
+
+
+# ---------------- Ağ olayları (ağ nöbetçisi) ----------------
+
+# Ağ nöbetçisinin MQTT kullanıcısı ve konu kökündeki adı (kampus/guvenlik/ag/...).
+# Bu ad bir sensör düğümü değildir: ag/hareket gibi sensör konuları yok sayılır.
+# test_ag: canlı testlerin nöbetçi hesabı (test_senaryolari.py T22/T23).
+AG_DUGUM = "ag"
+AG_DUGUMLERI = {AG_DUGUM, "test_ag"}
+
+# olay türü -> (seviye, kural etiketi, mesaj başlığı)
+AG_KURALLARI = {
+    "yeni_cihaz": ("orta", "ag_yeni_cihaz", "Ağda yeni cihaz"),
+    "arp_zehirleme": ("kritik", "ag_arp", "ARP zehirleme şüphesi"),
+    "ag_taramasi": ("yuksek", "ag_tarama", "Ağ taraması"),
+}
+
+# arp_zehirleme alt türleri (nöbetçinin "neden" alanı) -> açıklama
+ARP_NEDENLER = {
+    "mac_degisti": "IP'nin MAC adresi değişti",
+    "gecit_mac_degisti": "AĞ GEÇİDİNİN MAC adresi değişti",
+    "coklu_ip": "aynı MAC birden çok IP iddia ediyor",
+    "gratuitous_sel": "aşırı gratuitous ARP",
+}
+
+
+def mac_maskele(mac):
+    """aa:bb:cc:dd:ee:ff -> aa:bb:cc:xx:xx:xx (üretici öneki kalır, cihaz kısmı gizlenir)."""
+    parca = (mac or "").lower().split(":")
+    if len(parca) != 6:
+        return "??:??:??:xx:xx:xx"
+    return ":".join(parca[:3] + ["xx"] * 3)
+
+
+def ag_olayi(tur, mac, ip, neden=None, sayi=None, eski_mac=None):
+    """
+    Ağ olayının (seviye, kural, mesaj). Bilinmeyen tür -> None. Mesajda MAC maskelidir
+    (mesaj panelde ve e-postada görünür).
+    """
+    if tur not in AG_KURALLARI:
+        return None
+    seviye, kural, baslik = AG_KURALLARI[tur]
+    ayrinti = [f"MAC {mac_maskele(mac)}"]
+    if ip:
+        ayrinti.append(f"IP {ip}")
+    if tur == "arp_zehirleme" and neden in ARP_NEDENLER:
+        baslik = f"{baslik}: {ARP_NEDENLER[neden]}"
+        if eski_mac:
+            ayrinti.append(f"önceki MAC {mac_maskele(eski_mac)}")
+    if tur == "ag_taramasi" and sayi:
+        ayrinti.append(f"{sayi} hedef")
+    return seviye, kural, f"{baslik} ({', '.join(ayrinti)})"
+
+
+# ---------------- Fiziksel sızma (korelasyon) ----------------
+# Bir düğümde hareket olayı ile ağda yeni cihaz olayı, sıra fark etmeksizin
+# SIZMA_PENCERE_SN içinde → kritik "fiziksel_sizma". Her olay en çok bir kez eşleşir.
+
+# kapsam ("canli" | "test") -> {"hareket": [(zaman, olay_id, dugum)], "yeni_cihaz": [...]}
+_sizma = {}
+
+
+def sizma_korelasyonu(durum, tur, olay_id, dugum, simdi, pencere):
+    """
+    Saf korelasyon adımı; `durum` sözlüğünü yerinde günceller.
+    tur: "hareket" | "yeni_cihaz". Eşleşme varsa (hareket_dugumu, [önceki_id, bu_id])
+    döner; yoksa None. Eşleşen iki olay listeden çıkar (bir olay iki alarm üretmez).
+    Penceresi dolan bekleyenler atılır. Eşleşme pencere içindeki EN YENİ karşı olaydır.
+    """
+    diger = "yeni_cihaz" if tur == "hareket" else "hareket"
+    for anahtar in ("hareket", "yeni_cihaz"):
+        durum[anahtar] = [k for k in durum.get(anahtar, []) if simdi - k[0] <= pencere]
+    adaylar = durum[diger]
+    if adaylar:
+        eslesen = adaylar.pop()  # en yeni
+        hareket_dugumu = dugum if tur == "hareket" else eslesen[2]
+        return hareket_dugumu, [eslesen[1], olay_id]
+    durum[tur].append((simdi, olay_id, dugum))
+    return None
+
+
+def sizmaya_bildir(tur, olay_id, dugum=None, kaynak=None):
+    """
+    Dinleyiciden çağrılır: hareket ya da yeni_cihaz olayı oluştu. kaynak: olayı üreten
+    düğüm/nöbetçi; test düğümleri yalnızca birbiriyle eşleşir (config.TEST_DUGUMLERI).
+    """
+    kapsam = "test" if (kaynak or dugum) in config.TEST_DUGUMLERI else "canli"
+    with _kilit:
+        durum = _sizma.setdefault(kapsam, {})
+        return sizma_korelasyonu(durum, tur, olay_id, dugum, _saat(), config.SIZMA_PENCERE_SN)
+
+
+def sizma_olayi(dugum, mod=None, simdi=None):
+    """
+    Fiziksel sızma olayının (kural, mesaj). Gece ya da mesai dışında ayrıca vurgulanır:
+    kural "korelasyon_mesai_disi" ve mesaj sonunda "MESAİ DIŞI/GECE".
+    """
+    etkin = etkin_mod(mod or mod_getir(), simdi or simdi_yerel())
+    konum = config.DUGUM_KONUMLARI.get(dugum) or dugum
+    mesaj = f"FİZİKSEL SIZMA: hareket + ağda yeni cihaz ({konum})"
+    if etkin in ("gece", "mesai_disi"):
+        return "korelasyon_mesai_disi", f"{mesaj} · {MOD_AD[etkin].upper()} MODUNDA"
+    return "korelasyon", mesaj
 
 
 # ---------------- Değerlendirme ----------------

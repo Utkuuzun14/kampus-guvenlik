@@ -1,8 +1,10 @@
-import { SEVIYE_RENK, SENSOR_AD, YANGIN_TEYIT } from "../sabitler";
+import { SEVIYE_RENK, SENSOR_AD, YANGIN_TEYIT, FIZIKSEL_SIZMA, BILESIK_ETIKET } from "../sabitler";
 import { akistaMi, cumleDuzeni, saatBicim, seviyeAnahtari } from "../hesaplar";
 import DurumRozeti from "./DurumRozeti";
 import DurumIlerlet from "./DurumIlerlet";
 import KuralRozeti from "./KuralRozeti";
+import AttackRozeti from "./AttackRozeti";
+import BilesikEtiket from "./BilesikEtiket";
 
 // "Duman/gaz eşiği aşıldı (deger=2140)" → "Duman/gaz eşiği aşıldı"
 const baslikYap = (mesaj) => cumleDuzeni(String(mesaj ?? "").replace(/\s*\([^)]*\)\s*$/, ""));
@@ -10,6 +12,7 @@ const baslikYap = (mesaj) => cumleDuzeni(String(mesaj ?? "").replace(/\s*\([^)]*
 const detayYap = (o, konumlar) => {
   if (o.sensor === "duman") return `${o.dugum} · ${o.deger}`;
   if (o.sensor === YANGIN_TEYIT) return `${o.dugum} · duman ${o.deger ?? "?"} + alev`;
+  if (o.sensor === FIZIKSEL_SIZMA) return `${o.dugum} · hareket + yeni cihaz`;
   const konum = konumlar[o.dugum];
   return `${o.dugum} · ${konum ?? SENSOR_AD[o.sensor] ?? o.sensor}`;
 };
@@ -29,7 +32,7 @@ export default function OlayAkisi({ olaylar, konumlar, onGuncellendi, onDetay })
         {son.length === 0 && <span className="bolum-alt">Henüz olay yok.</span>}
         {son.map((o, i) => {
           const renk = SEVIYE_RENK[seviyeAnahtari(o.seviye)] ?? "#94a3b8";
-          const teyit = o.sensor === YANGIN_TEYIT;
+          const teyit = Boolean(BILESIK_ETIKET[o.sensor]);
           return (
             <div key={o.id ?? i} className={teyit ? "akis-satir akis-teyit" : "akis-satir"}>
               <div className="akis-ray">
@@ -44,9 +47,10 @@ export default function OlayAkisi({ olaylar, konumlar, onGuncellendi, onDetay })
                   <span className="kucuk-mono">{saatBicim(o.zaman)}</span>
                 </div>
                 <div className="akis-alt">
-                  {teyit && <span className="teyit-etiket">YANGIN TEYİTLİ</span>}
+                  <BilesikEtiket olay={o} />
                   <span className="bolum-alt">{detayYap(o, konumlar)}</span>
                   <KuralRozeti kural={o.kural} />
+                  <AttackRozeti olay={o} />
                 </div>
                 {akistaMi(o) && (
                   <div className="akis-durum">

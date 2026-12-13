@@ -43,6 +43,12 @@ MQTT_KONULAR = [
     ("kampus/guvenlik/+/alev", 1),
     ("kampus/guvenlik/+/durum", 1),
     ("kampus/guvenlik/+/saglik", 1),
+    # Ağ nöbetçisi (scripts/ag_nobetcisi.py); ag/durum yukarıdaki +/durum ile gelir
+    ("kampus/guvenlik/ag/olay", 1),
+    ("kampus/guvenlik/ag/envanter", 1),
+    # Canlı testlerin ağ nöbetçisi hesabı (mail üretmez, gerçek nöbetçinin oturumunu düşürmez)
+    ("kampus/guvenlik/test_ag/olay", 1),
+    ("kampus/guvenlik/test_ag/envanter", 1),
 ]
 # Alarm yayınlama kök konusu (backend -> ... /alarm)
 MQTT_ALARM_KONU_SABLON = "kampus/guvenlik/{dugum}/alarm"
@@ -77,6 +83,11 @@ SAGLIK_GECMIS_GUN = int(os.getenv("SAGLIK_GECMIS_GUN", "7"))
 # Yangın teyidi: aynı düğümde duman alarmı ve alev bu kadar saniye içinde
 # (sıra fark etmeksizin) gelirse bileşik "yangin_teyit" olayı üretilir.
 KORELASYON_PENCERE_SN = int(os.getenv("KORELASYON_PENCERE_SN", "10"))
+# Fiziksel sızma: bir düğümde hareket olayı ve ağda yeni cihaz olayı bu kadar saniye
+# içinde (sıra fark etmeksizin) gelirse bileşik kritik "fiziksel_sizma" olayı.
+SIZMA_PENCERE_SN = float(os.getenv("SIZMA_PENCERE_SN", "120"))
+# Ağ nöbetçisinden bu süre haber gelmezse panelde "çevrimdışı" (envanter 30 sn'de bir gelir)
+AG_CEVRIMDISI_SN = float(os.getenv("AG_CEVRIMDISI_SN", "90"))
 
 
 def _saat_oku(ad, varsayilan):
@@ -122,7 +133,10 @@ BILDIRIM_SEVIYELER = [s.strip() for s in os.getenv("BILDIRIM_SEVIYELER", "kritik
 # Aynı düğüm + sensör + seviye için iki mail arasındaki en kısa süre (sn).
 BILDIRIM_BEKLEME_SN = int(os.getenv("BILDIRIM_BEKLEME_SN", "300"))
 # Bu düğümlerin olayları mail üretmez (test_senaryolari.py canlı testleri).
-BILDIRIM_HARIC_DUGUMLER = {"test_dugum"}
+BILDIRIM_HARIC_DUGUMLER = {"test_dugum", "test_ag"}
+# Test düğümleri: korelasyonları yalnızca kendi aralarında eşleşir (test hareketi gerçek
+# bir yeni cihazla ya da gerçek hareket test cihazıyla "fiziksel sızma" üretmez)
+TEST_DUGUMLERI = {"test_dugum", "test_ag"}
 # Kullanıcı/parola boşsa bildirim sessizce devre dışı kalır.
 BILDIRIM_AKTIF = (os.getenv("BILDIRIM_AKTIF", "true").strip().lower() in ("1", "true", "evet")
                   and bool(SMTP_KULLANICI and SMTP_PAROLA))

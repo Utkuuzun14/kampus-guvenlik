@@ -1,0 +1,15 @@
+{
+  "arayuz": "Wi-Fi",
+  "alt_ag": "192.168.43.0/24",
+  "ag_gecidi": "",
+  "mqtt_host": "127.0.0.1",
+  "mqtt_port": 8883,
+  "tarama_esik": 15,
+  "tarama_pencere_sn": 10,
+  "gratuitous_esik": 10,
+  "gratuitous_pencere_sn": 60,
+  "coklu_ip_esik": 3,
+  "coklu_ip_pencere_sn": 300,
+  "bag_omru_sn": 1800,
+  "olay_bekleme_sn": 300
+}

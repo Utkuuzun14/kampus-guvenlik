@@ -1,8 +1,10 @@
-import { SEVIYE_AD, SENSOR_KISA, YANGIN_TEYIT } from "../sabitler";
+import { SEVIYE_AD, SENSOR_KISA, BILESIK_ETIKET } from "../sabitler";
 import { seviyeAnahtari, tarihSaatBicim, akistaMi } from "../hesaplar";
 import DurumRozeti from "./DurumRozeti";
 import DurumIlerlet from "./DurumIlerlet";
 import KuralRozeti from "./KuralRozeti";
+import AttackRozeti from "./AttackRozeti";
+import BilesikEtiket from "./BilesikEtiket";
 
 const FILTRELER = [
   ["hepsi", "Tümü"],
@@ -65,7 +67,7 @@ export default function OlayTablosu({ olaylar, filtre, onFiltre, simdi, onGuncel
             {satirlar.map((o, i) => {
               const s = seviyeAnahtari(o.seviye);
               return (
-                <tr key={o.id ?? i} className={o.sensor === YANGIN_TEYIT ? "satir-teyit" : undefined}>
+                <tr key={o.id ?? i} className={BILESIK_ETIKET[o.sensor] ? "satir-teyit" : undefined}>
                   <td className="mono soluk" title={new Date(o.zaman * 1000).toLocaleString("tr-TR")}>
                     {tarihSaatBicim(o.zaman, simdi)}
                   </td>
@@ -89,8 +91,9 @@ export default function OlayTablosu({ olaylar, filtre, onFiltre, simdi, onGuncel
                   </td>
                   <td className="aciklama">
                     <div className="aciklama-ic">
-                      {o.sensor === YANGIN_TEYIT && <span className="teyit-etiket">YANGIN TEYİTLİ</span>}
+                      <BilesikEtiket olay={o} />
                       <KuralRozeti kural={o.kural} />
+                      <AttackRozeti olay={o} />
                       <button type="button" className="metin-btn" onClick={() => onDetay(o)}>
                         {o.mesaj}
                       </button>

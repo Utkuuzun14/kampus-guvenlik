@@ -26,6 +26,8 @@ Son güncelleme: 12 Aralık 2026. Otomatik doğrulama: T21 (`scripts/test_guvenl
 |---|---|---|---|
 | Aynı Wi-Fi'deki dinleyici | Parola, hareket verisi | Paket yakalama | MQTT TLS (§4.1) |
 | Aynı Wi-Fi'de araya giren | Sahte broker, veri değiştirme | ARP/mDNS yanıltma | Kart CA'yı ve sunucu adını doğrular (§4.1) |
+| Aynı Wi-Fi'de araya giren / tarayan / izinsiz cihaz takan | Ağda konumlanma, keşif | ARP zehirleme, ARP taraması, yeni cihaz | Ağ nöbetçisi pasif tespit eder (T1557.002, T1018, T1200); hareketle birlikteyse "fiziksel sızma" (SOZLESMELER §4.1) |
+| Ağ nöbetçisi hesabını (`ag`) ele geçiren | Sahte ağ alarmı, gerçek alarmı bastırma | Laptoptan parola okuma | ACL: yalnızca `kampus/guvenlik/ag/#`; düğüm olayı uyduramaz (backend `ag/hareket` vb. konuları yok sayar), alanlar backend'de doğrulanır |
 | Düğümü ele geçiren (fiziksel erişim) | Diğer düğümler adına yayın, backend'i düşürme | Flash'tan parola okuma | Düğüm başına hesap, ACL, sabit istemci kimliği (§4.2) |
 | Ağdaki yetkisiz istemci | Sahte alarm, dinleme | Anonim ya da sızmış ortak parola | Anonim kapalı, ortak hesap kaldırıldı (§4.2) |
 | Kötü niyetli web sitesi | Operatörün oturumuyla işlem | CSRF, siteler arası WebSocket, DNS rebinding | SameSite=Strict, Origin ve Host denetimi (§4.3) |

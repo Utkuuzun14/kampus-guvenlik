@@ -1,5 +1,5 @@
 """
-Test senaryoları scripti (rapor Tablo 6, T1-T12, T17-T18, T20-T21; T13-T16 elle donanım testi).
+Test senaryoları scripti (rapor Tablo 6, T1-T12, T17-T18, T20-T23; T13-T16 elle donanım testi).
 Her senaryo için broker'a kontrollü mesaj gönderir, backend'in olayı doğru
 işleyip işlemediğini API üzerinden doğrular. T6 (e-posta) gerçek mail
 göndermez: SMTP taklit edilir, MQTT işleyicisi süreç içinde çağrılır.
@@ -20,7 +20,8 @@ testler (hareket_tetikle) önce 0 gönderir, gerekirse bekleme süresini bekler;
 script bu yüzden ~1-2 dk daha uzun sürer.
 T20, cihaz sağlığını doğrular: kayıt, REST uçları, WS "saglik", bozuk mesaj, mesaj
 hızı, kopma sayısı ve zayıf sinyal kuralı. T21 (test_guvenlik.py) TLS, ACL, HTTPS ve
-oturum güvenliğini doğrular.
+oturum güvenliğini doğrular. T22/T23 (test_ag_canli.py) ağ nöbetçisi olaylarını ve
+fiziksel sızma korelasyonunu simüle olaylarla doğrular (ağa paket gönderilmez).
 API korumalı olduğundan script başta veritabani modülüyle rastgele adlı ve
 parolalı geçici bir admin ve operatör oluşturup giriş yapar; istekler varsayılan
 olarak admin token'ıyla, T9/T12'deki durum geçişleri operatör token'ıyla yapılır.
@@ -1248,6 +1249,8 @@ def main():
                 kod, _ = mod_ayarla(onceki_mod)
                 print(f"\nGüvenlik modu geri alındı: {onceki_mod} (HTTP {kod})")
             mod_kaydini_geri_yukle(onceki_mod_kaydi)
+            import test_ag_canli
+            test_ag_canli.temizle(baslangic)
             test_verisini_temizle(baslangic)
 
 
@@ -1302,13 +1305,20 @@ def testleri_calistir(client, baslangic, oturum):
     sonuclar.append(("T20", "Cihaz sağlığı", test_saglik(client)))
     from test_guvenlik import test_guvenlik
     sonuclar.append(("T21", "Güvenlik (TLS, ACL, HTTPS)", test_guvenlik(oturum)))
+    # Ağ nöbetçisi (simüle). T23 önceki hareketlerin 120 sn penceresini bekler; T22'nin
+    # yeni cihaz olayı da 120 sn eşleşme beklediği için T23'ten sonra koşar.
+    import test_ag_canli
+    test_ag_canli.baglam(TOKEN, SON_HAREKET)
+    sonuclar.append(("T23", "Fiziksel sızma korelasyonu",
+                     test_ag_canli.test_fiziksel_sizma(client)))
+    sonuclar.append(("T22", "Ağ olayları + ATT&CK (simüle)", test_ag_canli.test_ag_olaylari()))
 
     # Özet
     print("\n" + "=" * 60)
     print("ÖZET")
     print("=" * 60)
     sira = ["T1", "T2", "T2b", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12",
-            "T17", "T18", "T20", "T21"]
+            "T17", "T18", "T20", "T21", "T22", "T23"]
     for no, ad, sonuc in sorted(sonuclar, key=lambda x: sira.index(x[0])):
         if sonuc is True:
             durum = "BAŞARILI"

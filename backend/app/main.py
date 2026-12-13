@@ -27,7 +27,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import config, guvenlik, kimlik, kurallar, saglik as cihaz_sagligi, veritabani, mqtt_dinleyici
+from app import (ag, config, guvenlik, kimlik, kurallar, saglik as cihaz_sagligi, veritabani,
+                 mqtt_dinleyici)
 from app.kimlik import admin_gerekli, aktif_kullanici
 
 # Otomatik modda etkin mod (mesai/gece) saat ilerledikçe değişir; bu aralıkla
@@ -96,6 +97,12 @@ def _saglik_geldi(ozet: dict):
     asyncio.run_coroutine_threadsafe(yonetici.yayinla(mesaj), _ana_dongu)
 
 
+def _ag_geldi(ozet: dict):
+    if _ana_dongu is None:
+        return
+    asyncio.run_coroutine_threadsafe(yonetici.yayinla({"tip": "ag", "veri": ozet}), _ana_dongu)
+
+
 def _mod_yaniti(bilgi):
     """kurallar.mod_bilgisi() + modu en son kimin, ne zaman değiştirdiği."""
     zaman = veritabani.ayar_getir(MOD_ZAMAN_ANAHTAR)
@@ -127,6 +134,7 @@ async def lifespan(app: FastAPI):
     veritabani.kur()
     mqtt_dinleyici.olay_geri_cagirma = _olay_geldi
     mqtt_dinleyici.saglik_geri_cagirma = _saglik_geldi
+    mqtt_dinleyici.ag_geri_cagirma = _ag_geldi
     client = mqtt_dinleyici.baslat_arka_planda()
     izleyici = asyncio.create_task(_mod_izle())
     if veritabani.kullanici_sayisi() == 0:
@@ -426,6 +434,12 @@ def cihaz_sagligi_gecmisi(dugum: str, limit: Annotated[int, Query(ge=1, le=2880)
                           = cihaz_sagligi.GECMIS_LIMIT):
     """Düğümün son sağlık kayıtları (eski → yeni)."""
     return veritabani.saglik_gecmis(dugum, limit)
+
+
+@korumali.get("/api/ag")
+def ag_durumu():
+    """Ağ nöbetçisi durumu ve görülen cihazlar (MAC'in son yarısı maskeli)."""
+    return ag.ozet()
 
 
 @korumali.get("/api/gecmis")

@@ -18,7 +18,7 @@ from datetime import datetime
 from email.message import EmailMessage
 from email.utils import formataddr
 
-from app import config
+from app import attack, config
 
 # Panelle aynı seviye renkleri (frontend/src/sabitler.js SEVIYE_RENK)
 SEVIYE_RENK = {
@@ -41,6 +41,10 @@ SENSOR_AD = {
     "alev": "KY-026 alev sensörü",
     "durum": "Cihaz durumu",
     "yangin_teyit": "Korelasyon (duman + alev)",
+    "yeni_cihaz": "Ağ nöbetçisi (yeni cihaz)",
+    "arp_zehirleme": "Ağ nöbetçisi (ARP)",
+    "ag_taramasi": "Ağ nöbetçisi (tarama)",
+    "fiziksel_sizma": "Korelasyon (hareket + ağda yeni cihaz)",
 }
 # Konu satırındaki kısa olay başlığı
 OLAY_BASLIK = {
@@ -49,6 +53,7 @@ OLAY_BASLIK = {
     "alev": "Alev algılandı",
     "durum": "Cihaz çevrimdışı",
     "yangin_teyit": "YANGIN TEYİTLİ",
+    "fiziksel_sizma": "FİZİKSEL SIZMA",
 }
 # Olaydaki kural etiketinin mailde görünen adı
 KURAL_AD = {
@@ -58,6 +63,10 @@ KURAL_AD = {
     "mesai": "Mesai saati",
     "korelasyon": "Korelasyon (duman + alev)",
     "baglanti": "Bağlantı (LWT)",
+    "korelasyon_mesai_disi": "Korelasyon · mesai dışı / gece",
+    "ag_yeni_cihaz": "Ağ: yeni cihaz",
+    "ag_arp": "Ağ: ARP zehirleme",
+    "ag_tarama": "Ağ: tarama",
 }
 
 # (dugum, sensor, seviye) -> {"son": son gönderim (monotonic), "bastirilan": int}
@@ -103,6 +112,8 @@ def mail_olustur(olay, bastirilan=0):
     etiket = SEVIYE_ETIKET.get(seviye, seviye.upper())
     renk = SEVIYE_RENK.get(seviye, "#94a3b8")
     baslik = OLAY_BASLIK.get(sensor, olay.get("mesaj", "Olay"))
+    if sensor == "fiziksel_sizma" and olay.get("kural") == "korelasyon_mesai_disi":
+        baslik += " (MESAİ DIŞI)"
     yer = f"{dugum} ({konum})" if konum else dugum
     zaman = datetime.fromtimestamp(olay.get("zaman") or time.time()).strftime("%d.%m.%Y %H:%M:%S")
     deger = _deger_metni(sensor, olay.get("deger"))
@@ -123,6 +134,8 @@ def mail_olustur(olay, bastirilan=0):
         satirlar.append(("Kural", KURAL_AD.get(olay["kural"], olay["kural"])))
     if olay.get("iliskili"):
         satirlar.append(("İlişkili", ", ".join(f"#{i}" for i in olay["iliskili"])))
+    if olay.get("attack"):
+        satirlar.append(("ATT&CK", f"{olay['attack']} {attack.ad(olay['attack']) or ''}".strip()))
 
     metin = "\n".join(
         [f"[{etiket}] {baslik}", ""]

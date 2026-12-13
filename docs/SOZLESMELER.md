@@ -12,9 +12,10 @@ React arayüz) uyacağı ortak kuralları tanımlar. Herhangi bir parçayı yazm
 ## 1. Mimari zinciri
 
 ```
-ESP32-S2 (sensör düğümü)
-   │  Wi-Fi + MQTT publish (JSON, QoS 1, LWT)
-   ▼
+ESP32-S2 (sensör düğümü)          Ağ nöbetçisi (scripts/ag_nobetcisi.py, laptop)
+   │  Wi-Fi + MQTT publish             │  ARP/DHCP'yi PASİF dinler, olayları yayınlar
+   │  (JSON, QoS 1, LWT)               │  (TLS 8883, hesap "ag")
+   ▼                                   ▼
 Mosquitto broker  (TLS 8883, düğüm başına hesap + ACL)
    │  MQTT subscribe
    ▼
@@ -40,6 +41,14 @@ Kök önek: `kampus/guvenlik`. Her sensör düğümünün bir `dugum_id`'si vard
 | `kampus/guvenlik/<dugum_id>/durum`   | yukarı | ESP32 | Cihaz çevrimiçi/çevrimdışı (LWT bunu kullanır) |
 | `kampus/guvenlik/<dugum_id>/saglik`  | yukarı | ESP32 | Cihaz sağlığı (bağlanınca ve 30 sn'de bir) |
 | `kampus/guvenlik/<dugum_id>/alarm`   | aşağı  | backend | Merkezi servisin ürettiği alarm kararı |
+| `kampus/guvenlik/ag/olay`     | yukarı | ağ nöbetçisi | Ağ tespiti: yeni cihaz / ARP zehirleme / tarama (§3, §4.1) |
+| `kampus/guvenlik/ag/envanter` | yukarı | ağ nöbetçisi | Görülen cihazlar, 30 sn'de bir |
+| `kampus/guvenlik/ag/durum`    | yukarı | ağ nöbetçisi | online / offline (LWT) |
+
+`ag` bir sensör düğümü değildir: backend `kampus/guvenlik/ag/` altında yalnızca `olay`,
+`envanter` ve `durum`u işler; `ag/hareket` gibi sensör konularını yok sayar (nöbetçi hesabı
+düğüm olayı uyduramaz). Canlı testler aynı yapıyı `test_ag` hesabıyla kullanır
+(`kampus/guvenlik/test_ag/...`; mail üretmez, korelasyonu yalnızca `test_dugum` ile eşleşir).
 
 Demo kontrol konusu (yalnızca sahte üreteç ve `scripts/senaryo.py`; backend dinlemez,
 gerçek firmware kullanmaz): `kampus/demo/<dugum_id>/senaryo` →
@@ -101,6 +110,37 @@ kullanılır ki backend tek tip işlesin ve ileride alan eklenebilsin.
 - Türü/aralığı bozuk alan `null` kaydedilir; hiç geçerli alan yoksa mesaj yok sayılır.
 - Kayıt zamanı daima sunucuya varış anıdır (cihaz saati kullanılmaz).
 
+### Ağ olayı — `kampus/guvenlik/ag/olay`
+```json
+{ "dugum": "ag", "olay": "arp_zehirleme", "mac": "aa:bb:cc:dd:ee:ff", "ip": "192.168.43.1",
+  "neden": "gecit_mac_degisti", "eski_mac": "11:22:33:44:55:66", "zaman": 1730000000 }
+```
+- `olay`: `yeni_cihaz` | `arp_zehirleme` | `ag_taramasi` (başka değer yok sayılır)
+- `mac`: tespit edilen cihazın MAC'i (küçük harf, `aa:bb:cc:dd:ee:ff`); zorunlu
+- `ip`: ilgili IPv4 adresi ya da yok (DHCP keşfinde henüz adres yoktur)
+- `neden` (yalnızca `arp_zehirleme`, zorunlu): `mac_degisti` | `gecit_mac_degisti` |
+  `coklu_ip` | `gratuitous_sel`
+- `eski_mac` (`mac_degisti`/`gecit_mac_degisti`): IP'nin önceki MAC'i
+- `sayi`: tarama için farklı hedef sayısı, `coklu_ip` için IP sayısı, `gratuitous_sel` için
+  paket sayısı; olayın `deger` alanına yazılır (yoksa 1)
+- Olay zamanı sunucuya varış anıdır. **Tam MAC yalnızca TLS'li MQTT'de ve yerel veritabanında
+  (`ag_cihazlar`) bulunur; olay mesajı, panel, API ve e-posta maskeli gösterir**
+  (`aa:bb:cc:xx:xx:xx`: üretici öneki kalır, cihaz kısmı gizlenir).
+
+### Ağ envanteri — `kampus/guvenlik/ag/envanter`
+```json
+{ "dugum": "ag", "arayuz": "Wi-Fi", "alt_ag": "192.168.43.0/24", "ogrenme": false, "toplam": 4,
+  "cihazlar": [{ "mac": "aa:bb:cc:dd:ee:ff", "ip": "192.168.43.2", "bilinen": true,
+                 "ilk": 1730000000, "son": 1730000300 }], "zaman": 1730000300 }
+```
+- Son 24 saatte görülen en çok 30 cihaz (broker `max_packet_size` 4096 bayt), son görülen önce.
+- `bilinen`: nöbetçinin bilinen listesinde (`guvenlik/ag_bilinen.json`, gitignore) mi.
+- Backend en çok 64 cihaz işler; geçersiz MAC'li cihaz atlanır, gelecekteki `son` kırpılır.
+
+### Ağ nöbetçisi durumu — `kampus/guvenlik/ag/durum`
+`{"dugum": "ag", "durum": "online" | "offline", "zaman": ...}`; LWT `offline`. Panel 90 sn
+(`AG_CEVRIMDISI_SN`) mesaj gelmezse de çevrimdışı gösterir.
+
 Ortak alanlar:
 - `dugum` (string): hangi düğüm
 - `zaman` (int): Unix zaman damgası (saniye). Kart RTC yoksa 0 gönderir,
@@ -124,6 +164,10 @@ aşamasında güncellenebilir (yapılandırma dosyasından okunur).
 | Zayıf sinyal | ESP32 | `SINYAL_SURE_SN` (180) boyunca kesintisiz `rssi < SINYAL_ZAYIF_DBM` (-80) | uyari | Olay kaydı |
 | Sinyal normale döndü | ESP32 | uyarıdayken `rssi >= SINYAL_NORMAL_DBM` (-75) | bilgi | Olay kaydı |
 | Yangın teyidi | korelasyon | aynı düğümde duman alarmı + alev, `KORELASYON_PENCERE_SN` içinde | kritik | Ayrı bileşik olay + alarm konusu + e-posta ("YANGIN TEYİTLİ") |
+| Ağda yeni cihaz | ağ nöbetçisi | bilinmeyen MAC ilk kez görüldü | orta | Olay kaydı (operatör akışı) |
+| ARP zehirleme | ağ nöbetçisi | IP'nin MAC'i değişti (özellikle ağ geçidi), aynı MAC çok IP, gratuitous ARP seli | kritik | Olay kaydı + e-posta |
+| Ağ taraması | ağ nöbetçisi | bir cihazdan kısa sürede çok farklı hedefe ARP isteği | yuksek | Olay kaydı + e-posta |
+| Fiziksel sızma | korelasyon | bir düğümde hareket olayı + ağda yeni cihaz, `SIZMA_PENCERE_SN` (120) içinde, sıra fark etmez | kritik | Bileşik olay + alarm konusu + e-posta ("FİZİKSEL SIZMA") |
 
 Alarm seviyeleri: `bilgi < uyari < orta < yuksek < kritik`
 
@@ -141,10 +185,64 @@ bunu rozet olarak gösterir. Kod: `backend/app/kurallar.py`.
 | durum | `offline`, 10 sn içinde `online` yok | — | uyari | `baglanti` |
 | sinyal | 180 sn `< -80` dBm / uyarıdayken `>= -75` | — | uyari / bilgi | `sinyal` |
 | yangin_teyit | duman alarmı + alev, pencere içinde | — | kritik | `korelasyon` |
+| yeni_cihaz | bilinmeyen MAC | — | orta | `ag_yeni_cihaz` |
+| arp_zehirleme | §4.1 | — | kritik | `ag_arp` |
+| ag_taramasi | §4.1 | — | yuksek | `ag_tarama` |
+| fiziksel_sizma | hareket + yeni cihaz, 120 sn | mesai | kritik | `korelasyon` |
+| fiziksel_sizma | hareket + yeni cihaz, 120 sn | mesai_disi / gece | kritik | `korelasyon_mesai_disi` |
 
 Eski kayıtlarda `kural` boştur (NULL); panel rozet göstermez.
 Hareket mesajı uygulanan kuralı da yazar: `Hareket algılandı · gece modu`,
 `· mesai dışı`, `· mesai saati`; otomatik modda sonuna ` (otomatik)` eklenir.
+
+### 4.1 Ağ nöbetçisi ve fiziksel sızma
+
+Kod: `scripts/ag_nobetcisi.py` (tespit, saf sınıf `AgDedektoru`), `backend/app/ag.py`
+(doğrulama, envanter), `backend/app/kurallar.py` (seviye, korelasyon), `backend/app/attack.py`.
+
+**Sınırlar:** nöbetçi hiç paket göndermez (yalnızca scapy `sniff`, BPF süzgeci
+`arp or (udp and (port 67 or port 68))`, karışık mod kapalı). Yalnızca yapılandırılan arayüzde
+(`scripts/ag_nobetcisi.json`, gitignore) çalışır; bilgisayarın o arayüzdeki adresi `alt_ag`
+içinde değilse başlamaz, `/20`'den geniş alt ağ kabul edilmez, alt ağ dışı adres taşıyan paket
+yok sayılır. **Yalnızca kendi ağınızda kullanın.** Wi-Fi'de başka iki cihaz arasındaki
+tek-hedefli ARP yanıtları görünmez; zehirleme bu bilgisayarı ya da yayını hedeflerse yakalanır.
+
+| Tespit | Koşul (varsayılan eşik, `ag_nobetcisi.json`) | Tekrar |
+|---|---|---|
+| `yeni_cihaz` | MAC bu oturumda ilk kez görüldü, bilinen listesinde ve daha önce uyarılanlarda yok | MAC başına bir kez (yeniden başlatınca da) |
+| `arp_zehirleme` / `mac_degisti` | IP'nin MAC'i değişti ve önceki bağ son `bag_omru_sn` (1800) içinde görülmüştü (daha eskiyse DHCP yeniden ataması sayılır) | `olay_bekleme_sn` (300) |
+| `arp_zehirleme` / `gecit_mac_degisti` | aynısı, IP ağ geçidi (yapılandırmadan ya da yönlendirme tablosundan) | 300 sn |
+| `arp_zehirleme` / `coklu_ip` | aynı MAC `coklu_ip_pencere_sn` (300) içinde ≥ `coklu_ip_esik` (3) IP iddia etti | 300 sn |
+| `arp_zehirleme` / `gratuitous_sel` | aynı MAC'ten `gratuitous_pencere_sn` (60) içinde ≥ `gratuitous_esik` (10) gratuitous ARP (gönderen IP = hedef IP) | 300 sn |
+| `ag_taramasi` | aynı MAC'ten `tarama_pencere_sn` (10) içinde ≥ `tarama_esik` (15) farklı hedefe ARP isteği | 300 sn |
+
+Yayın/çoklu yayın MAC'leri ve bu bilgisayarın kendi MAC'i olay üretmez. **Öğrenme modu**
+(`--ogren SN`): o süre içinde görülen cihazlar bilinen listesine eklenir, yeni cihaz olayı
+üretilmez. `--onayla MAC` bir cihazı bilinenlere ekler, `--listele` maskeli gösterir.
+
+**Fiziksel sızma korelasyonu:** bir sensör düğümündeki **hareket olayı** (0 → 1 + bekleme;
+mesai modunda `bilgi` olsa da sayılır) ile **yeni cihaz olayı**, sıra fark etmeksizin
+`SIZMA_PENCERE_SN` (120, `.env`) içinde oluşursa bileşik olay:
+`dugum` = hareketin düğümü, `sensor="fiziksel_sizma"`, `seviye="kritik"`, `deger=1`,
+`iliskili=[önceki_olay_id, sonraki_olay_id]`, `mesaj="FİZİKSEL SIZMA: hareket + ağda yeni cihaz
+(<konum>)"`. Etkin mod `gece` ya da `mesai_disi` ise `kural="korelasyon_mesai_disi"` ve mesaj
+sonuna ` · GECE MODUNDA` / ` · MESAİ DIŞI MODUNDA` eklenir; panel ayrıca "MESAİ DIŞI" etiketi
+gösterir. Her olay en çok bir kez eşleşir (eşleşme penceredeki en yeni karşı olayla); pencere
+sunucuya varış zamanıyla ölçülür, durum bellektedir. Test düğümleri (`test_dugum`, `test_ag`)
+yalnızca birbiriyle eşleşir.
+
+**MITRE ATT&CK eşlemesi** (`olaylar.attack`). Kaynak: attack.mitre.org, ATT&CK v20.1,
+13.12.2026'da teknik sayfalarından doğrulandı.
+
+| Olay | Teknik | Taktik | Gerekçe |
+|---|---|---|---|
+| `yeni_cihaz` | [T1200 Hardware Additions](https://attack.mitre.org/techniques/T1200/) | Initial Access | Ağa izinsiz donanım/erişim noktası eklenmesi; tespit önerisi DHCP ve ağ meta verisini izlemek |
+| `arp_zehirleme` | [T1557.002 Adversary-in-the-Middle: ARP Cache Poisoning](https://attack.mitre.org/techniques/T1557/002/) | Credential Access, Collection | Sayfadaki tespitler: tek MAC'e çok IP, tekrarlanan gratuitous ARP |
+| `ag_taramasi` | [T1018 Remote System Discovery](https://attack.mitre.org/techniques/T1018/) | Discovery | LAN içinde canlı sistemleri IP ile listeleme (ARP taraması). T1046 port/servis keşfidir, T1595.001 dış (ön-ele geçirme) keşiftir; ikisi de daha zayıf eşleşme |
+| `fiziksel_sizma` | [T1200](https://attack.mitre.org/techniques/T1200/) | Initial Access | Sistem odasına fiziksel giriş + ağa yeni donanım |
+
+Duman, alev, tek başına hareket, çevrimdışı ve zayıf sinyal olaylarının Enterprise ATT&CK'te
+karşılığı yoktur; `attack` boş kalır (uydurma eşleme yapılmaz). Eski kayıtlarda da boştur.
 
 ### Güvenlik modu
 - Değerler (ASCII): `otomatik` | `mesai` | `mesai_disi` | `gece`. Varsayılan `otomatik`.
@@ -226,7 +324,7 @@ Her anlamlı olay (alarm dahil) buraya bir satır olarak yazılır.
 |-------|-----|----------|
 | `id` | INTEGER PK | otomatik artan |
 | `dugum` | TEXT | hangi düğüm |
-| `sensor` | TEXT | hareket / duman / alev / durum / sinyal |
+| `sensor` | TEXT | hareket / duman / alev / durum / sinyal; bileşik: yangin_teyit / fiziksel_sizma; ağ: yeni_cihaz / arp_zehirleme / ag_taramasi |
 | `deger` | INTEGER | okunan değer |
 | `seviye` | TEXT | bilgi/uyari/orta/yuksek/kritik |
 | `mesaj` | TEXT | insan-okur açıklama ("Alev algılandı") |
@@ -240,10 +338,13 @@ Her anlamlı olay (alarm dahil) buraya bir satır olarak yazılır.
 | `not_metni` | TEXT NULL | son adımın notu |
 | `kural` | TEXT NULL | olayı üreten kural (§4 kural tablosu): `histerezis`, `mesai`, `mesai_disi`, `gece_modu`, `korelasyon`, `baglanti`, `sinyal` |
 | `iliskili` | TEXT NULL | bileşik olayı tetikleyen olay id'leri, JSON liste (ör. `"[412, 413]"`); API'de dizi olarak döner |
+| `attack` | TEXT NULL | MITRE ATT&CK teknik kimliği (§4.1), ör. `T1557.002`; karşılığı yoksa NULL. API ayrıca `attack_ad` (teknik adı) döndürür |
 
-`sensor` alanı bileşik olayda `yangin_teyit` olur (§4).
+`sensor` alanı bileşik olayda `yangin_teyit` ya da `fiziksel_sizma` olur (§4). Ağ olaylarının
+`dugum`'u `ag`'dır. `kural` ayrıca `ag_yeni_cihaz`, `ag_arp`, `ag_tarama`, `korelasyon_mesai_disi`
+değerlerini alır.
 
-Durum, `kural` ve `iliskili` kolonları kayıpsız göçle eklenir: backend açılışta `PRAGMA table_info`
+Durum, `kural`, `iliskili` ve `attack` kolonları kayıpsız göçle eklenir: backend açılışta `PRAGMA table_info`
 ile eksik kolonları bulur ve yalnızca onları `ALTER TABLE ADD COLUMN` ile ekler
 (tablo silinmez, idempotent). Kolonlar ilk kez eklendiğinde mevcut kayıtlar bir
 kez kapatılır: `bilgi`/`uyari` → `cozuldu` (`onaylayan='sistem'`), `orta+` →
@@ -305,6 +406,16 @@ Giriş denetim kaydı: başarılı ve başarısız her deneme (kilitliyken gelen
 | `ip` | TEXT | istemci IP'si |
 | `basarili` | INTEGER | 1/0 |
 
+### Tablo: `ag_cihazlar`
+Ağ nöbetçisinin envanteri (§3). Tam MAC yalnızca bu yerel dosyada (`kampus.db`, gitignore) durur.
+
+| Sütun | Tip | Açıklama |
+|-------|-----|----------|
+| `mac` | TEXT PK | küçük harf |
+| `ip` | TEXT NULL | son görülen IPv4 |
+| `bilinen` | INTEGER | 1/0 (nöbetçinin bilinen listesi) |
+| `ilk_gorulme`, `son_gorulme` | INTEGER | sunucu saati (epoch) |
+
 ### Tablo: `sensor_gecmis`
 Ham sensör okumaları (grafik/trend için). Opsiyonel ama trend analizi için faydalı.
 
@@ -347,6 +458,7 @@ ister; yoksa/bozuksa/süresi dolmuşsa 401, rol yetmiyorsa 403 (§9).
 - `GET /api/dugumler` → bilinen tüm düğümler (aşağıda)
 - `GET /api/gecmis?sensor=duman&dugum=dugum1&limit=50` → bir sensörün son ham okumaları (eski → yeni)
 - `GET /api/cihaz-sagligi`, `GET /api/cihaz-sagligi/{dugum}/gecmis` → cihaz sağlığı (§6.3)
+- `GET /api/ag` → ağ nöbetçisi ve görülen cihazlar (§6.4)
 - `GET /api/saglik` (token istemez) → `{"durum": "calisiyor", "mqtt": "bagli" | "kopuk"}`.
   `mqtt`, backend'in broker bağlantısıdır; paneldeki "Broker" ışığı buna bakar.
   Tek bir düğümün kopması bu değeri etkilemez.
@@ -384,8 +496,8 @@ WebSocket mesaj formatı:
 ```json
 { "tip": "olay", "veri": { ...olay nesnesi... } }
 ```
-Olay nesnesine durum alanları (`durum`, `onaylayan`, `*_zaman`, `not_metni`)
-ve kural alanları (`kural`, `iliskili`) **eklendi**; `tip` ve mevcut alanlar
+Olay nesnesine durum alanları (`durum`, `onaylayan`, `*_zaman`, `not_metni`),
+kural alanları (`kural`, `iliskili`) ve ATT&CK alanları (`attack`, `attack_ad`) **eklendi**; `tip` ve mevcut alanlar
 aynı kaldı, eski istemciler etkilenmez.
 
 Durum değiştiğinde (§6.1) tüm bağlı istemcilere:
@@ -406,6 +518,11 @@ başlar) tüm bağlı istemcilere:
 Her sağlık mesajında (§6.3'teki özet nesnesi, `konum` ve `cevrimici` hariç):
 ```json
 { "tip": "saglik", "veri": { "dugum": "dugum1", "son": { ... }, ... } }
+```
+
+Ağ envanteri ya da nöbetçi durumu değişince (§6.4 ile aynı nesne):
+```json
+{ "tip": "ag", "veri": { "sensor": { ... }, "cihazlar": [ ... ], "bilinen": 3, "bilinmeyen": 1 } }
 ```
 
 ### 6.1 Olay yaşam döngüsü (alarm onaylama)
@@ -514,6 +631,20 @@ göndermiş düğümler. (`/api/saglik` ayrıdır: servisin kendisinin durumu.)
 **`GET /api/cihaz-sagligi/{dugum}/gecmis?limit=120`** → `son` biçiminde kayıtlar
 (eski → yeni); `limit` 1–2880, dışı 422.
 
+### 6.4 Ağ nöbetçisi ucu
+
+**`GET /api/ag`** (operatör ve admin)
+```json
+{ "sensor": { "durum": "online", "son_gorulme": 1730000300, "arayuz": "Wi-Fi",
+              "alt_ag": "192.168.43.0/24", "ogrenme": false, "toplam": 4, "cevrimici": true },
+  "cihazlar": [{ "mac": "aa:bb:cc:xx:xx:xx", "ip": "192.168.43.2", "bilinen": true,
+                 "ilk_gorulme": 1730000000, "son_gorulme": 1730000300 }],
+  "bilinen": 3, "bilinmeyen": 1 }
+```
+- `mac` **her zaman maskeli**; tam MAC hiçbir yanıtta dönmez.
+- `cevrimici`: son `durum` offline değil ve son mesaj `AG_CEVRIMDISI_SN` (90) içinde.
+- Hiç mesaj gelmediyse `sensor` alanları `null`, `cihazlar` boş.
+
 ---
 
 ## 7. Güvenlik kararları
@@ -522,6 +653,8 @@ göndermiş düğümler. (`/api/saglik` ayrıdır: servisin kendisinin durumu.)
 - MQTT: ağdan yalnızca **TLS** (8883, proje CA'sı); 1883 yalnızca 127.0.0.1. Her düğüm ve
   backend ayrı hesapla bağlanır (kullanıcı adı = `dugum_id`), anonim erişim kapalı. ACL:
   düğüm yalnızca `kampus/guvenlik/<dugum_id>/#`'a yazar; backend okur, `.../alarm`'a yazar.
+  Ağ nöbetçisi aynı kuralla yalnızca `kampus/guvenlik/ag/#`'a yazar (hesap `ag`); başka hesap
+  `ag/olay`'a yazamaz, nöbetçi düğüm konularına yazamaz (T22'de PUBACK 135).
 - QoS 1: kritik mesajların en az bir kez ulaşması garanti.
 - LWT: kart ani kopunca broker otomatik "offline" yayınlar.
 - **Panel girişi (§9):** parolalar `hashlib.scrypt` (n=2¹⁴, r=8, p=1) ve
@@ -547,7 +680,8 @@ göndermiş düğümler. (`/api/saglik` ayrıdır: servisin kendisinin durumu.)
 Kod: `backend/app/bildirim.py`, ayarlar: `backend/.env` (şablon: `backend/.env.example`).
 
 - **Hangi olaylar:** seviyesi `BILDIRIM_SEVIYELER` içinde olanlar (varsayılan
-  `kritik,yuksek`: alev, yangın teyidi, duman eşik aşımı ve gece modunda hareket).
+  `kritik,yuksek`: alev, yangın teyidi, duman eşik aşımı, gece modunda hareket, ARP
+  zehirleme, ağ taraması ve fiziksel sızma).
   Olay DB'ye yazıldıktan sonra tetiklenir.
 - **Spam önleme:** aynı `(düğüm, sensör, seviye)` için `BILDIRIM_BEKLEME_SN`
   (varsayılan 300 sn) içinde ikinci mail gitmez. Bu sürede bastırılan olay
@@ -558,7 +692,7 @@ Kod: `backend/app/bildirim.py`, ayarlar: `backend/.env` (şablon: `backend/.env.
   `BILDIRIM_ALICI` boşsa mail gönderen adrese gider.
 - **Hata:** yanlış parola / bağlantı yok durumunda hata loglanır, tekrar
   denenmez; bekleme süresi denemeyle başladığı için her olayda yeniden denenmez.
-- **Hariç düğüm:** `test_dugum` (canlı test senaryoları) mail üretmez.
+- **Hariç düğüm:** `test_dugum` ve `test_ag` (canlı test senaryoları) mail üretmez.
 - **Gönderim:** SMTP SSL (465), UTF-8, HTML + düz metin. Konu biçimi:
   `[KRİTİK] Alev algılandı — dugum1 (Ana Bina · A Kanadı)`; yangın teyidinde
   `[KRİTİK] YANGIN TEYİTLİ — dugum1 (Ana Bina · A Kanadı)`. Olayda `kural` varsa
@@ -582,7 +716,7 @@ Kullanıcı yoksa backend açılışta `Henüz kullanıcı yok: python scripts/k
 |---|---|---|---|
 | `GET /api/saglik`, `POST /api/giris` | ✓ | ✓ | ✓ |
 | `GET /api/ben` | 401 | ✓ | ✓ |
-| Tüm okuma uçları (`/api/olaylar*`, `/api/dugumler`, `/api/gecmis`, `/api/durum`, `/api/istatistik/mudahale`, `GET /api/ayarlar/mod`, `/api/cihaz-sagligi*`) | 401 | ✓ | ✓ |
+| Tüm okuma uçları (`/api/olaylar*`, `/api/dugumler`, `/api/gecmis`, `/api/durum`, `/api/istatistik/mudahale`, `GET /api/ayarlar/mod`, `/api/cihaz-sagligi*`, `/api/ag`) | 401 | ✓ | ✓ |
 | `PATCH /api/olaylar/{id}/durum` (alarm ilerletme) | 401 | ✓ | ✓ |
 | `WS /ws` | 4401 | ✓ | ✓ |
 | `PUT /api/ayarlar/mod` (güvenlik modu) | 401 | **403** | ✓ |

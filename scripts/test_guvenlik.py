@@ -190,8 +190,10 @@ def kontroller(oturum):
     yield f"8883: {BROKER_ADI} sertifikası proje CA'sıyla doğrulanıyor ({surum})", \
         surum in ("TLSv1.2", "TLSv1.3")
     yield "8883: localhost adı da geçerli", el_sikis("localhost").startswith("TLS")
+    # Güven deposu boş bağlam: create_default_context() Windows deposunu da yükler; proje CA'sı
+    # tarayıcı için oraya eklendiyse "tanımayan istemci" onu tanırdı
     yield "CA'yı tanımayan istemci bağlanmıyor", \
-        el_sikis(baglam=ssl.create_default_context()) == "SSLCertVerificationError"
+        el_sikis(baglam=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)) == "SSLCertVerificationError"
     yield "sertifikada olmayan ad reddediliyor", \
         el_sikis("baska-bilgisayar.local") == "SSLCertVerificationError"
     with Istemci(test, pt, port=TLS_PORT) as i:
@@ -307,7 +309,8 @@ def kontroller(oturum):
                              text=True).stdout.splitlines()
     yield "gizli dosya ve sertifika git'te izlenmiyor", not [
         d for d in izlenen if d.startswith("guvenlik/") or re.search(
-            r"(^|/)(gizli\.h|ca_sertifika\.h|\.env)$|\.(key|crt|pem|db)$", d)]
+            r"(^|/)(gizli\.h|ca_sertifika\.h|\.env|ag_nobetcisi\.json|ag_bilinen[^/]*\.json)$"
+            r"|\.(key|crt|pem|db)$", d)]
 
 
 def test_guvenlik(oturum):
