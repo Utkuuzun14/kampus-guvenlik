@@ -258,6 +258,46 @@ class Eposta(unittest.TestCase):
         self.assertNotIn("dd:ee:ff", konu + metin)
 
 
+class EpostaBekleme(unittest.TestCase):
+    """Mesai dışı fiziksel sızma 5 dk mail beklemesine takılmaz; mesai içi takılır."""
+
+    def setUp(self):
+        from unittest import mock
+        from app import bildirim
+        self.bildirim = bildirim
+        self.giden = []
+        self.yamalar = [
+            mock.patch.object(config, "BILDIRIM_AKTIF", True),
+            mock.patch.object(bildirim, "hemen_gonder",
+                              lambda olay, b=0: self.giden.append((olay["kural"], b))),
+            mock.patch.object(bildirim, "_bekleme", {}),
+            mock.patch.object(bildirim, "_saat", lambda: 1000.0),
+        ]
+        for y in self.yamalar:
+            y.start()
+
+    def tearDown(self):
+        for y in self.yamalar:
+            y.stop()
+
+    def gonder(self, kural):
+        t = self.bildirim.gonder({"dugum": "dugum1", "sensor": "fiziksel_sizma",
+                                  "seviye": "kritik", "kural": kural})
+        if t:
+            t.join()
+
+    def test_mesai_disi_her_seferinde_mail(self):
+        for _ in range(3):
+            self.gonder("korelasyon_mesai_disi")
+        self.assertEqual(len(self.giden), 3)
+
+    def test_mesai_ici_bekleme_suruyor_ve_karismiyor(self):
+        self.gonder("korelasyon")
+        self.gonder("korelasyon_mesai_disi")  # araya mesai dışı girse de
+        self.gonder("korelasyon")              # 5 dk dolmadı: bastırılır
+        self.assertEqual([k for k, _ in self.giden], ["korelasyon", "korelasyon_mesai_disi"])
+
+
 class PaketCozme(unittest.TestCase):
     """scapy ile bellekte paket oluşturulur; hiçbiri gönderilmez."""
 

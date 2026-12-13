@@ -69,6 +69,12 @@ KURAL_AD = {
     "ag_tarama": "Ağ: tarama",
 }
 
+# Bu kuralların olayları BILDIRIM_BEKLEME_SN'ye takılmaz, her biri hemen mail üretir:
+# mesai dışında fiziksel + siber sızma en ağır senaryodur, ikinci alarm bastırılmamalı.
+# Fırtına olmaz: her hareket ve her yeni cihaz en çok bir kez eşleşir, yeni cihaz da MAC
+# başına bir kez üretilir; mail sayısı ağa katılan yeni cihaz sayısını aşamaz.
+BEKLEMESIZ_KURALLAR = {"korelasyon_mesai_disi"}
+
 # (dugum, sensor, seviye) -> {"son": son gönderim (monotonic), "bastirilan": int}
 _bekleme = {}
 _kilit = threading.Lock()
@@ -233,6 +239,12 @@ def gonder(olay):
         return None
     if olay["dugum"] in config.BILDIRIM_HARIC_DUGUMLER:
         return None
+
+    if olay.get("kural") in BEKLEMESIZ_KURALLAR:
+        # Bekleme sayacına dokunulmaz: mesai içi alarmlar kendi 5 dk kuralıyla sürer
+        t = threading.Thread(target=hemen_gonder, args=(olay, 0), name="bildirim", daemon=True)
+        t.start()
+        return t
 
     anahtar = (olay["dugum"], olay["sensor"], olay["seviye"])
     simdi = _saat()

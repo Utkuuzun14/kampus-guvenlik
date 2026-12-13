@@ -685,6 +685,11 @@ Kod: `backend/app/bildirim.py`, ayarlar: `backend/.env` (şablon: `backend/.env.
   `kritik,yuksek`: alev, yangın teyidi, duman eşik aşımı, gece modunda hareket, ARP
   zehirleme, ağ taraması ve fiziksel sızma).
   Olay DB'ye yazıldıktan sonra tetiklenir.
+- **Mesai dışı fiziksel sızma (istisna):** `kural="korelasyon_mesai_disi"` olan her olay
+  beklemeye takılmadan **hemen** mail üretir ve bekleme sayacına dokunmaz (mesai içi
+  sızma ve diğer olaylar aşağıdaki kurala tabidir). Gerekçe: gece/mesai dışında fiziksel +
+  siber eşzamanlı sızma en ağır senaryodur; ikinci alarm bastırılmamalı. Fırtına riski yok:
+  her olay en çok bir kez eşleşir, yeni cihaz MAC başına bir kez üretilir.
 - **Spam önleme:** aynı `(düğüm, sensör, seviye)` için `BILDIRIM_BEKLEME_SN`
   (varsayılan 300 sn) içinde ikinci mail gitmez. Bu sürede bastırılan olay
   sayısı bir sonraki mailde "Son 5 dk'da +N benzer olay" olarak yazılır.
