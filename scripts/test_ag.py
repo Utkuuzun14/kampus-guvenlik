@@ -195,8 +195,9 @@ class FizikselSizma(unittest.TestCase):
         kural, mesaj = kurallar.sizma_olayi("dugum1", "otomatik", gece)
         self.assertEqual(kural, "korelasyon_mesai_disi")
         self.assertIn("GECE MODUNDA", mesaj)
-        kural, _ = kurallar.sizma_olayi("dugum1", "otomatik", cumartesi)
+        kural, mesaj = kurallar.sizma_olayi("dugum1", "otomatik", cumartesi)
         self.assertEqual(kural, "korelasyon_mesai_disi")
+        self.assertIn("MESAİ DIŞI MODUNDA", mesaj)  # Türkçe büyük İ (gerçek denemede bulundu)
 
 
 class KurallarVeAttack(unittest.TestCase):

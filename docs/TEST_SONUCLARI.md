@@ -261,5 +261,19 @@ telefon erişim noktasına bağlandı:
 Tespit süresi ilk paketten panele 22 ms (yeni cihaz) ve 38 ms (fiziksel sızma); telefonun
 Wi-Fi'a katılması ile ilk DHCP paketi arasındaki süre telefona bağlıdır, ölçülmedi. Mod elle
 "Mesai"de olduğu için bu denemede mesai dışı vurgusu yoktu (vurgu T23'te doğrulandı). Kritik
-fiziksel sızma için "[KRİTİK] FİZİKSEL SIZMA — dugum1 (...)" e-postası alındı (kullanıcı teyidi). Yanlış
+fiziksel sızma için "[KRİTİK] FİZİKSEL SIZMA — dugum1 (...)" e-postası alındı (kullanıcı teyidi).
+
+**İkinci deneme: mesai dışı vurgusu** (14:14, mod "Otomatik" → pazar günü etkin mod `mesai_disi`).
+İkinci telefonun uyarılmış kaydı silindi (bilinenlere dokunulmadı), telefonun Wi-Fi'ı kapatılıp açıldı:
+
+| An | Olay | Fark |
+|---|---|---|
+| 14:14:12.266 | PIR hareketi panelde (orta, kural `mesai_disi`) | — |
+| 14:14:38.537 | nöbetçi telefonu gördü → `yeni_cihaz` (IP ile) | +26,3 sn |
+| 14:14:38.569 | yeni cihaz olayı panelde (T1200) | +32 ms |
+| 14:14:38.585 | **FİZİKSEL SIZMA · MESAİ DIŞI** panelde: kritik, `kural=korelasyon_mesai_disi`, ilişkili [hareket, yeni cihaz] | +48 ms |
+
+Bu denemede bulunan hata: mesaj eki "MESAI DIŞI" yazıldı (Python `str.upper()` Türkçe "i"yi
+"I" yapar). `kurallar.buyuk_harf` ile düzeltildi ("MESAİ DIŞI"), birim testine eklendi; o anki
+kayıt (#2994) olduğu gibi bırakıldı. Yanlış
 alarm: deneme süresince başka ağ olayı yok.

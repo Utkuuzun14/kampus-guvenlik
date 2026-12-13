@@ -309,6 +309,11 @@ def sizmaya_bildir(tur, olay_id, dugum=None, kaynak=None):
         return sizma_korelasyonu(durum, tur, olay_id, dugum, _saat(), config.SIZMA_PENCERE_SN)
 
 
+def buyuk_harf(metin):
+    """Türkçe büyük harf: str.upper() "i"yi "I" yapar ("MESAI"); doğrusu "İ"."""
+    return metin.replace("i", "İ").upper()
+
+
 def sizma_olayi(dugum, mod=None, simdi=None):
     """
     Fiziksel sızma olayının (kural, mesaj). Gece ya da mesai dışında ayrıca vurgulanır:
@@ -318,7 +323,7 @@ def sizma_olayi(dugum, mod=None, simdi=None):
     konum = config.DUGUM_KONUMLARI.get(dugum) or dugum
     mesaj = f"FİZİKSEL SIZMA: hareket + ağda yeni cihaz ({konum})"
     if etkin in ("gece", "mesai_disi"):
-        return "korelasyon_mesai_disi", f"{mesaj} · {MOD_AD[etkin].upper()} MODUNDA"
+        return "korelasyon_mesai_disi", f"{mesaj} · {buyuk_harf(MOD_AD[etkin])} MODUNDA"
     return "korelasyon", mesaj
 
 

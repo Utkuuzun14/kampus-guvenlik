@@ -1098,5 +1098,7 @@ Doğrulama: birim testleri 28/28, canlı T22 11/11 ve T23 7/7 (simüle olaylar, 
 yok); uçtan uca korelasyon gecikmesi 41–72 ms (MQTT yayını → backend → WebSocket, 4 ölçüm).
 **Gerçek deneme** (13.12.2026, telefon erişim noktası, gerçek kart): PIR hareketinden 13,8 sn
 sonra ikinci telefon ağa katıldı; nöbetçi ilk DHCP paketini gördü, yeni cihaz olayı 22 ms,
-**fiziksel sızma alarmı 38 ms** sonra panelde (kritik, T1200, ilişkili iki olay); e-posta bildirimi alındı. Ayrıntı:
+**fiziksel sızma alarmı 38 ms** sonra panelde (kritik, T1200, ilişkili iki olay); e-posta bildirimi alındı. Mod "Otomatik"te
+(pazar → mesai dışı) tekrarlandı: yeni cihazdan 32 ms, **fiziksel sızma 48 ms** sonra panelde,
+`korelasyon_mesai_disi` kuralı ve "MESAİ DIŞI MODUNDA" vurgusuyla. Ayrıntı:
 TEST_SONUCLARI.md "Ağ nöbetçisi — gerçek deneme".
