@@ -57,8 +57,7 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
   biçimde MQTT'ye simüle edilir. `test_ag` mail üretmez ve korelasyonu yalnızca `test_dugum`
   ile eşleşir. Backend bekleyen olayları 120 sn tuttuğundan T23, önceki test olaylarının
   penceresini bekler (art arda çalıştırmada ~2 dk).
-- Gerçek ağ denemesi (telefon erişim noktası, ikinci telefon + PIR): Npcap kurulmadığı için
-  **henüz yapılmadı** (README "Ağ nöbetçisi").
+- Gerçek ağ denemesi: aşağıda "Ağ nöbetçisi — gerçek deneme".
 - Testler test_dugum düğümü ile yapıldı; çalışma sonunda bu düğümün kayıtları
   silindi (olaylar: 8, sensor_gecmis: 20). Gerçek veri kirlenmedi.
 - Olay id'leri artarak oluştu (#6 → #8): gerçekten yeni olay üretildiği doğrulandı.
@@ -243,3 +242,24 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
   bağlı değildi). Güncel durum (12 Aralık 2026): kartta sağlık mesajlarını ve TLS'yi içeren
   firmware **1.3.0 yüklü ve doğrulandı**: 5 dk izlemede 310/310 yayın, 10 sağlık mesajı, kopma 0;
   sensörler takılıyken ikinci bir 5 dk izleme de yapıldı (GUVENLIK.md §5).
+
+## Ağ nöbetçisi — gerçek deneme (13 Aralık 2026)
+
+Gerçek deneme (13.12.2026, 14:00–14:12): laptop ve dugum1 (firmware 1.3.0) telefonun erişim
+noktasında (`/28`), nöbetçi Npcap ile, yönetici yetkisi olmadan. 4 dk öğrenme: ağ geçidi ve
+kart bilinen sayıldı (kart zaten bağlıydı; öğrenme süresinde ARP yayınlamadığı için Windows
+komşu önbelleğinin o an erişilebilir kayıtları da alındı). Sonra PIR tetiklendi ve ikinci
+telefon erişim noktasına bağlandı:
+
+| An | Olay | Fark |
+|---|---|---|
+| 14:11:30.204 | PIR hareketi panelde (`dugum1/hareket`, mod elle "Mesai" → bilgi) | — |
+| 14:11:43.962 | nöbetçi ikinci telefonun ilk paketini (DHCP, henüz IP yok) gördü → `yeni_cihaz` | +13,8 sn |
+| 14:11:43.984 | yeni cihaz olayı panelde (orta, T1200) | +22 ms |
+| 14:11:44.000 | **FİZİKSEL SIZMA** panelde (kritik, T1200, ilişkili [hareket, yeni cihaz]) | +38 ms |
+
+Tespit süresi ilk paketten panele 22 ms (yeni cihaz) ve 38 ms (fiziksel sızma); telefonun
+Wi-Fi'a katılması ile ilk DHCP paketi arasındaki süre telefona bağlıdır, ölçülmedi. Mod elle
+"Mesai"de olduğu için bu denemede mesai dışı vurgusu yoktu (vurgu T23'te doğrulandı). Kritik
+fiziksel sızma için "[KRİTİK] FİZİKSEL SIZMA — dugum1 (...)" e-postası alındı (kullanıcı teyidi). Yanlış
+alarm: deneme süresince başka ağ olayı yok.

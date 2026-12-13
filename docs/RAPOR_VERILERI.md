@@ -1096,5 +1096,7 @@ ilişkilendirilir. Ayrıntı: SOZLESMELER.md §4.1.
 
 Doğrulama: birim testleri 28/28, canlı T22 11/11 ve T23 7/7 (simüle olaylar, gerçek zehirleme
 yok); uçtan uca korelasyon gecikmesi 41–72 ms (MQTT yayını → backend → WebSocket, 4 ölçüm).
-Gerçek ağ denemesi (ikinci telefonun erişim noktasına bağlanması + PIR) Npcap kurulumundan
-sonra yapılacak.
+**Gerçek deneme** (13.12.2026, telefon erişim noktası, gerçek kart): PIR hareketinden 13,8 sn
+sonra ikinci telefon ağa katıldı; nöbetçi ilk DHCP paketini gördü, yeni cihaz olayı 22 ms,
+**fiziksel sızma alarmı 38 ms** sonra panelde (kritik, T1200, ilişkili iki olay); e-posta bildirimi alındı. Ayrıntı:
+TEST_SONUCLARI.md "Ağ nöbetçisi — gerçek deneme".

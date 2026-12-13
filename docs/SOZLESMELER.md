@@ -218,7 +218,9 @@ tek-hedefli ARP yanıtları görünmez; zehirleme bu bilgisayarı ya da yayını
 
 Yayın/çoklu yayın MAC'leri ve bu bilgisayarın kendi MAC'i olay üretmez. **Öğrenme modu**
 (`--ogren SN`): o süre içinde görülen cihazlar bilinen listesine eklenir, yeni cihaz olayı
-üretilmez. `--onayla MAC` bir cihazı bilinenlere ekler, `--listele` maskeli gösterir.
+üretilmez. Zaten bağlı olup o sürede ARP yayınlamayan cihazlar (ağ geçidi, kart) için
+işletim sisteminin komşu önbelleği okunur (pasif); yalnızca o an erişilebilir (`Reachable`)
+kayıtlar ve ağ geçidi alınır, eski (`Stale`) kayıtlar alınmaz. `--onayla MAC` bir cihazı bilinenlere ekler, `--listele` maskeli gösterir.
 
 **Fiziksel sızma korelasyonu:** bir sensör düğümündeki **hareket olayı** (0 → 1 + bekleme;
 mesai modunda `bilgi` olsa da sayılır) ile **yeni cihaz olayı**, sıra fark etmeksizin

@@ -321,6 +321,41 @@ def arayuz_bilgisi(arayuz, alt_ag):
     return iface, get_if_hwaddr(iface).lower(), ip, (gecit if gecit != "0.0.0.0" else None)
 
 
+def isletim_arp_onbellegi(alt_ag):
+    """
+    İşletim sisteminin komşu (ARP) önbelleği, yalnızca okuma: alt ağdaki IP -> (MAC, durum).
+    Windows'ta Get-NetNeighbor (durum: Reachable/Stale/...), değilse `arp -a` (durum None).
+    """
+    import subprocess
+    ag = ipaddress.IPv4Network(alt_ag)
+    satirlar = []
+    try:
+        if sys.platform == "win32":
+            cikti = subprocess.run(
+                ["powershell", "-NoProfile", "-Command",
+                 "Get-NetNeighbor -AddressFamily IPv4 | ForEach-Object "
+                 "{ $_.IPAddress + ' ' + $_.LinkLayerAddress + ' ' + $_.State }"],
+                capture_output=True, text=True, timeout=15).stdout
+            satirlar = [s.split() for s in cikti.splitlines() if len(s.split()) == 3]
+        else:
+            import re
+            cikti = subprocess.run(["arp", "-a"], capture_output=True, text=True, timeout=5).stdout
+            satirlar = [[ip, mac, None] for ip, mac in re.findall(
+                r"(\d+\.\d+\.\d+\.\d+)\D+([0-9a-fA-F]{2}(?:[-:][0-9a-fA-F]{2}){5})", cikti)]
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    sonuc = {}
+    for ip, mac, durum in satirlar:
+        mac = mac.lower().replace("-", ":")
+        try:
+            ag_ici = ipaddress.IPv4Address(ip) in ag
+        except ValueError:
+            continue
+        if ag_ici and gecerli_mac(mac):
+            sonuc[ip] = (mac, durum)
+    return sonuc
+
+
 class Yayinci:
     """MQTT (TLS) bağlantısı, LWT ve olay/envanter yayını."""
 
@@ -366,7 +401,9 @@ class Yayinci:
 def olay_yazdir(o):
     ek = f" neden={o['neden']}" if o.get("neden") else ""
     ek += f" sayi={o['sayi']}" if o.get("sayi") else ""
-    print(f"[OLAY] {time.strftime('%H:%M:%S')} {o['olay']} MAC {mac_maskele(o['mac'])} "
+    simdi = time.time()
+    saat = time.strftime('%H:%M:%S', time.localtime(simdi)) + f".{int(simdi % 1 * 1000):03d}"
+    print(f"[OLAY] {saat} {o['olay']} MAC {mac_maskele(o['mac'])} "
           f"IP {o.get('ip') or '-'}{ek}")
 
 
@@ -380,6 +417,16 @@ def calistir(ayar, ogren_sn):
     simdi = time.time()
     d = AgDedektoru(ayar["alt_ag"], gecit, kendi_mac, bilinen, bilinmeyen, ayar,
                     ogrenme_bitis=simdi + ogren_sn if ogren_sn else 0)
+    if ogren_sn:
+        # İşletim sisteminin komşu önbelleği (pasif: okunur, ağa sorgu gitmez). Zaten bağlı
+        # olup öğrenme süresinde ARP yayınlamayan cihazlar (ağ geçidi, kart) sonradan "yeni"
+        # sayılmasın. Yalnızca şu an erişilebilir (Reachable) kayıtlar ve ağ geçidi alınır;
+        # eski (Stale) kayıtlar alınmaz: o an ağda olmayan bir cihaz bilinen sayılmasın.
+        onbellek = isletim_arp_onbellegi(ayar["alt_ag"])
+        eklenen = {mac for ip, (mac, durum) in onbellek.items()
+                   if (durum == "Reachable" or ip == gecit) and mac != kendi_mac}
+        d.bilinen |= eklenen
+        print(f"Komşu önbelleğinden {len(eklenen)} erişilebilir cihaz bilinen sayıldı.")
     print(f"Ağ nöbetçisi: {ayar['arayuz']} · alt ağ {ayar['alt_ag']} · bu bilgisayar {kendi_ip} · "
           f"ağ geçidi {gecit or '?'} · bilinen {len(d.bilinen)} cihaz")
     print("Yalnızca dinler, paket göndermez. Yalnızca kendi ağınızda kullanın.")
