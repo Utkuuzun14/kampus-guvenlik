@@ -1,57 +1,80 @@
 # Proje İlerleme Notu
 
-Son güncelleme: Oturum 3 sonu
+Son güncelleme: 13 Aralık 2026
 
-## Tamamlananlar
-- [x] Mimari: ESP32-S2 → Mosquitto → FastAPI → React + e-posta bildirim
-- [x] Ortak sözleşmeler (docs/SOZLESMELER.md): MQTT konuları, JSON şeması, kurallar, DB şeması, API sözleşmesi
-- [x] Proje iskeleti + README
-- [x] Mosquitto broker kuruldu ve test edildi (v2.1.2, auth aktif)
-- [x] Backend TAMAMEN ÇALIŞIYOR:
-      - config.py (ayarlar, .env)
-      - veritabani.py (SQLite: olaylar + sensor_gecmis, + sensor_gecmis_getir)
-      - kurallar.py (eşik/alarm motoru)
-      - mqtt_dinleyici.py (broker abone + JSON çöz + kural + DB)
-      - main.py (FastAPI: /api/olaylar, /api/durum, /api/saglik, /api/gecmis + WebSocket /ws)
-- [x] Sahte veri üreteci (scripts/sahte_veri.py) — kartsız uçtan uca test
-- [x] Uçtan uca test başarılı: üreteç → broker → backend → kural → DB → API → panel
-- [x] React DASHBOARD ÇALIŞIYOR (frontend/):
-      - Olay tablosu (renkli seviye rozetleri)
-      - Özet kartları (toplam / kritik / yüksek / son olay)
-      - Gerçek zamanlı WebSocket (olaylar anında düşüyor) + CANLI göstergesi
-      - Canlı duman/gaz grafiği (recharts, eşik çizgili) — /api/gecmis
-- [x] Git repo + GitHub (5 commit): https://github.com/Utkuuzun14/kampus-guvenlik
+Proje yönü (danışman onayı, Aralık 2026): **Sistem Odaları için Siber-Fiziksel Güvenlik
+Nöbetçisi.** Fiziksel sensör olayları (hareket, duman, alev) ağ olaylarıyla ilişkilendirilir;
+tespitler MITRE ATT&CK teknik kimlikleriyle eşlenir.
 
-## Sıradaki adımlar (kartsız yapılabilir)
-- [ ] Test senaryoları (rapor Tablo 6, T1-T6) — çalışan sistemle test + ekran görüntüsü
-- [ ] Rapor güncelleme — "planlanmıştır" -> "gerçekleştirilmiştir", ekran görüntüleri
-- [ ] E-posta bildirim (SMTP) — kritik olayda mail (Gmail uygulama parolası gerekli)
-- [ ] (Opsiyonel) Panele düğüm durum göstergesi + olay filtreleme
-- [ ] (Opsiyonel) Tek tıkla başlatma .bat script'i
+## Şu anki durum
 
-## Kart gelince (Ankara'dan sonra)
-- [ ] ESP32-S2 firmware (firmware/) — PlatformIO, sensörsüz Wi-Fi/MQTT testi, sonra sensörler
-- [ ] sahte_veri.py kapatılır; firmware aynı konulara aynı JSON'u basar, gerisi değişmez
-- [ ] Gerçek sensör testleri + rapor Tablo 6 gerçek sonuçlar
+Sistem gerçek donanımla uçtan uca çalışıyor ve test edildi:
+
+```
+ESP32-S2 (dugum1: PIR, MQ-2, alev)      Ağ nöbetçisi (laptop, pasif ARP/DHCP)
+        │ MQTT + TLS 8883                        │ MQTT + TLS 8883
+        └──────────────► Mosquitto ◄─────────────┘
+                             │
+                  FastAPI (kural motoru, SQLite)
+                             │ HTTPS + WebSocket          + e-posta (kritik/yüksek)
+                      React komuta paneli
+```
+
+Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri, 30 birim testi
+(`scripts/test_ag.py`), T19 yük testi, 60 dk gerçek izleme. Ayrıntı: `docs/TEST_SONUCLARI.md`.
+
+## Tamamlananlar (tarih sırasıyla)
+
+| Tarih | Ne yapıldı |
+|---|---|
+| 28–30.09.2026 | Mimari ve sözleşmeler, Mosquitto, FastAPI backend, sahte veri üreteci, React paneli (WebSocket, canlı duman grafiği) |
+| 04.10.2026 | Düğüm durumu, olay filtreleme, tek tıkla başlatma (`baslat.bat`), ilk test senaryoları |
+| 12.10.2026 | Komuta merkezi paneli (kampüs haritası, analitik), e-posta bildirimi, LWT, çoklu düğüm, histerezis, veritabanı sıfırlama, performans ölçümleri |
+| 15.10.2026 | Alarm onaylama (olay yaşam döngüsü), akıllı kurallar (yangın teyidi, güvenlik modu), kullanıcı girişi ve rol tabanlı yetki |
+| 27.10.2026 | ESP32-S2 firmware (PIR, MQ-2, alev) |
+| 23.11.2026 | Gerçek sensörler, donanım testleri (T13–T16), bağlantı kararlılığı (çevrimdışı toleransı, hareket kenarı + bekleme), iki Wi-Fi ağı + mDNS |
+| 02.12.2026 | Cihaz sağlığı (RSSI, bellek, uptime; firmware + backend + panel, T20) |
+| 11.12.2026 | Ölçeklenebilirlik yük testi (T19) |
+| 12.12.2026 | Güvenlik sertleştirmesi: MQTT TLS, düğüm başına hesap + ACL, HTTPS, HttpOnly oturum; firmware 1.3.0 gerçek kartta doğrulandı |
+| 13.12.2026 | **Siber-fiziksel katman:** ağ nöbetçisi (yeni cihaz, ARP zehirleme, ağ taraması), fiziksel sızma korelasyonu, MITRE ATT&CK eşlemesi, panelde "Ağ" kartı; gerçek denemeler (fiziksel sızma alarmı 38–48 ms) ve 60 dk kararlılık izlemesi |
+
+## 13 Aralık 2026 oturumu: sonuçlar
+
+- **Tespitler ve ATT&CK:** yeni cihaz (orta, T1200), ARP zehirleme (kritik, T1557.002), ağ taraması
+  (yüksek, T1018). Kaynak attack.mitre.org v20.1; gerekçe `docs/SOZLESMELER.md` §4.1.
+- **Fiziksel sızma:** bir düğümde hareket + ağda yeni cihaz, 120 sn içinde, sıra fark etmez →
+  kritik. Gece/mesai dışında "MESAİ DIŞI" vurgusu ve her alarm için ayrı e-posta (5 dk mail
+  beklemesinden muaf).
+- **Gerçek deneme** (telefon erişim noktası, ikinci telefon + PIR): ilk ağ paketinden panele
+  yeni cihaz 22–32 ms, fiziksel sızma 38–48 ms; e-postalar geldi; yanlış alarm yok.
+- **60 dk izleme:** kopma 0, mesaj kaybı 0 (1200/1200 tur), ağda yanlış alarm 0, bellek sızıntısı yok.
+- **Bulunan ve düzeltilenler:** Türkçe büyük harf ("MESAI" → "MESAİ"), T21'in Windows güven
+  deposuna bağlı kontrolü, öğrenme modunun zaten bağlı cihazları kaçırması.
+
+## Sıradaki adımlar
+
+- [ ] **Rapor:** `docs/RAPOR_VERILERI.md` §14 ve `docs/TEST_SONUCLARI.md`'deki yeni verilerle
+      raporun siber-fiziksel bölümünü yazmak (mimari şemasına ağ nöbetçisi, ATT&CK tablosu,
+      gerçek deneme ve 60 dk izleme tabloları).
+- [ ] **Sunum senaryosu:** README'deki senaryoya siber-fiziksel adımı eklemek (yabancı telefon +
+      hareket → "FİZİKSEL SIZMA · MESAİ DIŞI" + e-posta).
+- [ ] (İsteğe bağlı) Ağ nöbetçisini `scripts\baslat.bat`'a eklemek.
+- [ ] (İsteğe bağlı) PIR'ın süre (Tx) düğmesini kısaltmak: sensör görüş alanında biri varken
+      uzun süre 1'de kalıyor; işlevi etkilemiyor, yalnızca demoda yeni hareketi geciktiriyor.
+
+## Bilinen sınırlar
+
+- Ağ nöbetçisi yalnızca bu bilgisayara gelen ve yayın (broadcast) paketlerini görür: Wi-Fi'de
+  başka iki cihaz arasındaki tek-hedefli ARP zehirlemesi görünmez.
+- Telefon MAC'ini ağa göre rastgeleleştirebilir; aynı telefon başka bir ağda "yeni cihaz" sayılır.
+- Bekleyen korelasyon ve histerezis durumu bellektedir; backend yeniden başlarsa sıfırlanır.
 
 ## Sistemi başlatma (her oturum başında)
-1. Broker (yönetici cmd):
-   cd "C:\Program Files\mosquitto"
-   mosquitto -c "C:\Program Files\mosquitto\mosquitto.conf" -v
-2. Backend (yeni cmd):
-   cd C:\Users\utkuu\Desktop\kampus-guvenlik\backend
-   venv\Scripts\activate
-   uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-3. Sahte üreteç (test için, yeni cmd):
-   cd C:\Users\utkuu\Desktop\kampus-guvenlik\backend
-   venv\Scripts\activate
-   python ..\scripts\sahte_veri.py
-4. React panel (yeni cmd):
-   cd C:\Users\utkuu\Desktop\kampus-guvenlik\frontend
-   npm run dev
-   -> tarayıcı: https://localhost:8000 (backend sunar; adımlar eski, güncel: scripts\baslat.bat)
 
-## Notlar
-- Mosquitto servisi (net start) STOPPED'a düşüyor; elle başlatma çalışıyor. Servis sorunu sonra çözülecek.
-- Parolalar .env'de, git'e girmiyor. node_modules/venv/*.db de ignore.
-- Backend --reload ile başlatılırsa kod değişince otomatik yenilenir.
+1. `scripts\baslat.bat` → panel derlenir; broker, backend (panel dahil) ve sahte üreteç ayrı
+   pencerelerde açılır. Gerçek kart takılıyken: `scripts\baslat.bat dugum2,dugum3`.
+   Panel: https://localhost:8000
+2. Ağ nöbetçisi (laptop kendi erişim noktasındayken, backend venv'iyle, proje kökünden):
+   `python scripts\ag_nobetcisi.py` (ilk kez ya da yeni ağda önce `--ogren 300`;
+   `scripts\ag_nobetcisi.json`'daki `alt_ag` o ağa uymalı).
+3. Kurulum ayrıntıları: `README.md`, güvenlik: `docs/GUVENLIK.md`.
