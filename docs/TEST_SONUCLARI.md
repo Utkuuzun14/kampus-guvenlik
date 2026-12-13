@@ -291,3 +291,25 @@ mesajlar artık "MESAİ" yazımıyla. Bu turda iki sıra da gerçek donanımla g
 süre kesintisiz 1 kaldı (sensör sürekli yeniden tetiklendi); yeni hareket olayı için sensörün
 0'a düşmesi gerekti (üstü kapatılarak sağlandı). Yanlış
 alarm: deneme süresince başka ağ olayı yok.
+
+## Uzun süreli gerçek izleme (13 Aralık 2026, 14:35–15:35)
+
+`python scripts/uzun_izleme.py --dakika 60`: gerçek kart (`dugum1`, firmware 1.3.0), ağ
+nöbetçisi, backend ve broker birlikte, telefon erişim noktasında; sahte üreteç kapalı. Betik
+yalnızca okur (API + veritabanı), 30 sn'de bir örnek alır. Ham veri `results/uzun_izleme_ham.csv`,
+özet `results/uzun_izleme_ozet.md`.
+
+| Ölçüt | Sonuç |
+|---|---|
+| Broker bağlı / kart çevrimiçi / nöbetçi çevrimiçi | 115/115 örnekte üçü de |
+| Kart kopması / yeniden başlama | 0 / 0 |
+| Ölçüm turu (duman, hareket, alev) | 1200 / 1200 / 1200 (beklenen 1200: **kayıp yok**) |
+| Sağlık mesajı | 120 / 120 |
+| RSSI | −54 … −30 dBm |
+| Kartta boş bellek | 92 072 … 92 092 B (sabit, sızıntı yok) |
+| Mesaj hızı | 62–63 / dk |
+| Ağ olayı (yanlış alarm) | **0** |
+| Nöbetçi süreci bellek | 50 dk boyunca 84–85 MB sabit; artış yok (son 10 dk Windows çalışma kümesini kırptı) |
+
+Pencerede yalnızca 21 hareket olayı (orta, mesai dışı) var; bunlar PIR'ın gerçek tetiklenmeleri.
+

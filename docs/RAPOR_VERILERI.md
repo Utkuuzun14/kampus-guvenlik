@@ -1101,5 +1101,10 @@ sonra ikinci telefon ağa katıldı; nöbetçi ilk DHCP paketini gördü, yeni c
 **fiziksel sızma alarmı 38 ms** sonra panelde (kritik, T1200, ilişkili iki olay); e-posta bildirimi alındı. Mod "Otomatik"te
 (pazar → mesai dışı) tekrarlandı: yeni cihazdan 32 ms, **fiziksel sızma 48 ms** sonra panelde,
 `korelasyon_mesai_disi` kuralı ve "MESAİ DIŞI MODUNDA" vurgusuyla. Mesai dışı sızma 5 dk mail beklemesinden
-muaf: 3 dk 31 sn arayla iki sızma iki ayrı e-posta üretti. Ayrıntı:
+muaf: 3 dk 31 sn arayla iki sızma iki ayrı e-posta üretti.
+
+**Uzun süreli izleme** (60 dk, gerçek kart + nöbetçi + backend, `scripts/uzun_izleme.py`):
+115/115 örnekte broker, kart ve nöbetçi çevrimiçi; kart kopması ve yeniden başlama 0; 1200/1200
+ölçüm turu ve 120/120 sağlık mesajı (kayıp yok); kartın boş belleği 92 072–92 092 B (sabit);
+ağ tarafında yanlış alarm 0; nöbetçi süreci belleğinde artış yok. Ayrıntı: TEST_SONUCLARI.md. Ayrıntı:
 TEST_SONUCLARI.md "Ağ nöbetçisi — gerçek deneme".
