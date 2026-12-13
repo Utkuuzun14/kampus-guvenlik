@@ -1100,5 +1100,6 @@ yok); uçtan uca korelasyon gecikmesi 41–72 ms (MQTT yayını → backend → 
 sonra ikinci telefon ağa katıldı; nöbetçi ilk DHCP paketini gördü, yeni cihaz olayı 22 ms,
 **fiziksel sızma alarmı 38 ms** sonra panelde (kritik, T1200, ilişkili iki olay); e-posta bildirimi alındı. Mod "Otomatik"te
 (pazar → mesai dışı) tekrarlandı: yeni cihazdan 32 ms, **fiziksel sızma 48 ms** sonra panelde,
-`korelasyon_mesai_disi` kuralı ve "MESAİ DIŞI MODUNDA" vurgusuyla. Ayrıntı:
+`korelasyon_mesai_disi` kuralı ve "MESAİ DIŞI MODUNDA" vurgusuyla. Mesai dışı sızma 5 dk mail beklemesinden
+muaf: 3 dk 31 sn arayla iki sızma iki ayrı e-posta üretti. Ayrıntı:
 TEST_SONUCLARI.md "Ağ nöbetçisi — gerçek deneme".

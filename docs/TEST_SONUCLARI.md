@@ -275,5 +275,19 @@ fiziksel sızma için "[KRİTİK] FİZİKSEL SIZMA — dugum1 (...)" e-postası 
 
 Bu denemede bulunan hata: mesaj eki "MESAI DIŞI" yazıldı (Python `str.upper()` Türkçe "i"yi
 "I" yapar). `kurallar.buyuk_harf` ile düzeltildi ("MESAİ DIŞI"), birim testine eklendi; o anki
-kayıt (#2994) olduğu gibi bırakıldı. Yanlış
+kayıt (#2994) olduğu gibi bırakıldı.
+
+**Üçüncü deneme: mesai dışı sızmada mail beklemesi yok** (14:20–14:24). İkinci denemedeki
+alarmın maili 14:11'deki ilk mail yüzünden 5 dk beklemesine takılmıştı; mesai dışı fiziksel
+sızma bu beklemeden muaf tutuldu (SOZLESMELER §8). İki sızma 5 dk içinde üretildi:
+
+| An | Olay | Mail |
+|---|---|---|
+| 14:20:05 | #2999 FİZİKSEL SIZMA · MESAİ DIŞI (hareket → yeni cihaz) | gönderildi |
+| 14:23:36 | #3003 FİZİKSEL SIZMA · MESAİ DIŞI (yeni cihaz → hareket), ilkinden 3 dk 31 sn sonra | **gönderildi** (eski kuralla bastırılırdı) |
+
+Backend logunda iki "[BILDIRIM] Gönderildi … [KRİTİK] FİZİKSEL SIZMA (MESAİ DIŞI)" satırı var;
+mesajlar artık "MESAİ" yazımıyla. Bu turda iki sıra da gerçek donanımla görüldü. Not: PIR bir
+süre kesintisiz 1 kaldı (sensör sürekli yeniden tetiklendi); yeni hareket olayı için sensörün
+0'a düşmesi gerekti (üstü kapatılarak sağlandı). Yanlış
 alarm: deneme süresince başka ağ olayı yok.
