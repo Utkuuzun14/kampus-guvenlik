@@ -56,7 +56,7 @@ Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri
 - [ ] **Rapor:** `docs/RAPOR_VERILERI.md` §14 ve `docs/TEST_SONUCLARI.md`'deki yeni verilerle
       raporun siber-fiziksel bölümünü yazmak (mimari şemasına ağ nöbetçisi, ATT&CK tablosu,
       gerçek deneme ve 60 dk izleme tabloları).
-- [ ] **Sunum senaryosu:** README'deki senaryoya siber-fiziksel adımı eklemek (yabancı telefon +
+- [x] **Sunum senaryosu:** README'deki senaryoya siber-fiziksel adım eklendi (5. adım; yabancı telefon +
       hareket → "FİZİKSEL SIZMA · MESAİ DIŞI" + e-posta).
 - [ ] (İsteğe bağlı) Ağ nöbetçisini `scripts\baslat.bat`'a eklemek.
 - [ ] (İsteğe bağlı) PIR'ın süre (Tx) düğmesini kısaltmak: sensör görüş alanında biri varken

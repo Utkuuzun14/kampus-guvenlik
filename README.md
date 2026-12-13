@@ -86,7 +86,7 @@ Kurulum (Windows):
    Kurulum yönetici onayı ister.
 2. `pip install -r scripts/requirements-ag.txt` (backend venv'inde)
 3. MQTT hesabı: `python scripts/guvenlik_kur.py` (`ag` hesabını ekler; broker'ı yeniden başlatın)
-4. `copy scriptsg_nobetcisi.example.json scriptsg_nobetcisi.json` → `arayuz` (ör. `Wi-Fi`)
+4. `copy scripts\ag_nobetcisi.example.json scripts\ag_nobetcisi.json` → `arayuz` (ör. `Wi-Fi`)
    ve `alt_ag` (ör. telefonun erişim noktası `192.168.43.0/24`) yazın. Bu dosya ve bilinen
    cihaz listesi (`guvenlik/ag_bilinen.json`) gitignore'dadır; MAC adresleri repoya girmez.
 5. İlk çalıştırmada öğrenme modu: `python scripts/ag_nobetcisi.py --ogren 300` (5 dk boyunca
@@ -149,11 +149,40 @@ Komutlar proje kökünden, backend venv aktifken çalıştırılır.
    görülme/çözüm süresi güncellenir, ikinci sekme de sayfa yenilemeden aynı anda
    değişir. Olay başlığına tıklayınca zaman çizelgesi (oluştu → görüldü → müdahale
    → çözüldü, her adımda saat + giriş yapan operatörün adı + not) açılır.
-5. **Bağlantı kopması (LWT):** `python scripts/senaryo.py kopma dugum3`
+5. **Siber-fiziksel sızma (gerçek kart + ağ nöbetçisi):** sistem odasına biri girip ağa
+   yabancı bir cihaz bağlıyor.
+   - **Hazırlık (sunumdan önce, bir kez):** laptop ve kart telefonun erişim noktasında;
+     `scripts\ag_nobetcisi.json`'daki `alt_ag` bu ağa uygun (ör. iPhone: `172.20.10.0/28`).
+     "Yabancı" olacak ikinci telefonun Wi-Fi'ı kapalıyken `python scripts/ag_nobetcisi.py --ogren 240`
+     (laptop, telefon ve kart "bilinen" olur). Deneme yaptıysan sunumdan önce
+     `python scripts/ag_nobetcisi.py --uyarilanlari-sifirla` (yoksa aynı telefon tekrar alarm
+     üretmez).
+   - **Adımda:** yeni bir pencerede `python scripts/ag_nobetcisi.py` → panelde **Ağ** kartı
+     "Dinliyor", bilinen cihazlar maskeli MAC'le (`aa:bb:cc:xx:xx:xx`) listelenir. Sahte üreteç
+     penceresini **kapat** (Ctrl+C): üretecin rastgele hareketleri gerçek kartın hareketiyle
+     yarışmasın. Güvenlik modu **Gece** (3. adımdan) ya da **Otomatik** + mesai dışı olsun.
+   - **Göster:** kartın PIR'ının önünden geç → `dugum1` hareket olayı. Ardından (2 dk içinde)
+     ikinci telefonun Wi-Fi'ını aç ve erişim noktasına bağla → saniyeler içinde:
+     **Ağda yeni cihaz** (orta, rozet **ATT&CK T1200**) ve hemen ardından alarm bandında
+     **"● FİZİKSEL SIZMA · MESAİ DIŞI"** (kritik). Bandın başlığına tıkla: detayda "MITRE
+     ATT&CK: T1200 · Hardware Additions" ve **İlişkili olaylar** altında hareket + yeni cihaz;
+     rozete tıklayınca attack.mitre.org'daki teknik sayfası açılır. Konusu
+     "[KRİTİK] FİZİKSEL SIZMA (MESAİ DIŞI)" olan e-posta gelir. Sıra ters de olabilir
+     (önce telefon, sonra PIR). Gerçek denemede alarm, telefonun ilk paketinden ~40 ms sonra
+     panelde (docs/TEST_SONUCLARI.md).
+   - **Anlatılacak nokta:** iki olay tek başına orta seviyedir (izinli bir çalışan da girer,
+     misafir telefonu da bağlanır); **birlikte** ve mesai dışında olmaları kritik bir
+     siber-fiziksel saldırı belirtisidir. Mesai dışı sızma 5 dk mail beklemesine takılmaz,
+     her biri ayrı mail üretir. Nöbetçi ağa hiç paket göndermez, yalnızca dinler.
+   - **İpucu:** PIR görüş alanında biri varken sürekli 1'de kalır ve yeni hareket algılanmaz;
+     sensörü oturduğun yeri görmeyecek şekilde koy ya da üstünü birkaç saniye kapatıp aç.
+   - **Sonra:** nöbetçiyi Ctrl+C ile kapat, üreteci yeniden başlat
+     (`python scripts/sahte_veri.py --dugumler dugum2,dugum3`).
+6. **Bağlantı kopması (LWT):** `python scripts/senaryo.py kopma dugum3`
    → Yurt Binası düğümü DISCONNECT göndermeden düşer, broker LWT yayınlar: "Aktif düğüm
    2/3", dugum3 çizgisi sönük gri. 30 sn sonra geri gelir ve 3/3 olur.
-6. **Testler (isteğe bağlı):** üreteci kapatıp `python scripts/test_senaryolari.py`
-   (T1-T12, sonuçlar `docs/TEST_SONUCLARI.md`). Script kendi geçici admin ve
+7. **Testler (isteğe bağlı):** üreteci ve ağ nöbetçisini kapatıp
+   `python scripts/test_senaryolari.py` (T1-T23, sonuçlar `docs/TEST_SONUCLARI.md`). Script kendi geçici admin ve
    operatörünü oluşturup sonda siler; test süresince modu mesai_disi yapar ve sonunda
    senin seçtiğin moda geri alır. `scripts/olcum.py` de aynı şekilde geçici bir
    operatör kullanır.
@@ -163,7 +192,8 @@ Notlar:
   Yangın ve hareket senaryoları üreteç kapalıyken de çalışır; kopma senaryosu için
   üretecin o düğümü çalıştırıyor olması gerekir.
 - Bekleme kuralı gereği aynı düğüm/sensör/seviye için 5 dk'da en fazla bir e-posta
-  gider. Yangın senaryosunu 5 dk içinde tekrarlarsan ikinci mail gelmez.
+  gider. Yangın senaryosunu 5 dk içinde tekrarlarsan ikinci mail gelmez. İstisna: mesai
+  dışı fiziksel sızma her seferinde mail üretir.
 - Sahte üreteç her düğümde arada bir rastgele hareket gönderir. Mod **Gece** iken
   (ya da Otomatik modda 23:00–06:00 arası) bunlar da yüksek alarm üretir ve düğüm
   başına 5 dk'da bir e-posta gidebilir; bu gerçekçi davranıştır. Sunum gündüz

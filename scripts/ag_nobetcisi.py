@@ -27,6 +27,7 @@ Gereksinim: Windows'ta Npcap (https://npcap.com), pip install -r scripts/require
     python scripts/ag_nobetcisi.py                 # nöbet
     python scripts/ag_nobetcisi.py --listele       # görülen cihazlar (maskeli)
     python scripts/ag_nobetcisi.py --onayla aa:bb:cc:dd:ee:ff   # bir cihazı bilinenlere ekle
+    python scripts/ag_nobetcisi.py --uyarilanlari-sifirla       # deneme tekrarı: uyarılanları unut
 """
 import argparse
 import ipaddress
@@ -503,16 +504,29 @@ def onayla(mac):
     print(f"{mac_maskele(mac)} bilinen cihazlara eklendi.")
 
 
+def uyarilanlari_sifirla():
+    """Uyarılmış (bilinmeyen) listeyi boşaltır, bilinenlere dokunmaz: aynı yabancı cihaz
+    yeniden bağlanınca tekrar "yeni cihaz" olayı üretir (sunum/deneme tekrarı)."""
+    bilinen, bilinmeyen = bilinen_oku()
+    bilinen_yaz(bilinen, {})
+    print(f"Uyarılmış {len(bilinmeyen)} cihaz silindi; bilinen {len(bilinen)} cihaz korundu. "
+          "Çalışan nöbetçi varsa yeniden başlatın.")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Pasif ARP/DHCP ağ nöbetçisi (yalnızca kendi ağınız)")
     ap.add_argument("--ogren", type=int, default=0, metavar="SN",
                     help="öğrenme modu: SN saniye boyunca görülen cihazlar bilinen sayılır")
     ap.add_argument("--listele", action="store_true", help="bilinen/bilinmeyen cihazlar (maskeli)")
     ap.add_argument("--onayla", metavar="MAC", help="bir cihazı bilinenlere ekle")
+    ap.add_argument("--uyarilanlari-sifirla", action="store_true",
+                    help="uyarılmış cihaz listesini boşalt (bilinenler kalır); deneme tekrarı için")
     ap.add_argument("--yapilandirma", default=YAPILANDIRMA)
     arg = ap.parse_args()
     if arg.listele:
         return listele()
+    if arg.uyarilanlari_sifirla:
+        return uyarilanlari_sifirla()
     if arg.onayla:
         if not gecerli_mac(arg.onayla.lower()):
             ap.error("geçersiz MAC")
