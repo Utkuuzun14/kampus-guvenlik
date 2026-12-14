@@ -296,6 +296,23 @@ sayfasındaki bağlantıdan doğrulandı, taktik burada yazılmadı.
 | `tekrar_oynatma` | [T0830 Adversary-in-the-Middle](https://attack.mitre.org/techniques/T0830/) | Trafiği yakalayıp yeniden enjekte etmek; sayfa AiTM'nin trafiği değiştirme/enjekte etme yetisini tanımlar |
 | `supheli_veri` | [T0856](https://attack.mitre.org/techniques/T0856/) (olası) | İmzası doğru ama fiziksel olarak tutarsız ölçüm (§4.3): ele geçirilmiş düğümün sahte raporu olabilir; arıza da olabilir, mesajda "olası" denir |
 
+### 4.3 Fiziksel tutarlılık (şüpheli veri)
+
+Kod: `backend/app/tutarlilik.py`. İmzası doğru (ya da imzası zorunlu olmayan) her `duman`,
+`hareket`, `alev` ölçümü kural motorundan önce denetlenir. Tutarsızlık **alarmı bastırmaz**:
+ölçüm kurala yine girer (ör. `duman=5000` hem eşik alarmı hem şüpheli veri üretir); şüphe ayrı
+olaydır: `sensor="supheli_veri"`, `seviye="orta"`, `kural="tutarlilik_<tür>"`, `deger` = ölçüm,
+ATT&CK T0856 (olası). Aynı düğüm + tür için 30 sn içinde ikinci olay yazılmaz.
+
+| Tür | Koşul | Eşik kaynağı |
+|---|---|---|
+| `aralik` | duman 0–4095 dışında ya da sonlu sayı değil; hareket/alev 0 ya da 1 değil | 12 bit ADC (donanım). Sayı olmayan değer kurala ve geçmişe girmez |
+| `hiz` | duman ardışık iki örnek (sunucuya varış arası ≤ 6,5 sn) arasında **> 1650** düştü (`TUTARLILIK_DUSUS_ESIK`) | gerçek bütan testinde en büyük düşüş 1085 × 1,5 |
+| `donma` | duman art arda **21** örnek aynı değer (`TUTARLILIK_DONMA_ORNEK`, 4095 hariç); seri başına bir kez | 60 dk temiz havada en uzun seri 7 × 3 |
+
+Artış için sınır yoktur: gerçek gaz tek örnekte +2845 yaptı. Türetme ve veri:
+`results/tutarlilik_esikleri.md`, `results/tutarlilik_ham.csv` (`scripts/tutarlilik_esik.py`).
+
 ### Güvenlik modu
 - Değerler (ASCII): `otomatik` | `mesai` | `mesai_disi` | `gece`. Varsayılan `otomatik`.
 - Mod kalıcıdır: `ayarlar` tablosunda `guvenlik_modu` anahtarı (§5). Backend

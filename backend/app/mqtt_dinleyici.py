@@ -9,7 +9,7 @@ import time
 import threading
 import paho.mqtt.client as mqtt
 
-from app import ag, bildirim, butunluk, config, kurallar, saglik, veritabani
+from app import ag, bildirim, butunluk, config, kurallar, saglik, tutarlilik, veritabani
 
 # Yeni bir olay oluştuğunda haber verilecek dış fonksiyon (main.py bağlayacak).
 # WebSocket ile React'e canlı iletim için kullanılacak. Şimdilik None.
@@ -98,6 +98,14 @@ def _on_message(client, userdata, msg):
     if not (sensor == "durum" and deger == 0):  # offline'ı (LWT) broker yayınlar
         saglik.mesaj_geldi(dugum)
 
+    # Fiziksel tutarlılık: şüpheli ölçüm ayrı olay olur, alarmı bastırmaz
+    sayisal = tutarlilik.sayi_mi(deger)
+    if sensor in ("duman", "hareket", "alev"):
+        for tur, aciklama in tutarlilik.denetle(dugum, sensor, deger):
+            _supheli_veri_olayi(client, dugum, sensor, deger if sayisal else 0, tur, aciklama)
+        if not sayisal:
+            return  # sayı olmayan değer kurala ve geçmişe giremez (karşılaştırılamaz)
+
     # Ham okumayı geçmişe yaz (trend için)
     try:
         veritabani.gecmis_ekle(dugum, sensor, deger, zaman)
@@ -142,6 +150,20 @@ def _butunluk_olayi(client, dugum, sensor, sonuc):
         mesaj += f" (+{bastirilan} ret, son olaydan beri)"
     _olay_isle(client, dugum, sonuc.durum, 1 + bastirilan, "yuksek", mesaj,
                int(time.time()), "butunluk")
+
+
+def _supheli_veri_olayi(client, dugum, sensor, deger, tur, aciklama):
+    """Fiziksel olarak tutarsız ölçüm: orta seviye 'supheli_veri' olayı (alarmdan ayrı)."""
+    print(f"[TUTARLILIK] {dugum}/{sensor} şüpheli ({tur}): {aciklama.replace('→', '->')}")
+    izin, bastirilan = butunluk.olay_izni(dugum, f"supheli_veri:{tur}")
+    if not izin:
+        return
+    mesaj = f"Şüpheli veri (olası sahte ölçüm ya da arıza): {aciklama}"
+    if bastirilan:
+        mesaj += f" (+{bastirilan} benzer, son olaydan beri)"
+    deger = int(max(-2 ** 31, min(2 ** 31 - 1, deger)))  # olaylar.deger INTEGER
+    _olay_isle(client, dugum, "supheli_veri", deger, "orta", mesaj, int(time.time()),
+               f"tutarlilik_{tur}")
 
 
 def _ag_isle(client, ag_dugum, konu, veri):

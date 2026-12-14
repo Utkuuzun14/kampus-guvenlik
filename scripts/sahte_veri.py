@@ -162,6 +162,7 @@ class SahteDugum(threading.Thread):
         # Duman tepesi planı
         self.tepe_zamani = time.monotonic() + random.uniform(*DUMAN_TEPE_ARALIGI)
         self.tepe_kalan = 0
+        self.son_duman = None
         # Sağlık: başlangıç anı (uptime), yavaş gezinen sinyal, sonraki yayın
         self.baslangic = time.monotonic()
         self.rssi = float(profil["rssi"])
@@ -191,8 +192,17 @@ class SahteDugum(threading.Thread):
             self.tepe_zamani = time.monotonic() + random.uniform(*DUMAN_TEPE_ARALIGI)
         if self.tepe_kalan:
             self.tepe_kalan -= 1
-            return random.randint(*self.p["duman_alarm"])
-        return random.randint(*self.p["duman_normal"])
+            deger = random.randint(*self.p["duman_alarm"])
+        else:
+            deger = random.randint(*self.p["duman_normal"])
+            # Gerçek MQ-2 gibi tepeden yavaş iner (gaz katmandan yavaş ayrılır): fazlalık her
+            # örnekte ~%40 azalır. Tek örnekte normale inmek fiziksel tutarlılık denetiminde
+            # "şüpheli veri" olurdu (results/tutarlilik_esikleri.md).
+            ust = self.p["duman_normal"][1]
+            if self.son_duman is not None and self.son_duman > ust:
+                deger = max(deger, int(ust + (self.son_duman - ust) * 0.6))
+        self.son_duman = deger
+        return deger
 
     def tur(self):
         duman = self.duman_uret()
