@@ -15,10 +15,13 @@ biçimde yayınlar (`docs/SOZLESMELER.md` §2–§3); backend ve panel değişme
 | Ne | Değer |
 |---|---|
 | Ölçüm konuları | `kampus/guvenlik/<DUGUM_ID>/duman`, `.../hareket`, `.../alev` |
-| Ölçüm yükü | `{"dugum":"dugum1","sensor":"hareket","deger":1,"zaman":1730000000}` |
+| Ölçüm yükü | `{"dugum":"dugum1","sensor":"hareket","deger":1,"zaman":1730000000,"sayac":4021,"imza":"<64 hex>"}` |
+| İmza (1.4.0) | `HMAC-SHA256(düğüm anahtarı, konu + "
+" + gövde)`; gövde = `"imza"` alanından önceki JSON (sayaç ve zaman içinde). LWT dahil her yayın imzalı (`docs/SOZLESMELER.md` §3.1) |
+| Sayaç | her yayında +1, NVS'de saklanan üst sınırla yeniden başlatmada geri gitmez; flash'a 1000 yayında bir (~16 dk) yazılır |
 | Yayın kuralı | her 3 sn'de bir tur, sıra: duman → hareket → alev; QoS 1, retain yok |
-| Online | her bağlanışta `.../durum` ← `{"dugum":"dugum1","durum":"online","zaman":<epoch>}` (QoS 1) |
-| LWT | `.../durum` ← `{"dugum":"dugum1","durum":"offline","zaman":0}` (QoS 1, retain yok) |
+| Online | her bağlanışta `.../durum` ← `{"dugum":"dugum1","durum":"online","zaman":<epoch>,"lwt":<LWT sayacı>,...}` (QoS 1) |
+| LWT | `.../durum` ← `{"dugum":"dugum1","durum":"offline","zaman":0,"sayac":<L>,"imza":...}` (QoS 1, retain yok); her bağlanışta yeni sayaçla imzalanır |
 | keepalive | 60 sn, clean session; CONNACK/PUBACK bekleme 8 sn (`MQTT_ZAMAN_ASIMI_MS`), Wi-Fi modem uykusu kapalı |
 | client_id | `esp32-<DUGUM_ID>` (sahte üreteç: `sahte-<dugum>`) |
 | zaman | NTP'den epoch saniye (`tr.pool.ntp.org`, `pool.ntp.org`, Europe/Istanbul); saat gelmeden `0` → backend kendi saatini yazar |
@@ -107,6 +110,7 @@ copy firmware\include\gizli.example.h firmware\include\gizli.h
 | `MQTT_PORT` | `8883` (TLS; `scripts/guvenlik_kur.py` yazar) |
 | `MQTT_KULLANICI`, `MQTT_PAROLA` | Düğümün kendi hesabı (`dugum1`); `scripts/guvenlik_kur.py` yazar |
 | `DUGUM_ID` | `"dugum1"` |
+| `IMZA_ANAHTAR_HEX` | Bu düğümün mesaj imzası anahtarı (64 hex). Elle yazılmaz: `scripts/guvenlik_kur.py` sunucudaki ana anahtardan türetir. Yoksa derleme durur |
 
 `gizli.h` yoksa derleme şu hatayla durur: `include/gizli.h bulunamadi: ...`.
 Eski bir `gizli.h`'de `WIFI2_*`, `MQTT_HOST2`, `MQTT_MDNS` yoksa boş sayılır (tek ağ, sabit IP).

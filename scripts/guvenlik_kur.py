@@ -7,8 +7,10 @@ anahtarlar ekrana yazdırılmaz.
   guvenlik/sunucu.key, sunucu.crt   Mosquitto ve backend (825 gün): <bilgisayar>.local, localhost
   guvenlik/mosquitto_passwd         parolaların özetleri (mosquitto_passwd -U)
   guvenlik/dugumler.env             düğüm ve ağ nöbetçisi ("ag") parolaları (betikler okur)
-  backend/.env                      backend'in MQTT hesabı (diğer satırlara dokunulmaz)
-  firmware/include/gizli.h          dugum1'in MQTT hesabı, port 8883
+  backend/.env                      backend'in MQTT hesabı ve mesaj imzası ana anahtarı
+                                    (IMZA_ANA_ANAHTAR; diğer satırlara dokunulmaz)
+  firmware/include/gizli.h          dugum1'in MQTT hesabı, port 8883 ve yalnızca dugum1'e
+                                    özel imza anahtarı (IMZA_ANAHTAR_HEX, ana anahtardan türetilir)
   firmware/include/ca_sertifika.h   firmware'e gömülen CA sertifikası
 
 Çalıştırma (proje kökünden; pip install -r scripts/requirements-guvenlik.txt):
@@ -16,6 +18,7 @@ anahtarlar ekrana yazdırılmaz.
     python scripts/guvenlik_kur.py --parola-yenile  # tüm MQTT parolalarını değiştirir
     python scripts/guvenlik_kur.py --sertifika-yenile   # sunucu sertifikasını (CA'yı değil)
     python scripts/guvenlik_kur.py --dugum dugum4   # ek düğüm hesabı
+    python scripts/guvenlik_kur.py --imza-yenile    # mesaj imzası ana anahtarını değiştirir
 Parola ya da CA değişince broker ve backend yeniden başlatılır, firmware yeniden yüklenir.
 """
 import argparse
@@ -35,6 +38,9 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(KOK, "backend"))
+from app import imza  # noqa: E402  (yalnızca türetme fonksiyonu; config yüklenmez)
+
 DIZIN = os.path.join(KOK, "guvenlik")
 ENV = os.path.join(KOK, "backend", ".env")
 GIZLI = os.path.join(KOK, "firmware", "include", "gizli.h")
@@ -173,6 +179,8 @@ def main():
     ap.add_argument("--parola-yenile", action="store_true")
     ap.add_argument("--sertifika-yenile", action="store_true")
     ap.add_argument("--dugum", action="append", default=[], help="ek düğüm hesabı")
+    ap.add_argument("--imza-yenile", action="store_true",
+                    help="mesaj imzası ana anahtarını yeniler (tüm düğümler yeniden yüklenir)")
     arg = ap.parse_args()
     for d in arg.dugum:
         if not re.fullmatch(r"[a-z0-9_]{3,32}", d):  # ACL'de %u: + # / olamaz
@@ -202,14 +210,24 @@ def main():
 
     passwd_yaz({"backend": backend, **hesaplar})
     yaz(yol("dugumler.env"), "".join(f"{a}={p}\n" for a, p in hesaplar.items()))
+    # Mesaj imzası (docs/GUVENLIK.md §4.4): ana anahtar yalnızca sunucuda; karta kendi anahtarı
+    ana = env.get("IMZA_ANA_ANAHTAR", "")
+    yeni_imza = arg.imza_yenile or not re.fullmatch(r"[0-9a-f]{64}", ana)
+    if yeni_imza:
+        ana = secrets.token_hex(32)
     satirlari_guncelle(ENV, {"MQTT_HOST": "127.0.0.1", "MQTT_PORT": "1883",
-                             "MQTT_KULLANICI": "backend", "MQTT_PAROLA": backend},
+                             "MQTT_KULLANICI": "backend", "MQTT_PAROLA": backend,
+                             "IMZA_ANA_ANAHTAR": ana},
                        r"\s*([A-Z0-9_]+)\s*=", "{}={}")
     if os.path.exists(GIZLI):
+        kart_anahtari = imza.dugum_anahtari(bytes.fromhex(ana), KART).hex()
         satirlari_guncelle(GIZLI, {"MQTT_PORT": "8883", "MQTT_KULLANICI": f'"{KART}"',
-                                   "MQTT_PAROLA": f'"{hesaplar[KART]}"'},
+                                   "MQTT_PAROLA": f'"{hesaplar[KART]}"',
+                                   "IMZA_ANAHTAR_HEX": f'"{kart_anahtari}"'},
                            r"\s*#define\s+([A-Z0-9_]+)\s", "#define {} {}")
     print(f"MQTT hesapları yazıldı: backend, {', '.join(hesaplar)} (parolalar gösterilmez)")
+    print("İmza ana anahtarı " + ("üretildi" if yeni_imza else "korundu")
+          + f"; {KART} anahtarı gizli.h'ye yazıldı (anahtarlar gösterilmez)")
 
 
 if __name__ == "__main__":

@@ -13,6 +13,9 @@
  *     düğümün kendi hesabı vardır, ACL yalnızca kendi konularına izin verir
  *   - keepalive 60 sn, her 3 sn'de bir tur: duman, hareket, alev (bu sırayla)
  *   - zaman: NTP'den epoch saniye; saat gelmeden 0 (backend kendi saatini yazar)
+ *   - Bütünlük (1.4.0, SOZLESMELER §3.1): her yayın (LWT dahil) "sayac" ve "imza" alanı taşır.
+ *     imza = HMAC-SHA256(düğüm anahtarı, konu + "\n" + gövde); gövde sayaç ve zamanı içerir.
+ *     Sayaç NVS'de saklanır, yeniden başlatmada geri gitmez (bkz. "Mesaj imzası")
  * Wi-Fi: iki ağ (gizli.h WIFI_*, WIFI2_*); broker adresi mDNS (<MQTT_MDNS>.local),
  * çözülemezse ağın MQTT_HOST/MQTT_HOST2'si. Ağda broker yoksa diğer ağa geçilir.
  * Kapalı sensör (pinler.h) hiç okunmaz ve hiç yayınlanmaz.
@@ -27,6 +30,8 @@
 #include <esp_system.h>
 #include <esp_timer.h>
 #include <time.h>
+#include <Preferences.h>
+#include <mbedtls/md.h>
 
 #include "pinler.h"
 
@@ -57,9 +62,13 @@
 #define MQTT_MDNS ""
 #endif
 static_assert(sizeof(MQTT_MDNS) > 1, "MQTT_MDNS bos: TLS sertifikasi <MQTT_MDNS>.local adiyla dogrulanir");
+#ifndef IMZA_ANAHTAR_HEX
+#error "gizli.h'de IMZA_ANAHTAR_HEX yok: python scripts/guvenlik_kur.py calistirin (firmware 1.4.0 mesaj imzasi)."
+#endif
+static_assert(sizeof(IMZA_ANAHTAR_HEX) == 65, "IMZA_ANAHTAR_HEX 64 hex karakter (32 bayt) olmali");
 
 // Firmware değişince elle artırılır; sağlık mesajında yayınlanır
-#define FIRMWARE_SURUM "1.3.0"
+#define FIRMWARE_SURUM "1.4.0"
 
 // sahte_veri.py'deki "sahte-<dugum>" deseninin gerçek kart karşılığı.
 // Önek farklı: sahte üreteç yanlışlıkla aynı düğümle açılırsa iki istemci
@@ -137,7 +146,8 @@ static MQTTClient mqtt(512);
 
 static const char *KONU_DURUM = KONU_ONEK "durum";
 static const char *KONU_SAGLIK = KONU_ONEK "saglik";
-static char lwtYuku[96];
+static char lwtYuku[192];
+static uint64_t lwtSayac = 0;      // bu bağlantının LWT'sinin sayacı; "online" mesajı bildirir
 static char istemciId[48];
 
 static bool ntpBasladi = false;
@@ -161,6 +171,119 @@ static void ledGuncelle(bool bagli) {
     yan = (simdi / 500) % 2;         // 1 Hz
   }
   digitalWrite(PIN_LED, yan ? HIGH : LOW);
+}
+
+// ============================================================
+// Mesaj imzası: HMAC-SHA256 + NVS'de monoton sayaç (docs/GUVENLIK.md §4.4)
+// ============================================================
+// Sayaç her yayında bir artar ve hiç geri gitmez; backend son gördüğünden büyük olmayanı
+// "tekrar oynatma" sayıp reddeder. Her yayında flash'a yazmak NVS sayfalarını yıpratır
+// (dakikada ~62 yayın), bu yüzden NVS'de sayacın kendisi değil bir ÜST SINIR tutulur:
+// sayaç sınıra ulaşınca sınır SAYAC_BLOK ileri yazılır (~16 dk'da bir yazma). Açılışta sayaç
+// saklanan sınırdan başlar: önceki çalışmada kullanılmış her değer o sınırın altındadır, yani
+// elektrik aniden kesilse bile sayaç geri gitmez; en çok SAYAC_BLOK değer atlanır.
+#define SAYAC_BLOK 1000ULL
+static Preferences nvs;
+static uint64_t sayac = 0;         // sıradaki kullanılacak değer
+static uint64_t sayacSinir = 0;    // NVS'deki üst sınır (bu değer ve üstü kullanılmadı)
+static uint32_t nvsYazma = 0;
+static uint32_t nvsHata = 0;
+static mbedtls_md_context_t hmacCtx;
+static bool imzaHazir = false;
+// Ölçüm: imza hesaplama süresi (mikrosaniye), sağlık mesajında ve seri çıktıda
+static uint32_t imzaSayisi = 0, imzaToplamUs = 0, imzaEnCokUs = 0;
+
+static bool sinirYaz(uint64_t yeni) {
+  unsigned long bas = micros();
+  bool ok = nvs.putULong64("sinir", yeni) == sizeof(uint64_t);
+  if (ok) {
+    sayacSinir = yeni;
+    nvsYazma++;
+    Serial.printf("[IMZA] NVS sayaç sınırı %llu yazıldı (%lu us)\n", yeni, micros() - bas);
+  } else {
+    nvsHata++;
+    Serial.println("[IMZA] !! NVS'ye yazılamadı: yeniden başlatmada sayaç tekrar edebilir");
+  }
+  return ok;
+}
+
+static int hexDeger(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+
+static void imzaHazirla() {
+  uint8_t anahtar[32];
+  bool sifir = true;
+  for (int i = 0; i < 32; i++) {
+    int y = hexDeger(IMZA_ANAHTAR_HEX[2 * i]), d = hexDeger(IMZA_ANAHTAR_HEX[2 * i + 1]);
+    if (y < 0 || d < 0) {
+      Serial.println("[IMZA] !! IMZA_ANAHTAR_HEX geçersiz: mesajlar imzalanmayacak");
+      return;
+    }
+    anahtar[i] = (uint8_t)(y << 4 | d);
+    sifir &= anahtar[i] == 0;
+  }
+  if (sifir) Serial.println("[IMZA] !! Anahtar yer tutucu (sıfır): backend imzayı reddeder. "
+                            "python scripts/guvenlik_kur.py çalıştırın.");
+  mbedtls_md_init(&hmacCtx);
+  const mbedtls_md_info_t *bilgi = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  imzaHazir = bilgi && mbedtls_md_setup(&hmacCtx, bilgi, 1) == 0 &&
+              mbedtls_md_hmac_starts(&hmacCtx, anahtar, sizeof(anahtar)) == 0;
+  memset(anahtar, 0, sizeof(anahtar));   // anahtar yalnızca mbedTLS bağlamında kalır
+  if (!imzaHazir) {
+    Serial.println("[IMZA] !! mbedTLS HMAC kurulamadı");
+    return;
+  }
+
+  nvs.begin("imza", false);
+  uint64_t saklanan = nvs.getULong64("sinir", 0);
+  sayac = saklanan;
+  sinirYaz(saklanan + SAYAC_BLOK);
+  Serial.printf("[IMZA] HMAC-SHA256 hazır; sayaç %llu'dan başlıyor (NVS sınırı %llu)\n",
+                sayac, sayacSinir);
+}
+
+static uint64_t sayacAl() {
+  if (sayac >= sayacSinir) sinirYaz(sayac + SAYAC_BLOK);
+  return sayac++;
+}
+
+// doc'a "sayac" ekler, yuk'e imzalı JSON yazar. Başarısızsa false (yayın yapılmaz).
+static bool imzaliYuk(const char *konu, JsonDocument &doc, char *yuk, size_t boyut) {
+  static const char EK_BAS[] = ",\"imza\":\"";
+  static const size_t EK = sizeof(EK_BAS) - 1 + 64 + 2;   // ,"imza":"<64 hex>"}
+  if (!imzaHazir) return false;
+  doc["sayac"] = sayacAl();
+  size_t n = serializeJson(doc, yuk, boyut);
+  if (n < 2 || yuk[n - 1] != '}' || n - 1 + EK + 1 > boyut) return false;
+
+  int64_t bas = esp_timer_get_time();
+  uint8_t mac[32];
+  bool ok = mbedtls_md_hmac_reset(&hmacCtx) == 0 &&
+            mbedtls_md_hmac_update(&hmacCtx, (const uint8_t *)konu, strlen(konu)) == 0 &&
+            mbedtls_md_hmac_update(&hmacCtx, (const uint8_t *)"\n", 1) == 0 &&
+            mbedtls_md_hmac_update(&hmacCtx, (const uint8_t *)yuk, n) == 0 &&
+            mbedtls_md_hmac_finish(&hmacCtx, mac) == 0;
+  if (!ok) return false;
+  char *p = yuk + n - 1;                 // gövdenin son '}' karakterinin yerine
+  memcpy(p, EK_BAS, sizeof(EK_BAS) - 1);
+  p += sizeof(EK_BAS) - 1;
+  static const char HEX_[] = "0123456789abcdef";
+  for (int i = 0; i < 32; i++) {
+    *p++ = HEX_[mac[i] >> 4];
+    *p++ = HEX_[mac[i] & 0x0f];
+  }
+  *p++ = '"';
+  *p++ = '}';
+  *p = '\0';
+  uint32_t sure = (uint32_t)(esp_timer_get_time() - bas);
+  imzaSayisi++;
+  imzaToplamUs += sure;
+  if (sure > imzaEnCokUs) imzaEnCokUs = sure;
+  return true;
 }
 
 // ============================================================
@@ -419,8 +542,11 @@ static const char *mqttHataMetni(lwmqtt_err_t hata, lwmqtt_return_code_t kod) {
 }
 
 static bool yayinla(const char *konu, JsonDocument &doc) {
-  char yuk[256];
-  serializeJson(doc, yuk, sizeof(yuk));
+  char yuk[320];
+  if (!imzaliYuk(konu, doc, yuk, sizeof(yuk))) {
+    Serial.printf("[MQTT] !! İMZALANAMADI, yayınlanmadı: %s\n", konu);
+    return false;
+  }
   bool ok = mqtt.publish(konu, yuk, false, 1);   // retain yok, QoS 1
   Serial.printf("[MQTT] %s %s %s\n", ok ? "->" : "!! YAYINLANAMADI", konu, yuk);
   return ok;
@@ -431,6 +557,7 @@ static void durumYayinla() {
   doc["dugum"] = DUGUM_ID;
   doc["durum"] = "online";
   doc["zaman"] = zamanDamgasi();
+  doc["lwt"] = lwtSayac;             // backend bu bağlantının LWT'sini yalnızca bu sayaçla kabul eder
   yayinla(KONU_DURUM, doc);
 }
 
@@ -461,8 +588,12 @@ static void saglikYayinla() {
   doc["surum"] = FIRMWARE_SURUM;
   doc["ip"] = WiFi.localIP().toString();
   doc["yeniden_baslatma"] = yenidenBaslatmaNedeni();
+  doc["imza_us"] = imzaSayisi ? imzaToplamUs / imzaSayisi : 0;   // ortalama imza süresi
   doc["zaman"] = zamanDamgasi();
   yayinla(KONU_SAGLIK, doc);
+  Serial.printf("[IMZA] %lu imza, ort. %lu us, en çok %lu us; sayaç %llu, NVS yazma %lu, hata %lu; "
+                "boş bellek %u B\n", imzaSayisi, imzaSayisi ? imzaToplamUs / imzaSayisi : 0,
+                imzaEnCokUs, sayac, nvsYazma, nvsHata, ESP.getFreeHeap());
 }
 
 static void saglikDongu() {
@@ -480,20 +611,27 @@ static void olcumYayinla(const char *sensor, int deger) {
   yayinla(konu, doc);
 }
 
-static void mqttHazirla() {
-  agIstemci.setHandshakeTimeout(TLS_ZAMAN_ASIMI_SN);
-  snprintf(istemciId, sizeof(istemciId), ISTEMCI_ONEK "%s", DUGUM_ID);
+// LWT her bağlantı denemesinde yeni sayaçla imzalanır. Broker onu kart koptuğunda,
+// sonraki yayınlardan sonra iletir; sayacı onlardan küçük kalacağı için backend LWT'yi
+// yalnızca "online" mesajının "lwt" alanında bildirilen sayaçla, bir kez kabul eder.
+static bool lwtHazirla() {
   JsonDocument lwt;
   lwt["dugum"] = DUGUM_ID;
   lwt["durum"] = "offline";
   lwt["zaman"] = 0;                  // yük bağlanırken sabitlenir (SOZLESMELER §3)
-  serializeJson(lwt, lwtYuku, sizeof(lwtYuku));
+  if (!imzaliYuk(KONU_DURUM, lwt, lwtYuku, sizeof(lwtYuku))) return false;
+  lwtSayac = lwt["sayac"].as<uint64_t>();
+  mqtt.setWill(KONU_DURUM, lwtYuku, false, 1);
+  return true;
+}
 
+static void mqttHazirla() {
+  agIstemci.setHandshakeTimeout(TLS_ZAMAN_ASIMI_SN);
+  snprintf(istemciId, sizeof(istemciId), ISTEMCI_ONEK "%s", DUGUM_ID);
   mqtt.begin(agIstemci);             // adres her denemede brokerAdresiBul() ile
   mqtt.setKeepAlive(MQTT_KEEPALIVE_SN);
   mqtt.setCleanSession(true);
   mqtt.setTimeout(MQTT_ZAMAN_ASIMI_MS);
-  mqtt.setWill(KONU_DURUM, lwtYuku, false, 1);
 }
 
 static void mqttDongu() {
@@ -528,7 +666,10 @@ static void mqttDongu() {
   // bunun dışında hiç beklemez, denemeler arası bekleme millis() ile.
   bool baglandi = false;
   bool adresVar = brokerAdresiBul();
-  if (adresVar) {
+  bool lwtVar = adresVar && lwtHazirla();
+  if (adresVar && !lwtVar) {
+    Serial.println("[MQTT] LWT imzalanamadı, bağlanılmıyor.");
+  } else if (adresVar) {
     mqtt.setHost(brokerAdres, MQTT_PORT);
     Serial.printf("[MQTT] %s:%d adresine bağlanılıyor (istemci: %s)...\n",
                   brokerAdres, MQTT_PORT, istemciId);
@@ -562,7 +703,8 @@ static void mqttDongu() {
   }
   mqttBekleme = mqttBekleme == 0 ? 2000 : min(mqttBekleme * 2, MQTT_BEKLEME_MAX);
   Serial.printf("[MQTT] Bağlanamadı: %s. %lu sn sonra tekrar.\n",
-                adresVar ? mqttHataMetni(mqtt.lastError(), mqtt.returnCode()) : "adres yok",
+                !adresVar ? "adres yok" : !lwtVar ? "imza hazır değil"
+                          : mqttHataMetni(mqtt.lastError(), mqtt.returnCode()),
                 mqttBekleme / 1000);
 }
 
@@ -736,6 +878,7 @@ void setup() {
   Serial.println("[TESHIS] Teşhis modu: Wi-Fi/MQTT kapalı. Her 500 ms GPIO 1-14 dijital, 1-10 analog.");
 #else
   sensorHazirla();
+  imzaHazirla();
   mqttHazirla();
   if (PIR_AKTIF || MQ2_AKTIF) {
     Serial.printf("[ISINMA] PIR/MQ-2 ilk %lu sn yayınlanmayacak.\n", ISINMA_MS / 1000);

@@ -31,3 +31,9 @@
 
 // Düğüm kimliği: topic'lerde ve JSON'da kullanılır (kampus/guvenlik/<DUGUM_ID>/...)
 #define DUGUM_ID       "dugum1"
+
+// Mesaj imzası (firmware 1.4.0, docs/GUVENLIK.md §4.4): bu düğüme özel 32 baytlık
+// HMAC-SHA256 anahtarı, 64 hex karakter. Elle yazılmaz: scripts/guvenlik_kur.py sunucudaki
+// ana anahtardan (backend/.env IMZA_ANA_ANAHTAR) türetip buraya yazar. Başka düğümün
+// anahtarı bu değerden hesaplanamaz.
+#define IMZA_ANAHTAR_HEX "0000000000000000000000000000000000000000000000000000000000000000"
