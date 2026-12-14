@@ -152,6 +152,16 @@ def kur():
         conn.execute("CREATE INDEX IF NOT EXISTS ix_giris_zaman ON giris_kayitlari (zaman)")
         # Ağ nöbetçisinin gördüğü cihazlar (envanter). Tam MAC yalnızca bu yerel dosyada
         # (gitignore) durur; API maskeli döndürür.
+        # Mesaj imzası: düğüm başına kabul edilen son sayaç (tekrar oynatma koruması
+        # backend yeniden başlayınca da sürsün); yeni tablo, mevcut veriye dokunmaz
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS imza_sayaclari (
+                dugum TEXT PRIMARY KEY,
+                sayac INTEGER NOT NULL,
+                lwt INTEGER,
+                guncelleme REAL
+            )
+        """)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS ag_cihazlar (
                 mac TEXT PRIMARY KEY,
@@ -638,3 +648,28 @@ def ag_cihaz_sil(macler):
     """Test kayıtlarını temizlemek için."""
     with baglanti() as conn:
         conn.executemany("DELETE FROM ag_cihazlar WHERE mac = ?", [(m,) for m in macler])
+
+
+def imza_sayaclari():
+    """dugum -> (kabul edilen son imza sayacı, bekleyen LWT sayacı | None)."""
+    with baglanti() as conn:
+        return {s["dugum"]: (s["sayac"], s["lwt"])
+                for s in conn.execute("SELECT dugum, sayac, lwt FROM imza_sayaclari")}
+
+
+def imza_sayaci_yaz(dugum, sayac, lwt=None):
+    """Sayaç yalnızca ileri gider (saklanan büyükse korunur); LWT sayacı olduğu gibi yazılır."""
+    if sayac is None:
+        return
+    with baglanti() as conn:
+        conn.execute(
+            "INSERT INTO imza_sayaclari (dugum, sayac, lwt, guncelleme) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(dugum) DO UPDATE SET sayac = MAX(sayac, excluded.sayac), "
+            "lwt = excluded.lwt, guncelleme = excluded.guncelleme",
+            (dugum, sayac, lwt, time.time()))
+
+
+def imza_sayaci_sil(dugum):
+    """Kartın NVS'i silindiyse (sayaç baştan başlar) elle sıfırlama: scripts/imza_sayac_sifirla.py"""
+    with baglanti() as conn:
+        return conn.execute("DELETE FROM imza_sayaclari WHERE dugum = ?", (dugum,)).rowcount

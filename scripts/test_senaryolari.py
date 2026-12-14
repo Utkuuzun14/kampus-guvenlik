@@ -125,7 +125,7 @@ def mqtt_baglan():
 def yayinla(client, sensor, deger):
     konu = f"kampus/guvenlik/{DUGUM}/{sensor}"
     mesaj = {"dugum": DUGUM, "sensor": sensor, "deger": deger, "zaman": int(time.time())}
-    client.publish(konu, json.dumps(mesaj, ensure_ascii=False), qos=1)
+    client.publish(konu, ortak.imzali(DUGUM, konu, mesaj), qos=1)  # firmware 1.4.0 gibi imzalı
 
 
 def api_istek_tam(yol, yontem="GET", govde=None, token=...):
@@ -609,7 +609,10 @@ def test_saglik(client):
         return next((d for d in api_istek("/api/cihaz-sagligi")[1] if d["dugum"] == DUGUM), None)
 
     def gonder(yuk):
-        client.publish(f"kampus/guvenlik/{DUGUM}/saglik", json.dumps(yuk), qos=1)
+        konu = f"kampus/guvenlik/{DUGUM}/saglik"
+        # nesne imzalı gider; nesne olmayan (bozuk) yük imzalanamaz, imzasız gider ve reddedilir
+        veri = ortak.imzali(DUGUM, konu, yuk) if isinstance(yuk, dict) else json.dumps(yuk)
+        client.publish(konu, veri, qos=1)
 
     ornek = {"dugum": DUGUM, "rssi": -61, "uptime": 3700, "bos_bellek": 181234, "surum": "1.2.0",
              "ip": "192.0.2.20", "yeniden_baslatma": "guc", "zaman": 0,

@@ -90,8 +90,9 @@ def istemci_olustur(dugum, client_id=None, kontrol=None):
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
     )
     client.username_pw_set(*ortak.dugum_hesabi(dugum))
-    client.will_set(_konu(dugum, "durum"),
-                    json.dumps({"dugum": dugum, "durum": "offline", "zaman": 0}), qos=1)
+    # LWT firmware 1.4.0 gibi imzalı; sayacı "online" mesajında bildirilir (SOZLESMELER §3.1)
+    lwt_yuk, client.kampus_lwt = ortak.imzali_lwt(dugum, _konu(dugum, "durum"))
+    client.will_set(_konu(dugum, "durum"), lwt_yuk, qos=1)
     if kontrol:
         konu = KONTROL_KONU.format(dugum=dugum)
 
@@ -123,20 +124,29 @@ def baglantiyi_kopar(client):
         sock.close()
 
 
+def imzali_yayinla(client, dugum, sensor, mesaj):
+    """Düğüm adına imzalı yayın (firmware 1.4.0 ile aynı biçim)."""
+    konu = _konu(dugum, sensor)
+    return client.publish(konu, ortak.imzali(dugum, konu, mesaj), qos=1)
+
+
 def durum_yayinla(client, dugum, online=True):
     mesaj = {"dugum": dugum, "durum": "online" if online else "offline", "zaman": int(time.time())}
-    return client.publish(_konu(dugum, "durum"), json.dumps(mesaj, ensure_ascii=False), qos=1)
+    lwt = getattr(client, "kampus_lwt", None)
+    if online and lwt is not None:
+        mesaj["lwt"] = lwt
+    return imzali_yayinla(client, dugum, "durum", mesaj)
 
 
 def olcum_yayinla(client, dugum, sensor, deger):
     mesaj = {"dugum": dugum, "sensor": sensor, "deger": deger, "zaman": int(time.time())}
-    return client.publish(_konu(dugum, sensor), json.dumps(mesaj, ensure_ascii=False), qos=1)
+    return imzali_yayinla(client, dugum, sensor, mesaj)
 
 
 def saglik_yayinla(client, dugum, rssi, uptime, bos_bellek, surum, ip, neden="guc"):
     mesaj = {"dugum": dugum, "rssi": rssi, "uptime": uptime, "bos_bellek": bos_bellek,
              "surum": surum, "ip": ip, "yeniden_baslatma": neden, "zaman": int(time.time())}
-    return client.publish(_konu(dugum, "saglik"), json.dumps(mesaj, ensure_ascii=False), qos=1)
+    return imzali_yayinla(client, dugum, "saglik", mesaj)
 
 
 class SahteDugum(threading.Thread):
@@ -246,6 +256,10 @@ def main():
     if bilinmeyen or not secilen:
         ap.error(f"bilinmeyen düğüm: {', '.join(bilinmeyen) or '(boş)'}; seçenekler: {', '.join(PROFILLER)}")
 
+    if "dugum1" in secilen:
+        print("[SAHTE] UYARI: dugum1 gerçek kartın adı. Sahte üreteç saat tabanlı (büyük) imza "
+              "sayacı kullanır; sonra gerçek kart takılırsa backend onu 'tekrar oynatma' diye "
+              "reddeder. Kart için: panelde Siber-Fiziksel > dugum1 > Sayacı sıfırla.", flush=True)
     dur = threading.Event()
     dugumler = [SahteDugum(d, PROFILLER[d], dur) for d in secilen]
     for d in dugumler:

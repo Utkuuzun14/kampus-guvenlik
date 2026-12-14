@@ -27,8 +27,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field, StringConstraints
 
-from app import (ag, config, guvenlik, kimlik, kurallar, saglik as cihaz_sagligi, veritabani,
-                 mqtt_dinleyici)
+from app import (ag, butunluk, config, guvenlik, kimlik, kurallar, saglik as cihaz_sagligi,
+                 veritabani, mqtt_dinleyici)
 from app.kimlik import admin_gerekli, aktif_kullanici
 
 # Otomatik modda etkin mod (mesai/gece) saat ilerledikçe değişir; bu aralıkla
@@ -132,6 +132,7 @@ async def lifespan(app: FastAPI):
     global _ana_dongu
     _ana_dongu = asyncio.get_event_loop()
     veritabani.kur()
+    butunluk.yukle()
     mqtt_dinleyici.olay_geri_cagirma = _olay_geldi
     mqtt_dinleyici.saglik_geri_cagirma = _saglik_geldi
     mqtt_dinleyici.ag_geri_cagirma = _ag_geldi
@@ -142,6 +143,7 @@ async def lifespan(app: FastAPI):
     print("[APP] Backend hazir: MQTT dinleyici + API calisiyor.")
     yield
     izleyici.cancel()
+    butunluk.kalici_yaz()
     try:
         client.disconnect()
     except Exception:
@@ -440,6 +442,21 @@ def cihaz_sagligi_gecmisi(dugum: str, limit: Annotated[int, Query(ge=1, le=2880)
 def ag_durumu():
     """Ağ nöbetçisi durumu ve görülen cihazlar (MAC'in son yarısı maskeli)."""
     return ag.ozet()
+
+
+@korumali.get("/api/butunluk")
+def butunluk_durumu():
+    """Mesaj bütünlüğü: düğüm başına imzalı/imzasız kabul ve ret sayaçları (anahtar dönmez)."""
+    return butunluk.ozet()
+
+
+@korumali.delete("/api/butunluk/{dugum}/sayac")
+def butunluk_sayac_sifirla(dugum: Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,32}$")],
+                           admin=Depends(admin_gerekli)):
+    """Kartın NVS'i silindiyse imza sayacını sıfırlar (yalnızca admin)."""
+    vardi = butunluk.sayac_sifirla(dugum)
+    print(f"[IMZA] {dugum} sayacı {admin['kullanici_adi']} tarafından sıfırlandı")
+    return {"dugum": dugum, "sifirlandi": vardi}
 
 
 @korumali.get("/api/gecmis")

@@ -53,6 +53,37 @@ MQTT_KONULAR = [
 # Alarm yayınlama kök konusu (backend -> ... /alarm)
 MQTT_ALARM_KONU_SABLON = "kampus/guvenlik/{dugum}/alarm"
 
+# ---------------- Mesaj bütünlüğü (docs/GUVENLIK.md §4.4) ----------------
+def _bayrak(ad, varsayilan):
+    return os.getenv(ad, varsayilan).strip().lower() in ("1", "true", "evet")
+
+
+# Ana anahtar (64 hex); düğüm anahtarları buradan türetilir (app/imza.py). Yalnızca .env'de.
+# scripts/guvenlik_kur.py üretir. Bir düğüme ayrı anahtar: IMZA_ANAHTAR_<DUGUM>=<64 hex>.
+IMZA_ANA_ANAHTAR = os.getenv("IMZA_ANA_ANAHTAR", "").strip().lower()
+# İmza zorunluluğu: varsayılan açık. Geçiş dönemi için düğüm bazında kapatılabilir:
+# IMZA_ZORUNLU_DUGUM2=false. Zorunlu değilken imzasız mesaj kabul edilir (sayılır), ama
+# imzası olup yanlış olan ya da tekrar oynatılan mesaj yine reddedilir.
+IMZA_ZORUNLU = _bayrak("IMZA_ZORUNLU", "true")
+
+
+def imza_zorunlu(dugum):
+    return _bayrak(f"IMZA_ZORUNLU_{dugum.upper()}", "true" if IMZA_ZORUNLU else "false")
+
+
+def imza_anahtari_hex(dugum):
+    """Düğüme özel anahtar (.env'de ayrıca verilmişse); yoksa None → ana anahtardan türetilir."""
+    deger = os.getenv(f"IMZA_ANAHTAR_{dugum.upper()}", "").strip().lower()
+    return deger or None
+
+
+# İmzalı mesajın zaman damgası (0 değilse) sunucu saatinden bu kadar farklıysa reddedilir
+IMZA_ZAMAN_TOLERANS_SN = float(os.getenv("IMZA_ZAMAN_TOLERANS_SN", "600"))
+# Aynı düğüm + aynı tür (imza_yok, imza_gecersiz, tekrar_oynatma, supheli_veri) için iki
+# güvenlik olayı arasındaki en kısa süre. Arada reddedilenler sayılır, olay üretmez:
+# imzasız mesaj seliyle veritabanı ve e-posta doldurulamaz.
+BUTUNLUK_OLAY_BEKLEME_SN = float(os.getenv("BUTUNLUK_OLAY_BEKLEME_SN", "30"))
+
 # ---------------- Eşik / kural ayarları ----------------
 # MQ-2 duman/gaz analog eşiği (0-4095). Bu değeri aşınca "yuksek" alarm.
 ESIK_DUMAN = int(os.getenv("ESIK_DUMAN", "1800"))

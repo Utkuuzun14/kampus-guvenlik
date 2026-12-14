@@ -3,8 +3,10 @@ Betiklerin ortak bağlantı ayarları: API adresi (HTTPS, proje CA'sıyla doğru
 düğüm başına MQTT hesabı. Sertifika ve hesapları scripts/guvenlik_kur.py üretir.
 """
 import asyncio
+import json
 import os
 import ssl
+import sys
 import threading
 import urllib.request
 
@@ -87,3 +89,42 @@ def dugum_hesabi(dugum):
         raise SystemExit(f"{dugum} için MQTT hesabı yok: "
                          f"python scripts/guvenlik_kur.py --dugum {dugum}")
     return dugum, hesaplar[dugum]
+
+
+# ---------------- Mesaj imzası (docs/SOZLESMELER.md §3.1) ----------------
+# Betikler (sahte üreteç, testler) düğüm adına yayınlarken firmware 1.4.0 ile aynı biçimde
+# imzalar. Düğüm anahtarı backend/.env'deki ana anahtardan türetilir; ekrana yazılmaz.
+
+def _imza_modulleri():
+    yol = os.path.join(KOK, "backend")
+    if yol not in sys.path:
+        sys.path.insert(0, yol)
+    from app import config, imza  # noqa: E402
+    return config, imza
+
+
+def imza_anahtari(dugum):
+    config, imza = _imza_modulleri()
+    ozel = config.imza_anahtari_hex(dugum)
+    if ozel:
+        return bytes.fromhex(ozel)
+    if not config.IMZA_ANA_ANAHTAR:
+        raise SystemExit("backend/.env'de IMZA_ANA_ANAHTAR yok: python scripts/guvenlik_kur.py")
+    return imza.dugum_anahtari(bytes.fromhex(config.IMZA_ANA_ANAHTAR), dugum)
+
+
+def imzali(dugum, konu, veri, sayac=None):
+    """veri (dict) -> imzalı yük (bytes). sayac verilmezse sürecin monoton sayacı."""
+    _, imza = _imza_modulleri()
+    return imza.imzala(imza_anahtari(dugum), konu, veri, imza.sayac() if sayac is None else sayac)
+
+
+def imzali_lwt(dugum, konu):
+    """(LWT yükü, LWT sayacı): 'online' mesajı bu sayacı "lwt" alanında bildirir."""
+    _, imza = _imza_modulleri()
+    sayac = imza.sayac()
+    return imzali(dugum, konu, {"dugum": dugum, "durum": "offline", "zaman": 0}, sayac), sayac
+
+
+def json_yuk(veri):
+    return json.dumps(veri, ensure_ascii=False)

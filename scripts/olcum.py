@@ -234,7 +234,8 @@ def olc_mesaj_kaybi(client, adet=500):
         bilgiler = []
         for i in range(adet):
             konu = f"kampus/guvenlik/{DUGUM}/duman"
-            yuk = json.dumps({"dugum": DUGUM, "sensor": "duman", "deger": 1000 + i, "zaman": int(time.time())})
+            yuk = ortak.imzali(DUGUM, konu, {"dugum": DUGUM, "sensor": "duman", "deger": 1000 + i,
+                                             "zaman": int(time.time())})
             bilgiler.append(client.publish(konu, yuk, qos=1))
         for b in bilgiler:
             b.wait_for_publish(10)

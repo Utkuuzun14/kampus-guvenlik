@@ -46,6 +46,8 @@ import urllib.request
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BACKEND_DIZINI = os.path.join(KOK, "backend")
+if BACKEND_DIZINI not in sys.path:
+    sys.path.insert(0, BACKEND_DIZINI)  # app.imza (alt süreçler de main() çalıştırmadan import eder)
 MOSQUITTO_DIZINI = r"C:\Program Files\mosquitto"
 CIKTI = os.path.join(KOK, "results")
 
@@ -71,23 +73,44 @@ def konu(dugum, sensor):
     return f"kampus/guvenlik/{dugum}/{sensor}"
 
 
+# Mesaj imzası (firmware 1.4.0): bu çalıştırmaya özel ana anahtar, yalnızca geçici backend'e
+# verilir. Ortam değişkeninde tutulur ki alt süreçler (Windows'ta spawn) aynı anahtarı görsün.
+IMZA_ANA = os.environ.setdefault("YUK_TESTI_IMZA_ANA", secrets.token_hex(32))
+_anahtarlar = {}
+
+
+def _imzali(dugum, sensor, veri, sayac=None):
+    from app import imza
+    k = _anahtarlar.get(dugum)
+    if k is None:
+        k = _anahtarlar[dugum] = imza.dugum_anahtari(bytes.fromhex(IMZA_ANA), dugum)
+    return imza.imzala(k, konu(dugum, sensor), veri, imza.sayac() if sayac is None else sayac)
+
+
 def yuk(dugum, sensor, deger):
-    """Firmware'deki gibi boşluksuz JSON."""
-    return json.dumps({"dugum": dugum, "sensor": sensor, "deger": deger,
-                       "zaman": int(time.time())}, separators=(",", ":"))
+    """Firmware'deki gibi boşluksuz, imzalı JSON."""
+    return _imzali(dugum, sensor, {"dugum": dugum, "sensor": sensor, "deger": deger,
+                                   "zaman": int(time.time())})
 
 
-def durum_yuku(dugum, durum, zaman):
-    return json.dumps({"dugum": dugum, "durum": durum, "zaman": zaman}, separators=(",", ":"))
+def durum_yuku(dugum, durum, zaman, lwt=None):
+    veri = {"dugum": dugum, "durum": durum, "zaman": zaman}
+    if lwt is not None:
+        veri["lwt"] = lwt
+    return _imzali(dugum, "durum", veri)
 
 
 def istemci(dugum, parola, lwt=True):
     import paho.mqtt.client as mqtt
+    from app import imza
     c = mqtt.Client(client_id=f"esp32-{dugum}", protocol=mqtt.MQTTv311,
                     callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
     c.username_pw_set(KULLANICI, parola)
+    c.kampus_lwt = None
     if lwt:
-        c.will_set(konu(dugum, "durum"), durum_yuku(dugum, "offline", 0), qos=1)
+        c.kampus_lwt = imza.sayac()
+        c.will_set(konu(dugum, "durum"), _imzali(dugum, "durum", {
+            "dugum": dugum, "durum": "offline", "zaman": 0}, c.kampus_lwt), qos=1)
     c.connect(HOST, MQTT_PORT, keepalive=60)
     c.loop_start()
     return c
@@ -114,7 +137,8 @@ def uretici(adlar, aralik, alarm_orani, parola, tohum, hazir, basla, dur, kapat,
     for ad in adlar:
         c = istemci(ad, parola)
         c.on_publish, c.on_disconnect = onaylandi, koptu
-        c.publish(konu(ad, "durum"), durum_yuku(ad, "online", int(time.time())), qos=1)
+        c.publish(konu(ad, "durum"), durum_yuku(ad, "online", int(time.time()), c.kampus_lwt),
+                  qos=1)
         istemciler[ad] = c
         time.sleep(0.02)
     time.sleep(1)
@@ -352,7 +376,8 @@ class Ortam:
                       "MQTT_KULLANICI": KULLANICI, "MQTT_PAROLA": self.parola, "MQTT_CA": "",
                       "VERITABANI_YOLU": self.db, "BILDIRIM_AKTIF": "false",
                       "SMTP_KULLANICI": "", "SMTP_PAROLA": "", "PYTHONIOENCODING": "utf-8",
-                      "JWT_GIZLI_ANAHTAR": secrets.token_urlsafe(48)}
+                      "JWT_GIZLI_ANAHTAR": secrets.token_urlsafe(48),
+                      "IMZA_ANA_ANAHTAR": IMZA_ANA, "IMZA_ZORUNLU": "true"}
         denetim = subprocess.run(
             [sys.executable, "-c", "from app import config as c; import sys; "
              "sys.exit(0 if not c.BILDIRIM_AKTIF and not c.SMTP_PAROLA else 3)"],

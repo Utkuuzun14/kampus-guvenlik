@@ -144,7 +144,10 @@ def trafik(hedef_port, tls, kullanici, parola):
 
 
 def ts_yuk(dugum, sensor, deger):
-    return json.dumps({"dugum": dugum, "sensor": sensor, "deger": deger, "zaman": int(time.time())})
+    """Düğümün imzalı ölçümü (firmware 1.4.0 biçimi); ACL denetimleri yükten bağımsızdır."""
+    konu = f"kampus/guvenlik/{dugum}/{sensor}"
+    return ortak.imzali(dugum, konu, {"dugum": dugum, "sensor": sensor, "deger": deger,
+                                      "zaman": int(time.time())})
 
 
 def http_istek(yol, yontem="GET", govde=None, **basliklar):

@@ -9,7 +9,7 @@ import time
 import threading
 import paho.mqtt.client as mqtt
 
-from app import ag, bildirim, config, kurallar, saglik, veritabani
+from app import ag, bildirim, butunluk, config, kurallar, saglik, veritabani
 
 # Yeni bir olay oluştuğunda haber verilecek dış fonksiyon (main.py bağlayacak).
 # WebSocket ile React'e canlı iletim için kullanılacak. Şimdilik None.
@@ -55,18 +55,35 @@ def _on_disconnect(client, userdata, flags, reason_code, properties):
     print(f"[MQTT] Broker bağlantısı koptu (kod: {reason_code}), yeniden denenecek.")
 
 
+# Mesaj bütünlüğü reddi -> güvenlik olayı mesaj başlığı
+RED_BASLIK = {
+    "imza_yok": "İmzasız mesaj reddedildi",
+    "imza_gecersiz": "Geçersiz imzalı mesaj reddedildi",
+    "tekrar_oynatma": "Tekrar oynatılan mesaj reddedildi",
+}
+
+
 def _on_message(client, userdata, msg):
     """Her gelen mesajda çalışır."""
-    try:
-        veri = json.loads(msg.payload.decode("utf-8"))
-    except Exception as e:
-        print(f"[MQTT] JSON çözülemedi: {msg.payload!r} ({e})")
-        return
-
     dugum, sensor = _dugum_cikar(msg.topic)
     if dugum in kurallar.AG_DUGUMLERI:
+        try:
+            veri = json.loads(msg.payload.decode("utf-8"))
+        except Exception as e:
+            print(f"[MQTT] JSON çözülemedi: {msg.payload!r} ({e})")
+            return
         _ag_isle(client, dugum, sensor, veri)
         return
+
+    # Bütünlük: imzasız / yanlış imzalı / tekrar oynatılan mesaj kural motoruna girmez
+    sonuc = butunluk.dogrula(msg.topic, dugum, msg.payload, dup=bool(getattr(msg, "dup", 0)))
+    if not sonuc.kabul:
+        if sonuc.durum == "bozuk":
+            print(f"[MQTT] JSON çözülemedi: {msg.payload[:120]!r} ({sonuc.neden})")
+        elif sonuc.durum in RED_BASLIK:
+            _butunluk_olayi(client, dugum, sensor, sonuc)
+        return
+    veri = sonuc.veri
     if sensor == "saglik":
         saglik.mesaj_geldi(dugum)
         _saglik_isle(client, dugum, veri)
@@ -112,6 +129,19 @@ def _on_message(client, userdata, msg):
         print(f"[KORELASYON] {dugum}: yangın teyitli, ilişkili olaylar {iliskili}")
         _olay_isle(client, dugum, "yangin_teyit", duman, "kritik",
                    kurallar.teyit_mesaji(dugum), zaman, "korelasyon", iliskili)
+
+
+def _butunluk_olayi(client, dugum, sensor, sonuc):
+    """Reddedilen mesaj: yüksek seviyeli güvenlik olayı (aynı tür için bekleme süresiyle)."""
+    print(f"[IMZA] {dugum}/{sensor} REDDEDİLDİ: {sonuc.durum} ({sonuc.neden})")
+    izin, bastirilan = butunluk.olay_izni(dugum, sonuc.durum)
+    if not izin:
+        return
+    mesaj = f"{RED_BASLIK[sonuc.durum]}: {sensor} · {sonuc.neden}"
+    if bastirilan:
+        mesaj += f" (+{bastirilan} ret, son olaydan beri)"
+    _olay_isle(client, dugum, sonuc.durum, 1 + bastirilan, "yuksek", mesaj,
+               int(time.time()), "butunluk")
 
 
 def _ag_isle(client, ag_dugum, konu, veri):

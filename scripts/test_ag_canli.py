@@ -159,7 +159,10 @@ def test_ag_olaylari():
 
 
 def ts_yuk_hareket():
-    return json.dumps({"dugum": ts.DUGUM, "sensor": "hareket", "deger": 1, "zaman": 0})
+    """test_dugum'un imzalı hareket mesajı (ag hesabı bu konuya yazamamalı: ACL)."""
+    konu = f"kampus/guvenlik/{ts.DUGUM}/hareket"
+    return ortak.imzali(ts.DUGUM, konu, {"dugum": ts.DUGUM, "sensor": "hareket", "deger": 1,
+                                         "zaman": 0})
 
 
 def _sizma_bekle(ws, sure=5.0):

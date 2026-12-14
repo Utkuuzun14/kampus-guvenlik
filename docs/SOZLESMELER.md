@@ -110,6 +110,44 @@ kullanılır ki backend tek tip işlesin ve ileride alan eklenebilsin.
 - Türü/aralığı bozuk alan `null` kaydedilir; hiç geçerli alan yoksa mesaj yok sayılır.
 - Kayıt zamanı daima sunucuya varış anıdır (cihaz saati kullanılmaz).
 
+### 3.1 Mesaj bütünlüğü: imza ve sayaç (firmware 1.4.0, 14.12.2026)
+
+Sensör düğümlerinin (`hareket`, `duman`, `alev`, `durum`, `saglik`; LWT dahil) her yükü iki
+alan daha taşır; yukarıdaki şemalar bunların öncesindeki gövdedir:
+
+```json
+{"dugum":"dugum1","sensor":"duman","deger":181,"zaman":1797247205,"sayac":40213,"imza":"3f9c…(64 hex)"}
+```
+
+- **Gövde** = `"imza"` alanından önceki JSON, kapanış `}` ile: `{"dugum":…,"zaman":…,"sayac":40213}`.
+  **İmza** = `HMAC-SHA256(düğüm anahtarı, konu + "
+" + gövde)`, küçük hex. İmza konu, yük,
+  sayaç ve zamanı kapsar. Alıcı imzayı yükün sonundan keser ve gövdeyi bayt bayt doğrular
+  (JSON yeniden üretilmez); `"imza"` daima son alandır.
+- **Anahtar** düğüme özeldir: `HMAC-SHA256(ana anahtar, "kampus-imza-v1|" + dugum)`. Ana anahtar
+  yalnızca `backend/.env`'de (`IMZA_ANA_ANAHTAR`), kartta yalnızca kendi anahtarı
+  (`gizli.h` `IMZA_ANAHTAR_HEX`). Ortak kod: `backend/app/imza.py`.
+- **Sayaç** düğüm başına kesin artan tamsayıdır (64 bit). Kart NVS'de saklanan üst sınırla
+  yeniden başlatmada geri gitmez; betikler mikrosaniye cinsinden saati kullanır.
+- **Durum mesajı:** `online` ayrıca `"lwt": <L>` taşır: bu bağlantının LWT'sinin sayacı. LWT
+  (`offline`, `zaman` 0) bağlanırken `L` ile imzalanır; backend onu yalnızca `L` ile, bir kez kabul eder.
+- **Backend kararı** (`backend/app/butunluk.py`), kural motorundan önce:
+
+| Durum | Koşul | Sonuç |
+|---|---|---|
+| kabul | imza doğru, sayaç > son kabul edilen, zaman 0 ya da sunucudan ±600 sn içinde | kural motoru |
+| `imza_yok` | imza alanı yok ve düğümde imza zorunlu (varsayılan) | red + güvenlik olayı |
+| `imza_gecersiz` | imza tutmuyor, anahtar yok ya da `sayac` alanı yok | red + güvenlik olayı |
+| `tekrar_oynatma` | sayaç ≤ son kabul edilen (LWT istisnası hariç) ya da zaman damgası ±600 sn dışında | red + güvenlik olayı |
+| kopya | broker'ın yeniden iletimi (MQTT DUP=1), sayaç ve gövde son kabul edilenle aynı | sessizce atılır |
+| imzasız kabul | imza yok, düğümde `IMZA_ZORUNLU_<DUGUM>=false` (geçiş dönemi) | kural motoru, sayılır |
+
+  Güvenlik olayı: `sensor` = durum adı, `seviye="yuksek"`, `kural="butunluk"`, `deger` = bu olayla
+  bildirilen ret sayısı; aynı düğüm + tür için `BUTUNLUK_OLAY_BEKLEME_SN` (30) içinde ikinci olay
+  yazılmaz, aradaki retler sayılıp sonraki olayın mesajına eklenir. Reddedilen mesaj
+  `sensor_gecmis`'e de yazılmaz. Kabul edilen son sayaç `imza_sayaclari` tablosunda saklanır.
+- Ağ nöbetçisi (`ag`, `test_ag`) bu denetimin dışındadır (ayrı hesap ve ACL; GUVENLIK.md §7).
+
 ### Ağ olayı — `kampus/guvenlik/ag/olay`
 ```json
 { "dugum": "ag", "olay": "arp_zehirleme", "mac": "aa:bb:cc:dd:ee:ff", "ip": "192.168.43.1",
@@ -245,6 +283,18 @@ yalnızca birbiriyle eşleşir.
 
 Duman, alev, tek başına hareket, çevrimdışı ve zayıf sinyal olaylarının Enterprise ATT&CK'te
 karşılığı yoktur; `attack` boş kalır (uydurma eşleme yapılmaz). Eski kayıtlarda da boştur.
+
+### 4.2 Mesaj bütünlüğü ve şüpheli veri (ATT&CK for ICS)
+
+Sensör ölçümü bir süreç ölçümü olduğundan bu olaylar ATT&CK for ICS'e eşlenir. T0830 sayfası
+14.12.2026'da okundu (ICS, v20.1, taktik Collection). T0856 sayfası o gün boş döndü; ad T0830
+sayfasındaki bağlantıdan doğrulandı, taktik burada yazılmadı.
+
+| Olay | Teknik | Gerekçe |
+|---|---|---|
+| `imza_yok`, `imza_gecersiz` | [T0856 Spoof Reporting Message](https://attack.mitre.org/techniques/T0856/) | Düğüm adına imzasız ya da sahte imzalı ölçüm: operatöre/kurala sahte durum raporu |
+| `tekrar_oynatma` | [T0830 Adversary-in-the-Middle](https://attack.mitre.org/techniques/T0830/) | Trafiği yakalayıp yeniden enjekte etmek; sayfa AiTM'nin trafiği değiştirme/enjekte etme yetisini tanımlar |
+| `supheli_veri` | [T0856](https://attack.mitre.org/techniques/T0856/) (olası) | İmzası doğru ama fiziksel olarak tutarsız ölçüm (§4.3): ele geçirilmiş düğümün sahte raporu olabilir; arıza da olabilir, mesajda "olası" denir |
 
 ### Güvenlik modu
 - Değerler (ASCII): `otomatik` | `mesai` | `mesai_disi` | `gece`. Varsayılan `otomatik`.
