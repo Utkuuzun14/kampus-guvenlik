@@ -73,9 +73,11 @@ Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri
 - [x] **Firmware 1.4.0 karta yüklendi** (14.12.2026): 10 dk kopma 0, 777/777 imza doğrulandı,
       yeniden başlatmada sayaç geri gitmedi, imza ~380 µs/mesaj.
 
-- [ ] **Rapor:** `docs/RAPOR_VERILERI.md` §14 ve `docs/TEST_SONUCLARI.md`'deki yeni verilerle
-      raporun siber-fiziksel bölümünü yazmak (mimari şemasına ağ nöbetçisi, ATT&CK tablosu,
-      gerçek deneme ve 60 dk izleme tabloları).
+- [x] **Rapor bölümü taslağı** (14.12.2026): `docs/RAPOR_SIBER_FIZIKSEL.md` (amaç, mimari,
+      ağ nöbetçisi + sızma, imza/tekrar, fiziksel tutarlılık, değerlendirme tabloları, sınırlılıklar);
+      veriler `docs/RAPOR_VERILERI.md` §14–§15. Kalan: raporun ana dosyasına aktarıp bölüm/tablo
+      numaralarını uydurmak.
+- [x] **Sunum senaryosuna saldırı demosu** (README 6. adım: `scripts/saldiri_demo.py`, Siber-Fiziksel bölümü).
 - [x] **Sunum senaryosu:** README'deki senaryoya siber-fiziksel adım eklendi (5. adım; yabancı telefon +
       hareket → "FİZİKSEL SIZMA · MESAİ DIŞI" + e-posta).
 - [ ] (İsteğe bağlı) Ağ nöbetçisini `scripts\baslat.bat`'a eklemek.

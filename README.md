@@ -178,11 +178,34 @@ Komutlar proje kökünden, backend venv aktifken çalıştırılır.
      sensörü oturduğun yeri görmeyecek şekilde koy ya da üstünü birkaç saniye kapatıp aç.
    - **Sonra:** nöbetçiyi Ctrl+C ile kapat, üreteci yeniden başlat
      (`python scripts/sahte_veri.py --dugumler dugum2,dugum3`).
-6. **Bağlantı kopması (LWT):** `python scripts/senaryo.py kopma dugum3`
+6. **Sahte veri saldırısı (mesaj bütünlüğü):** düğümün parolasını ele geçiren bir saldırgan
+   yangın sırasında "duman yok" yolluyor ya da yakaladığı gerçek bir mesajı yeniden gönderiyor.
+   - **Hazırlık:** panelde sol menüden kalkan simgeli **Siber-Fiziksel** bölümüne git.
+   - **Adımda:** `python scripts/saldiri_demo.py` (TLS üzerinden göstermek için
+     `--host <bilgisayar-adı>.local`). Betik yalnızca bu bilgisayarın broker'ına bağlanır ve
+     `test_dugum` test hesabını kullanır; gerçek düğüme dokunmaz, e-posta üretmez.
+   - **Göster:** zaman çizelgesine ~1 sn içinde beş olay düşer, ekranda her birinin süresi (ms)
+     yazar:
+     - imzasız "duman=0" → **İmzasız mesaj reddedildi** (yüksek, **ATT&CK T0856**),
+     - yanlış anahtarla imzalı mesaj → **Geçersiz imza reddedildi** (yüksek, T0856),
+     - gerçek mesajın aynısı tekrar → **Tekrar oynatma reddedildi** (yüksek, **T0830**),
+     - imzası doğru ama 3300 → 120 tek örnekte düşüş ve duman=5000 → **Şüpheli veri** (orta, T0856).
+
+     Üstteki **Mesaj bütünlüğü** tablosunda `test_dugum`'un "İmza reddi" ve "Tekrar" sayıları
+     artar; **ATT&CK** kartında T0856 ve T0830 görünür.
+   - **Anlatılacak nokta:** TLS kanalı korur, kaynağı korumaz. Her mesaj düğüme özel anahtarla
+     imzalı (HMAC-SHA256) ve yeniden başlatmada bile geri gitmeyen bir sayaç taşır; sahte ya da
+     tekrar oynatılmış değer **kural motoruna hiç girmez**. Şüpheli veri ise alarmı bastırmaz:
+     5000 için eşik alarmı da oluşur. Eşikler gerçek MQ-2 verisinden türetildi (gerçek gaz tek
+     örnekte +2845 yükseldi ama en çok 1085 düştü; tek örnekte 3180 düşüş fiziksel olarak
+     olanaksız).
+   - **Not:** aynı tür olay 30 sn'de bir yazılır (sel koruması); demoyu 30 sn içinde tekrarlarsan
+     betik kalan süreyi kendisi bekler. Demodan sonra kayıtları silmek için: `--temizle`.
+7. **Bağlantı kopması (LWT):** `python scripts/senaryo.py kopma dugum3`
    → Yurt Binası düğümü DISCONNECT göndermeden düşer, broker LWT yayınlar: "Aktif düğüm
    2/3", dugum3 çizgisi sönük gri. 30 sn sonra geri gelir ve 3/3 olur.
-7. **Testler (isteğe bağlı):** üreteci ve ağ nöbetçisini kapatıp
-   `python scripts/test_senaryolari.py` (T1-T23, sonuçlar `docs/TEST_SONUCLARI.md`). Script kendi geçici admin ve
+8. **Testler (isteğe bağlı):** üreteci ve ağ nöbetçisini kapatıp
+   `python scripts/test_senaryolari.py` (T1-T26, sonuçlar `docs/TEST_SONUCLARI.md`). Script kendi geçici admin ve
    operatörünü oluşturup sonda siler; test süresince modu mesai_disi yapar ve sonunda
    senin seçtiğin moda geri alır. `scripts/olcum.py` de aynı şekilde geçici bir
    operatör kullanır.

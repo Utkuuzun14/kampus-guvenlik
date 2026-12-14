@@ -1,0 +1,277 @@
+# Rapor Bölümü: Siber-Fiziksel Güvenlik Katmanı
+
+> Rapora aktarılacak metin taslağı (14 Aralık 2026). Bölüm ve tablo numaraları raporun
+> genel numaralandırmasına göre değiştirilmelidir. Veriler: `docs/RAPOR_VERILERI.md` §14–§15,
+> `docs/TEST_SONUCLARI.md`, `results/`.
+
+## X.1 Amaç ve kapsam
+
+Sistem odaları hem fiziksel hem siber saldırıya açık alanlardır: bir saldırgan odaya girip ağa
+izinsiz bir cihaz bağlayabilir ya da ele geçirdiği bir sensör düğümü üzerinden sahte ölçüm
+göndererek gerçek bir tehlikeyi gizleyebilir. Fiziksel güvenlik sistemleri ile ağ güvenliği
+araçları çoğunlukla ayrı çalıştığından bu iki tür olay birlikte değerlendirilmez.
+
+Bu bölümde, proje kapsamında geliştirilen sensör tabanlı izleme sistemine eklenen
+**siber-fiziksel güvenlik katmanı** anlatılmaktadır. Katmanın üç hedefi vardır:
+
+1. Fiziksel olayları (hareket) ağ olaylarıyla (ağa yeni cihaz katılması) ilişkilendirerek
+   **fiziksel sızmayı** tek bir yüksek güvenilirlikli alarm olarak tespit etmek.
+2. Sensör düğümlerinden gelen mesajların **bütünlüğünü ve tazeliğini** doğrulayarak sahte ya da
+   yeniden oynatılmış ölçümlerin karar mekanizmasına girmesini engellemek.
+3. İmzası geçerli olsa bile **fiziksel olarak olanaksız** ölçümleri işaretlemek.
+
+Tüm tespitler MITRE ATT&CK teknik kimlikleriyle etiketlenir: ağ olayları için Enterprise
+matrisi, süreç verisine yönelik saldırılar için ATT&CK for ICS.
+
+## X.2 Mimari
+
+```
+ ESP32-S2 düğümü (PIR, MQ-2, alev)            Ağ nöbetçisi (laptop, pasif ARP/DHCP)
+   firmware 1.4.0: HMAC-SHA256 + sayaç           scapy ile yalnızca dinler
+        │ MQTT / TLS 1.2, 8883                        │ MQTT / TLS 1.2, 8883
+        └──────────────────► Mosquitto (ACL) ◄────────┘
+                                   │ 127.0.0.1
+                     FastAPI backend
+          ┌──────────────┬─────────┴─────────┬────────────────────┐
+     Bütünlük        Fiziksel            Kural motoru        Korelasyon
+     denetimi        tutarlılık          (eşik, histerezis,  (yangın teyidi,
+     (imza, sayaç)   (şüpheli veri)      güvenlik modu)      fiziksel sızma)
+          └──────────────┴─────────┬─────────┴────────────────────┘
+                     SQLite (olaylar + ATT&CK kimliği)
+                                   │ HTTPS + WebSocket, e-posta
+                     React komuta paneli ("Siber-Fiziksel" bölümü)
+```
+
+**Şekil X.1** Siber-fiziksel katmanın veri akışı. Bir sensör mesajı önce bütünlük denetiminden,
+ardından fiziksel tutarlılık denetiminden geçer; ancak bundan sonra kural motoruna girer.
+
+## X.3 Ağ nöbetçisi ve fiziksel sızma korelasyonu
+
+Ağ nöbetçisi, sistem odasındaki bilgisayarın Wi-Fi arayüzünde ARP ve DHCP trafiğini **pasif**
+olarak dinler; ağa hiçbir paket göndermez ve yalnızca yapılandırılan alt ağda çalışır. Üç tür
+olay üretir (Tablo X.1). Öğrenme modunda görülen cihazlar "bilinen" listesine alınır; tam MAC
+adresleri yalnızca yerel veritabanında tutulur, panelde ve e-postada maskelenir
+(`aa:bb:cc:xx:xx:xx`).
+
+**Fiziksel sızma kuralı:** bir sensör düğümünde hareket olayı ile ağda yeni cihaz olayı, sıra
+fark etmeksizin 120 saniye içinde oluşursa iki olay bileşik ve **kritik** bir "fiziksel sızma"
+olayına dönüştürülür. Gerekçe: iki olay tek başına zararsız olabilir (izinli personel odaya
+girer, misafir telefonu ağa bağlanır), ancak birlikte ve özellikle mesai dışında oluşmaları
+güçlü bir saldırı belirtisidir. Mesai dışındaki sızmalar ayrıca vurgulanır ve e-posta bekleme
+süresinden muaftır.
+
+**Tablo X.1** Ağ olayları ve ATT&CK (Enterprise) eşlemesi
+
+| Olay | Koşul | Seviye | ATT&CK |
+|---|---|---|---|
+| Yeni cihaz | Bilinen listesinde olmayan MAC | orta | T1200 Hardware Additions |
+| ARP zehirleme | IP'nin MAC'i değişti / ağ geçidinin MAC'i değişti / bir MAC çok IP / gratuitous ARP seli | kritik | T1557.002 ARP Cache Poisoning |
+| Ağ taraması | Bir MAC'ten 10 sn'de ≥ 15 hedefe ARP isteği | yüksek | T1018 Remote System Discovery |
+| Fiziksel sızma | Hareket + yeni cihaz, 120 sn | kritik | T1200 |
+
+**Gerçek deneme** (13.12.2026, telefon erişim noktası, gerçek kart): PIR hareketinden sonra
+ikinci bir telefon ağa bağlandığında yeni cihaz olayı ilk DHCP paketinden **22–32 ms**, fiziksel
+sızma alarmı **38–48 ms** sonra panelde görüldü; e-posta bildirimi alındı. 60 dakikalık sürekli
+izlemede kopma, mesaj kaybı ve ağ tarafında yanlış alarm görülmedi (1200/1200 ölçüm turu).
+
+## X.4 Mesaj bütünlüğü: imza ve tekrar oynatma koruması
+
+### X.4.1 Problem
+
+Düğümler broker'a TLS ile bağlanır ve her düğümün yalnızca kendi konusuna yazabildiği bir
+erişim listesi (ACL) vardır. Ancak TLS yalnızca **kanalı** korur, mesajın **kaynağını** korumaz:
+bir düğümün MQTT parolası ele geçirildiğinde saldırgan o düğüm adına geçerli bir bağlantı kurup
+örneğin "duman = 0" yayınlayabilir ya da daha önce yakaladığı gerçek bir mesajı yeniden
+gönderebilir. Broker ve backend bu mesajları gerçek ölçümden ayıramaz.
+
+### X.4.2 Yöntem
+
+Her mesaj, düğüme özel bir anahtarla **HMAC-SHA256** kullanılarak imzalanır. İmzalanan veri,
+mesajın konusunu ve yükünü kapsar; yükün içinde **monoton artan bir sayaç** ve zaman damgası
+bulunur:
+
+```
+gövde = {"dugum":"dugum1","sensor":"duman","deger":181,"zaman":1797250820,"sayac":40213}
+imza  = HMAC-SHA256(K_dugum1, konu || "\n" || gövde)
+yük   = {..., "sayac":40213, "imza":"3f9c…"}        (imza her zaman son alandır)
+```
+
+Alıcı imzayı yükün sonundan ayırır ve kalan gövdeyi **bayt bayt** doğrular; JSON yeniden
+üretilmediği için alan sırası ya da boşluk farkı doğrulamayı etkilemez.
+
+**Anahtar yönetimi.** Sunucuda tek bir ana anahtar bulunur; her düğümün anahtarı bundan
+türetilir: `K_dugum = HMAC-SHA256(K_ana, "kampus-imza-v1|" + dugum)`. Karta yalnızca kendi
+anahtarı yazılır. Böylece bir kartın belleği okunsa bile başka bir düğüm adına imza atılamaz.
+Anahtarlar kurulum betiğiyle üretilir, ekrana yazdırılmaz ve sürüm kontrolüne girmez.
+
+**Sayaç.** Backend, her düğümden kabul ettiği son sayacı saklar; sayacı bundan büyük olmayan
+mesajı **tekrar oynatma** olarak reddeder. Sayacın kart yeniden başladığında sıfırlanmaması
+gerekir, ancak her mesajda flash belleğe yazmak (dakikada ~62 mesaj) bellek hücrelerini
+yıpratır. Çözüm olarak NVS'de sayacın kendisi değil bir **üst sınır** tutulur: sayaç bu sınıra
+ulaştığında sınır 1000 ileri yazılır (~16 dakikada bir yazma). Kart açıldığında sayaç saklanan
+sınırdan başlar. Önceki çalışmada kullanılmış her değer bu sınırın altında olduğundan, ani
+elektrik kesintisinde bile sayaç geri gitmez; bedeli en fazla 1000 değerin atlanmasıdır.
+
+**LWT istisnası.** MQTT'nin "son vasiyet" (LWT) mesajı bağlantı kurulurken broker'a bırakılır ve
+kart koptuğunda yayınlanır; dolayısıyla sayacı sonraki mesajlardan küçüktür. Kart bağlandığında
+gönderdiği "çevrimiçi" mesajında LWT'nin sayacını bildirir; backend LWT'yi yalnızca bu sayaçla ve
+bir kez kabul eder.
+
+**Karar.** Doğrulama kural motorundan **önce** yapılır (Tablo X.2). Reddedilen mesaj kural
+motoruna ve ölçüm geçmişine girmez; bunun yerine yüksek seviyeli bir güvenlik olayı üretilir.
+Saldırganın sahte mesaj seliyle veritabanını ya da e-posta kutusunu doldurmasını önlemek için
+aynı düğüm ve aynı tür için 30 saniyede en fazla bir olay yazılır, aradaki retler sayılır.
+Kurulu sistemlerin kademeli geçişi için imza zorunluluğu düğüm bazında kapatılabilir; varsayılan
+açıktır.
+
+**Tablo X.2** Bütünlük kararları ve ATT&CK for ICS eşlemesi
+
+| Durum | Koşul | Sonuç | ATT&CK for ICS |
+|---|---|---|---|
+| Kabul | İmza doğru, sayaç > son, zaman ±600 sn içinde | Kural motoruna girer | — |
+| `imza_yok` | İmza alanı yok (zorunlu düğümde) | Red + yüksek olay | T0856 Spoof Reporting Message |
+| `imza_gecersiz` | İmza tutmuyor / anahtar yok / sayaç yok | Red + yüksek olay | T0856 |
+| `tekrar_oynatma` | Sayaç ≤ son kabul edilen ya da zaman damgası eski | Red + yüksek olay | T0830 Adversary-in-the-Middle |
+| Kopya | Broker'ın yeniden iletimi (MQTT DUP) | Sessizce atılır | — |
+
+Sensör verileri bir süreç ölçümü olduğundan bu olaylar ATT&CK for ICS matrisine eşlenmiştir:
+sahte ölçüm, operatöre ve kontrol mantığına yanlış durum raporlamaktır (T0856); yakalanan
+trafiğin yeniden enjekte edilmesi araya girme yeteneğinin bir kullanımıdır (T0830).
+
+## X.5 Fiziksel tutarlılık: şüpheli veri tespiti
+
+İmza, mesajın **kimden** geldiğini kanıtlar ama **doğru** olduğunu kanıtlamaz: kartı ele geçirip
+anahtarı da okuyan bir saldırgan geçerli imzalı sahte değer gönderebilir. Bu nedenle ikinci bir
+savunma katmanı olarak, sensörün fiziksel özelliklerine aykırı ölçümler "şüpheli veri" olarak
+işaretlenir. Bu denetim **alarmı bastırmaz**: ölçüm kural motoruna yine girer ve şüphe ayrı bir
+olay olarak kaydedilir. Böylece arızalı bir sensör ya da saldırı nedeniyle gerçek bir yangın
+alarmının yutulması önlenir.
+
+Eşikler tahminle değil, gerçek kart verisinden türetilmiştir (Tablo X.3): 60 dakikalık temiz
+hava kaydı (1192 okuma) ve bütan gazıyla yapılan donanım testi (752 okuma).
+
+**Tablo X.3** Gerçek MQ-2 verisinden gözlemler
+
+| Gözlem | Değer |
+|---|---|
+| Temiz havada değer aralığı | 165–209 (standart sapma 5,5) |
+| Temiz havada ardışık iki örnek arasındaki en büyük fark | 12 |
+| Aynı değerin art arda en uzun tekrarı | 7 örnek (21 sn) |
+| Gerçek gazda bir örnekte (3 sn) en büyük artış | +2845 (242 → 3087) |
+| Gerçek gazda bir örnekte en büyük düşüş | −1085 |
+
+**Tablo X.4** Fiziksel tutarlılık kuralları
+
+| Kural | Eşik | Türetme |
+|---|---|---|
+| Aralık dışı | Duman 0–4095 dışında ya da sayı değil; hareket/alev 0 ya da 1 değil | 12 bit ADC sınırı (donanım) |
+| Olanaksız düşüş | Bir örnekte > 1650 | Gözlenen en büyük düşüş 1085 × 1,5 güvenlik payı |
+| Olanaksız artış | Sınır yok | Gerçek gaz tam ölçeğin %69'unu tek örnekte geçti; sınır konsaydı gerçek yangın şüpheli sayılırdı |
+| Donmuş sensör | 21 örnek aynı değer (doyma değeri 4095 hariç) | Gözlenen en uzun seri 7 × 3 |
+
+Asimetrik kural, sensörün fiziğinden kaynaklanır: MQ-2'nin ısıtıcılı yarı iletken katmanı gaza
+saniyeler içinde tepki verir, ancak gazın katmandan ayrılması yavaştır (gerçek testte 3087'den
+600'ün altına ~50 saniyede inmiştir). Bu nedenle ani bir yükseliş gerçek bir olay olabilirken,
+yangın sürerken değerin tek örnekte normale "düşmesi" sahte ölçümün tipik işaretidir. Bu
+eşiklerle iki gerçek veri kümesinde de **hiç yanlış pozitif** oluşmamıştır.
+
+## X.6 Kullanıcı arayüzü
+
+Komuta paneline "Siber-Fiziksel" bölümü eklenmiştir. Bölümde ağ olayları, fiziksel sızmalar,
+imza ve tekrar oynatma retleri ile şüpheli veri olayları tek bir zaman çizelgesinde ve ATT&CK
+rozetleriyle gösterilir; rozetler ilgili teknik sayfasına bağlanır. Ayrıca düğüm başına
+bütünlük sayaçları (imzalı kabul, imzasız kabul, imza reddi, tekrar oynatma) ve görülen ATT&CK
+teknikleri listelenir. Yönetici rolündeki kullanıcı, bellek içeriği silinen bir kartın imza
+sayacını panelden sıfırlayabilir.
+
+## X.7 Değerlendirme
+
+### X.7.1 Saldırı senaryoları
+
+Katmanın etkinliği, yalnızca yerel broker'a bağlanan ve bir test hesabı kullanan bir saldırı
+betiğiyle ölçülmüştür. Süre, saldırgan mesajının yayınlanmasından olayın panele (WebSocket)
+ulaşmasına kadar geçen zamandır.
+
+**Tablo X.5** Saldırı senaryoları ve sistemin tepkisi
+
+| Senaryo | Sistemin tepkisi | Süre |
+|---|---|---|
+| İmzasız sahte "duman = 0" | Reddedildi, `imza_yok` (yüksek, T0856); değer ölçüm geçmişine girmedi | 22 ms |
+| Yanlış anahtarla imzalı "duman = 0" | Reddedildi, `imza_gecersiz` (yüksek, T0856) | 10 ms |
+| Gerçek bir mesajın tekrar oynatılması | İlk mesaj kabul, tekrar reddedildi, `tekrar_oynatma` (yüksek, T0830) | 12 ms |
+| Tek örnekte 3300 → 120 düşüş (imza geçerli) | `supheli_veri` (orta, T0856); normale dönüş olayı da işlendi | 18 ms |
+| Duman = 5000 (imza geçerli) | `supheli_veri` (orta, T0856); eşik alarmı da oluştu | 36 ms |
+
+Beş senaryonun tamamında beklenen tepki 40 ms'nin altında oluşmuş, reddedilen değerler karar
+mekanizmasına girmemiş ve şüpheli veri alarmları bastırmamıştır. Saldırı betiği bu bilgisayar
+dışındaki adreslere bağlanmayı reddeder.
+
+### X.7.2 Otomatik testler
+
+**Tablo X.6** Siber-fiziksel katmanın testleri
+
+| Test | Kapsam | Sonuç |
+|---|---|---|
+| T22 | Ağ olayları ve ATT&CK etiketleri (simüle) | 11/11 |
+| T23 | Fiziksel sızma korelasyonu (iki sıra) | 7/7 |
+| T24 | İmza ve tekrar oynatma (birim + canlı) | 24/24 |
+| T25 | Fiziksel tutarlılık (gerçek veri + canlı) | 15/15 |
+| T26 | Saldırı demosu uçtan uca | 8/8 |
+
+Tüm otomatik test seti (T1–T12, T17–T18, T20–T26) yeni katmanla birlikte çalıştırılmış ve
+**22/22** başarılı olmuştur. İlk çalıştırmada bir test (T6) başarısız olmuştur: test, iç işleyiciye
+imzasız mesaj gönderiyordu ve yeni katman bu mesajı doğru biçimde reddetti. Test, imzalı mesaj
+kullanacak biçimde güncellendikten sonra başarılı olmuştur.
+
+### X.7.3 Gerçek donanımda doğrulama ve maliyet
+
+Firmware 1.4.0 gerçek karta yüklenmiş ve 10 dakika boyunca izlenmiştir. Kart her örnekte
+çevrimiçi kalmış, hiç kopmamış ve ölçüm turlarının tamamı (200/200) ulaşmıştır. Karttan gelen
+777 mesajın imzası, sunucudaki uygulamadan bağımsız bir doğrulamayla bayt bayt eşleşmiştir.
+Kart yeniden başlatıldığında sayaç kaldığı yerden geri gitmemiş, saklanan sınırdan (1000) devam
+etmiştir. Yükleme öncesinde kartta bulunan imzasız eski sürümün mesajları reddedilmiş ve sel
+koruması sayesinde yalnızca iki olay ile bir e-posta üretilmiştir.
+
+**Tablo X.7** İmza katmanının maliyeti
+
+| Ölçüt | Firmware 1.3.0 | Firmware 1.4.0 | Fark |
+|---|---|---|---|
+| Flash kullanımı | 891 878 B | 897 686 B | +5,8 KB |
+| Statik RAM | 55 220 B | 55 428 B | +208 B |
+| Çalışırken boş bellek | 92 032–92 112 B | 91 068–91 416 B | ≈ −0,7 KB |
+| Kartta imza süresi | — | ort. ~380 µs/mesaj | — |
+| Mesaj boyu | ort. 68 B | ort. 154 B | +86 B |
+| Sunucuda doğrulama | — | 5,7 µs/mesaj | — |
+
+Her 3 saniyelik turda üç mesaj imzalandığından imza işlemi işlemci zamanının yaklaşık %0,04'ünü kullanır; ihmal edilebilir düzeydedir.
+Sunucudaki doğrulama süresi, sistemin daha önce ölçülen kapasite sınırının (~70 mesaj/sn) çok
+altındadır.
+
+## X.8 Sınırlılıklar ve gelecek çalışmalar
+
+- **Fiziksel olarak ele geçirilen düğüm.** Kartı ele geçirip flash bellekten imza anahtarını da
+  okuyan bir saldırgan, fiziksel olarak *makul* sahte değerler (örneğin sürekli temiz hava)
+  imzalayıp gönderebilir; bu durum tespit edilemez. Çözüm olarak ESP32'nin flash şifreleme ve
+  Secure Boot özellikleri ile aynı odada bağımsız ikinci bir sensörle çapraz doğrulama
+  önerilmektedir.
+- **Ağ nöbetçisinin görünürlüğü.** Nöbetçi yalnızca bulunduğu bilgisayara gelen ve yayın
+  paketlerini görür; kablosuz ağda başka iki cihaz arasındaki tek-hedefli ARP zehirlemesi
+  görünmez. Telefonlar MAC adresini ağa göre rastgeleleştirebildiğinden aynı cihaz başka bir ağda
+  "yeni" sayılabilir.
+- **Nöbetçi mesajları imzasızdır;** ayrı bir hesap ve erişim listesiyle korunur. İmza katmanının
+  nöbetçiye de uygulanması planlanmaktadır.
+- **Sayaç kalıcılığı.** Sunucu, kabul ettiği son sayacı en fazla 1 saniye gecikmeyle diske yazar;
+  sunucu tam o anda çökerse son 1 saniyelik mesajlar bir kez tekrar oynatılabilir (zaman
+  damgası penceresiyle sınırlı).
+- **Yük testi.** Ölçeklenebilirlik testi (T19) imzalı sürümle yeniden çalıştırılmamıştır;
+  ölçülen doğrulama maliyeti nedeniyle sonucun belirgin değişmesi beklenmemektedir.
+
+## X.9 Sonuç
+
+Siber-fiziksel katman, fiziksel sensör olaylarını ağ olaylarıyla ilişkilendirerek tek başına
+belirsiz olan iki olaydan kritik bir sızma alarmı üretmekte, sensör mesajlarının kaynağını ve
+tazeliğini kriptografik olarak doğrulamakta ve imzası geçerli olsa bile fiziksel olarak olanaksız
+ölçümleri işaretlemektedir. Tüm tespitler MITRE ATT&CK kimlikleriyle raporlanmaktadır. Gerçek
+donanım üzerindeki doğrulama, katmanın kararlılığı bozmadan (10 dakikada kopma 0) ve düşük
+maliyetle (mesaj başına ~380 µs, +5,8 KB flash) çalıştığını göstermiştir. Sahte ölçüm saldırıları
+40 ms'nin altında tespit edilmiş ve hiçbiri karar mekanizmasına girememiştir.

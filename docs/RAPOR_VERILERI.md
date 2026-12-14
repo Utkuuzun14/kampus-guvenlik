@@ -18,6 +18,10 @@ Derleme tarihi: 12 Ekim 2026. Ölçümler `scripts/olcum.py` ile alındı.
 11. Cihaz sağlığı (2 Aralık 2026 eki)
 12. Ölçeklenebilirlik: yük testi T19 (2 Aralık 2026 eki)
 13. Güvenlik sertleştirmesi (12 Aralık 2026 eki)
+14. Siber-fiziksel katman: ağ nöbetçisi ve fiziksel sızma (13 Aralık 2026 eki)
+15. Mesaj bütünlüğü ve sahte veri tespiti (14 Aralık 2026 eki)
+
+Raporun siber-fiziksel bölümünün metni: `docs/RAPOR_SIBER_FIZIKSEL.md`.
 
 ---
 
@@ -1108,3 +1112,69 @@ muaf: 3 dk 31 sn arayla iki sızma iki ayrı e-posta üretti.
 ölçüm turu ve 120/120 sağlık mesajı (kayıp yok); kartın boş belleği 92 072–92 092 B (sabit);
 ağ tarafında yanlış alarm 0; nöbetçi süreci belleğinde artış yok. Ayrıntı: TEST_SONUCLARI.md. Ayrıntı:
 TEST_SONUCLARI.md "Ağ nöbetçisi — gerçek deneme".
+
+---
+
+## 15. Mesaj bütünlüğü ve sahte veri tespiti (14 Aralık 2026 eki)
+
+Sorun: TLS kanalı korur ama mesajın kaynağını korumaz. Düğüm hesabının parolası ele geçince
+saldırgan o düğüm adına "duman yok" yayınlayabiliyor ya da yakaladığı gerçek bir mesajı yeniden
+gönderebiliyordu. Ayrıntı: GUVENLIK.md §4.4, SOZLESMELER.md §3.1, §4.2, §4.3.
+
+| Parça | Ne eklendi |
+|---|---|
+| Firmware 1.4.0 | Her mesaj (LWT dahil) `HMAC-SHA256(düğüm anahtarı, konu + "\n" + gövde)` ile imzalı (mbedTLS); gövde sayaç ve zamanı içerir. Sayaç NVS'de üst sınırla saklanır: 1000 yayında bir yazma, açılışta sınırdan devam (geri gitmez) |
+| Anahtar yönetimi | Ana anahtar yalnızca sunucuda (`backend/.env`); düğüm anahtarı `HMAC(ana, "kampus-imza-v1|" + düğüm)`. Bir kartın flash'ı okunsa bile başka düğüm adına imza atılamaz |
+| Backend | Sabit zamanlı karşılaştırma; sayaç ≤ son kabul edilen → tekrar oynatma; zaman ±600 sn; LWT yalnızca "online" mesajında bildirilen sayaçla bir kez; reddedilen mesaj kural motoruna ve geçmişe girmez; düğüm bazında "imza zorunlu" (varsayılan açık); son sayaç veritabanında kalıcı |
+| Olaylar ve ATT&CK for ICS | `imza_yok`, `imza_gecersiz` → yüksek, T0856 Spoof Reporting Message; `tekrar_oynatma` → yüksek, T0830 Adversary-in-the-Middle; `supheli_veri` → orta, T0856 (olası). Aynı düğüm + tür için 30 sn'de bir olay (sel koruması) |
+| Fiziksel tutarlılık | ADC (0–4095) dışı; bir örnekte > 1650 düşüş; 21 örnek aynı değer (4095 hariç). Alarmı bastırmaz, ayrı olay |
+| Saldırı demosu | `scripts/saldiri_demo.py`: yalnızca yerel broker, test hesabı; 5 senaryo, tepki süresi ölçülür |
+| Panel | "Siber-Fiziksel" bölümü: ağ, sızma, imza/tekrar retleri ve şüpheli veri tek zaman çizelgesinde, ATT&CK rozetleriyle; düğüm başına bütünlük sayaçları |
+
+### Eşiklerin gerçek veriden türetilmesi (`results/tutarlilik_esikleri.md`)
+
+| Veri | Okuma | Gözlem |
+|---|---|---|
+| 60 dk temiz hava (13.12.2026) | 1192 | 165…209, std 5,5; ardışık fark en çok 12; aynı değer en uzun 7 örnek |
+| Bütan gazı testi (23.11.2026) | 752 | bir örnekte en büyük artış **+2845**, en büyük düşüş **−1085** |
+
+Eşikler: düşüş > 1085 × 1,5 ≈ **1650**; donma 7 × 3 = **21** örnek; artış sınırı **yok** (gerçek gaz
+tam ölçeğin %69'unu tek örnekte geçti). İki veri kümesinde de yanlış pozitif 0.
+
+### Saldırı demosu (yayın → panel WebSocket'i, T26 tam çalıştırma)
+
+| Senaryo | Tepki | Süre |
+|---|---|---|
+| (a) İmzasız sahte duman=0 | `imza_yok` yüksek, T0856; değer geçmişe girmedi | 22 ms |
+| (b) Yanlış anahtarla imzalı duman=0 | `imza_gecersiz` yüksek, T0856 | 10 ms |
+| (c) Gerçek mesajın tekrar oynatılması | `tekrar_oynatma` yüksek, T0830; kayıt sayısı artmadı | 12 ms |
+| (d1) 3300 → 120 tek örnekte | `supheli_veri` orta, T0856; normale dönüş olayı da oluştu | 18 ms |
+| (d2) duman=5000 | `supheli_veri` orta, T0856; eşik alarmı da oluştu | 36 ms |
+
+### Testler
+
+T24 (imza/tekrar) 24/24, T25 (tutarlılık) 15/15, T26 (demo) 8/8. Tam çalıştırma T1–T12, T17–T18,
+T20–T26: **22/22**. İlk çalıştırmada T6 düştü (test imzasız mesaj kullanıyordu); düzeltildi.
+
+### Gerçek kart (firmware 1.4.0, 14.12.2026)
+
+| Ölçüt | Değer |
+|---|---|
+| 10 dk izleme | çevrimiçi 20/20, kopma 0, yeniden başlama 0, ölçüm turu 200/200 |
+| Bağımsız imza doğrulaması | 777/777 yayın (Python, bayt bayt) |
+| Yeniden başlatma | sayaç ~660'tan sonra 1000'den devam etti; ret yok |
+| Eski firmware (1.3.0, imzasız) | reddedildi; ~36 sn'de 2 olay, 1 e-posta (sel koruması) |
+| Flash / statik RAM | 897 686 B (+5,8 KB) / 55 428 B (+208 B) |
+| Boş bellek (çalışırken) | 91 068–91 416 B (≈ −0,7 KB) |
+| İmza süresi (kart) | ort. ~380 µs/mesaj, en çok 2,7 ms |
+| Mesaj boyu | 68 → 154 B (+86 B) |
+| Doğrulama (backend) | 5,7 µs/mesaj |
+
+### Sınırlılıklar
+- Kartı fiziksel olarak ele geçirip flash'tan imza anahtarını okuyan saldırgan, fiziksel olarak
+  *makul* sahte değerler imzalayabilir; bu tespit edilemez. Önlem: flash şifreleme + Secure Boot,
+  bağımsız ikinci sensörle çapraz kontrol.
+- Ağ nöbetçisi mesajları imzasız (ayrı hesap ve ACL ile korunur).
+- Backend sayacı ≤ 1 sn gecikmeyle diske yazar: çökme anındaki son ≤ 1 sn'lik mesajlar bir kez
+  tekrar oynatılabilir (zaman damgası penceresiyle sınırlı).
+- T19 yük testi imzalı sürümle yeniden çalıştırılmadı.
