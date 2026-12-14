@@ -42,6 +42,10 @@ export const SENSOR_AD = {
   arp_zehirleme: "Ağ nöbetçisi · ARP zehirleme",
   ag_taramasi: "Ağ nöbetçisi · ağ taraması",
   fiziksel_sizma: "Fiziksel sızma (hareket + yeni cihaz)",
+  imza_yok: "İmzasız mesaj reddedildi",
+  imza_gecersiz: "Geçersiz imza reddedildi",
+  tekrar_oynatma: "Tekrar oynatma reddedildi",
+  supheli_veri: "Şüpheli veri (fiziksel tutarsızlık)",
 };
 
 // Tablodaki kısa sensör adları
@@ -56,6 +60,29 @@ export const SENSOR_KISA = {
   arp_zehirleme: "Ağ",
   ag_taramasi: "Ağ",
   fiziksel_sizma: "Sızma",
+  imza_yok: "İmza",
+  imza_gecersiz: "İmza",
+  tekrar_oynatma: "Tekrar",
+  supheli_veri: "Şüpheli",
+};
+
+// Siber-Fiziksel bölümünün olay türleri ve kategorileri
+export const SIBER_KATEGORI = {
+  yeni_cihaz: "ag",
+  arp_zehirleme: "ag",
+  ag_taramasi: "ag",
+  fiziksel_sizma: "sizma",
+  imza_yok: "butunluk",
+  imza_gecersiz: "butunluk",
+  tekrar_oynatma: "butunluk",
+  supheli_veri: "supheli",
+};
+export const SIBER_KATEGORI_AD = {
+  hepsi: "Hepsi",
+  ag: "Ağ",
+  sizma: "Fiziksel sızma",
+  butunluk: "İmza / tekrar",
+  supheli: "Şüpheli veri",
 };
 
 // Bileşik (korelasyon) olayların sensör adları
@@ -89,6 +116,10 @@ export const KURAL_AD = {
   ag_yeni_cihaz: "Yeni cihaz",
   ag_arp: "ARP zehirleme",
   ag_tarama: "Ağ taraması",
+  butunluk: "Mesaj bütünlüğü",
+  tutarlilik_aralik: "Tutarlılık · aralık dışı",
+  tutarlilik_hiz: "Tutarlılık · olanaksız hız",
+  tutarlilik_donma: "Tutarlılık · donmuş sensör",
 };
 
 // Düğüm → harita konumu, açıya göre iki set. Koordinatlar o açının viewBox biriminde

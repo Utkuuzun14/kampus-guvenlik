@@ -16,10 +16,12 @@ import GirisEkrani from "./components/GirisEkrani";
 import Kullanicilar from "./components/Kullanicilar";
 import CihazSagligi from "./components/CihazSagligi";
 import AgKarti from "./components/AgKarti";
+import SiberFiziksel from "./components/SiberFiziksel";
 import useDugumler, { useDumanSerisi } from "./hooks/useDugumler";
 import { useMudahaleIstatistigi, olayGetir } from "./hooks/useOlayDurumu";
 import useCihazSagligi from "./hooks/useCihazSagligi";
 import useAg from "./hooks/useAg";
+import useButunluk from "./hooks/useButunluk";
 import useGuvenlikModu from "./hooks/useGuvenlikModu";
 import useOturum from "./hooks/useOturum";
 import { apiFetch, oturumDusur, wsAdresi, WS_YETKISIZ } from "./api";
@@ -61,6 +63,7 @@ function Panel({ kullanici, onCikis }) {
   const mod = useGuvenlikModu();
   const saglik = useCihazSagligi();
   const agDurumu = useAg();
+  const butunluk = useButunluk();
 
   // Detaydaki ilişkili olay bağlantısı: listede varsa oradan, yoksa API'den
   const iliskiliAc = async (id) => {
@@ -266,6 +269,9 @@ function Panel({ kullanici, onCikis }) {
   const dumanSon60 = dumanSeri.filter((o) => simdiSn - o.zaman <= 60);
 
   const tehdit = tehditHesapla(kaynak, simdiSn);
+  // Siber-fiziksel çizelge: canlı liste (WS) + geniş liste birleşik, yeni → eski
+  const siberOlaylar = [...new Map([...analitik, ...olaylar].map((o) => [o.id, o])).values()]
+    .sort((a, b) => b.zaman - a.zaman || b.id - a.id);
   const bant = bantOlayi(acikAlarmlar);
 
   // Broker ışığı: backend'in MQTT bağlantısı (/api/saglik); tek düğümün kopması etkilemez
@@ -344,6 +350,10 @@ function Panel({ kullanici, onCikis }) {
           simdiSn={simdiSn} />
 
         <AgKarti ag={agDurumu.ag} simdiSn={simdiSn} />
+
+        <SiberFiziksel olaylar={siberOlaylar} butunluk={butunluk.liste} konumlar={konumlar}
+          admin={admin} simdi={simdi} onDetay={setSeciliOlay}
+          onButunlukYenile={butunluk.yenile} />
 
         <section id="analitik" className="satir-2">
           <IsiHaritasi olaylar={analitik} simdiSn={simdiSn} limit={ANALITIK_LIMIT} />

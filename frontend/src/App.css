@@ -2095,3 +2095,91 @@ a:focus-visible {
   .ag-cihaz { grid-template-columns: 1fr auto; }
   .ag-cihaz .soluk { grid-column: 1; }
 }
+
+/* ---------- Siber-Fiziksel ---------- */
+
+.sf-izgara {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.sf-imza-kart, .sf-kapsam, .sf-cizelge {
+  display: flex; flex-direction: column; gap: 12px; padding: 18px; min-width: 0;
+}
+.sf-tablo-sar { overflow-x: auto; }
+.sf-tablo { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sf-tablo th, .sf-tablo td {
+  padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--kenar-ince);
+}
+.sf-tablo th:first-child { text-align: left; }
+.sf-tablo thead th { color: var(--metin-soluk); font-weight: 500; font-size: 12px; }
+.sf-tablo tbody th { font-weight: 500; display: flex; align-items: center; gap: 8px; }
+.sf-tablo td.vurgulu { color: var(--uyari); }
+.sf-tablo td.tehlike { color: var(--sev-kritik); font-weight: 600; }
+.sf-zorunlu { font-size: 11px; color: var(--ok); }
+.sf-zorunlu.kapali { color: var(--uyari); }
+.sf-sifirla {
+  padding: 3px 8px; font-size: 11px; color: var(--metin-ikincil); background: transparent;
+  border: 1px solid var(--kenar-belirgin); border-radius: 6px; cursor: pointer; white-space: nowrap;
+}
+.sf-sifirla:hover { color: var(--metin); border-color: var(--vurgu); }
+
+.sf-teknikler { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sf-teknikler li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.sf-teknik-ad { font-size: 12px; color: var(--metin-ikincil); min-width: 0; overflow-wrap: anywhere; }
+
+.sf-filtreler { display: flex; flex-wrap: wrap; gap: 6px; }
+.sf-filtre {
+  padding: 4px 10px; font-size: 12px; color: var(--metin-soluk); background: transparent;
+  border: 1px solid var(--kenar-belirgin); border-radius: 999px; cursor: pointer;
+}
+.sf-filtre .mono { margin-left: 4px; color: var(--metin-sonuk); }
+.sf-filtre.secili { color: var(--zemin); background: var(--vurgu); border-color: var(--vurgu); }
+.sf-filtre.secili .mono { color: var(--zemin); }
+
+.sf-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sf-olay {
+  --sf-renk: var(--vurgu);
+  display: grid;
+  grid-template-columns: 88px 14px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 8px 0;
+  position: relative;
+}
+.sf-olay + .sf-olay { border-top: 1px solid var(--kenar-ince); }
+.sf-ag { --sf-renk: var(--sev-bilgi); }
+.sf-sizma { --sf-renk: var(--sev-kritik); }
+.sf-butunluk { --sf-renk: var(--sev-yuksek); }
+.sf-supheli { --sf-renk: var(--sev-orta); }
+.sf-zaman { font-size: 12px; color: var(--metin-soluk); padding-top: 2px; }
+.sf-nokta {
+  width: 10px; height: 10px; margin-top: 5px; border-radius: 50%;
+  background: var(--sf-renk); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sf-renk) 22%, transparent);
+}
+.sf-govde {
+  all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 3px; min-width: 0;
+}
+.sf-govde:focus-visible { outline: 2px solid var(--vurgu); outline-offset: 2px; }
+.sf-govde:hover .sf-baslik { color: var(--vurgu-acik); }
+.sf-ust { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sf-tur { font-size: 11px; font-weight: 600; color: var(--sf-renk); text-transform: uppercase; letter-spacing: 0.04em; }
+.sf-baslik { font-weight: 600; font-size: 14px; }
+.sf-ust .rozet { padding: 1px 8px; font-size: 11px; }
+.sf-mesaj { font-size: 13px; color: var(--metin-ikincil); overflow-wrap: anywhere; }
+.sf-alt { font-size: 11px; color: var(--metin-sonuk); }
+.sf-attack { padding-top: 2px; }
+
+@media (max-width: 899px) {
+  .sf-izgara { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .sf-olay { grid-template-columns: 14px minmax(0, 1fr); }
+  .sf-zaman { grid-column: 2; order: -1; padding: 0; }
+  .sf-nokta { grid-row: 1 / span 2; }
+  .sf-attack { grid-column: 2; }
+  .sf-tablo { font-size: 12px; }
+  .sf-tablo tbody th { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .sf-sifirla { white-space: normal; }
+  .sf-tablo th, .sf-tablo td { padding: 5px 4px; }
+}
