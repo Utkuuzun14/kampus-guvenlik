@@ -24,7 +24,15 @@ REM 2) Backend + panel (HTTPS)
 start "Backend ve Panel" cmd /k "cd /d %cd%\backend && venv\Scripts\activate && uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload --no-server-header --ssl-keyfile ..\guvenlik\sunucu.key --ssl-certfile ..\guvenlik\sunucu.crt"
 timeout /t 3 /nobreak >nul
 
-REM 3) Sahte veri uretec
+REM 3) Ag nobetcisi (pasif ARP/DHCP dinleme): yalnizca scripts\ag_nobetcisi.json varsa.
+REM Bilgisayar o dosyadaki alt agda degilse (or. okul agi) nobetci kendini durdurur.
+if exist scripts\ag_nobetcisi.json (
+    start "Ag Nobetcisi" cmd /k "cd /d %cd%\backend && venv\Scripts\activate && python ..\scripts\ag_nobetcisi.py"
+) else (
+    echo Ag nobetcisi atlandi: scripts\ag_nobetcisi.json yok ^(README, "Ag nobetcisi"^).
+)
+
+REM 4) Sahte veri uretec
 set DUGUMLER=%*
 if "%DUGUMLER%"=="" set DUGUMLER=dugum1,dugum2,dugum3
 REM cmd virgulu ayirici sayar: "dugum2 dugum3" gelirse birlestir
@@ -33,6 +41,7 @@ start "Sahte Veri" cmd /k "cd /d %cd%\backend && venv\Scripts\activate && python
 
 echo.
 echo Panel: https://localhost:8000
+echo Ag Nobetcisi penceresi "alt agda degil" hatasiyla kapandiysa bilgisayar baska agdadir.
 echo (Tarayici sertifika uyarisi veriyorsa: docs\GUVENLIK.md, "Tarayicinin CA'ya guvenmesi")
 echo.
 pause
