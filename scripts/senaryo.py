@@ -192,6 +192,13 @@ def main():
     arg = ap.parse_args()
     if arg.mod and arg.senaryo != "hareket":
         ap.error("--mod yalnızca hareket senaryosunda kullanılır")
+    surum = ortak.gercek_kart(arg.dugum)
+    if surum:
+        print(f"[senaryo] {arg.dugum} şu an gerçek kart olarak çevrimiçi (firmware {surum}). "
+              "Senaryo onun adına yayın yaparsa backend'deki imza sayacı ileri atılır ve kartın "
+              "sonraki mesajları 'tekrar oynatma' diye reddedilir. Sahte üretecin çalıştırdığı "
+              "bir düğüm seçin (ör. dugum2).")
+        return 1
 
     onceki_mod = token = None
     if arg.mod:

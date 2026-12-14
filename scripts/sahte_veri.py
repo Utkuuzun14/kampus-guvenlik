@@ -266,6 +266,16 @@ def main():
     if bilinmeyen or not secilen:
         ap.error(f"bilinmeyen düğüm: {', '.join(bilinmeyen) or '(boş)'}; seçenekler: {', '.join(PROFILLER)}")
 
+    for d in list(secilen):
+        surum = ortak.gercek_kart(d)
+        if surum:
+            print(f"[SAHTE] {d} atlandı: şu an gerçek kart olarak çevrimiçi (firmware {surum}); "
+                  "sahte üreteç onun adına yayın yapsa kartın mesajları 'tekrar oynatma' diye "
+                  "reddedilirdi.", flush=True)
+            secilen.remove(d)
+    if not secilen:
+        print("[SAHTE] Üretilecek düğüm kalmadı.", flush=True)
+        return
     if "dugum1" in secilen:
         print("[SAHTE] UYARI: dugum1 gerçek kartın adı. Sahte üreteç saat tabanlı (büyük) imza "
               "sayacı kullanır; sonra gerçek kart takılırsa backend onu 'tekrar oynatma' diye "

@@ -128,3 +128,31 @@ def imzali_lwt(dugum, konu):
 
 def json_yuk(veri):
     return json.dumps(veri, ensure_ascii=False)
+
+
+def gercek_kart(dugum, pencere_sn=90):
+    """
+    Düğüm şu an gerçek bir kart olarak çevrimiçi mi? Son `pencere_sn` içindeki sağlık
+    mesajının firmware sürümü (ör. "1.4.0") döner; sahte üreteçse ("sahte-...") ya da kayıt
+    yoksa None. Betikler gerçek kart adına yayın yapmamalı: saat tabanlı büyük imza sayacı
+    backend'deki sayacı ileri atar ve kartın sonraki tüm mesajları "tekrar oynatma" olur.
+    Veritabanı salt okunur açılır.
+    """
+    import sqlite3
+    import time
+    config, _ = _imza_modulleri()
+    yol = config.VERITABANI_YOLU
+    if not os.path.isabs(yol):
+        yol = os.path.join(KOK, "backend", yol)
+    try:
+        conn = sqlite3.connect(f"file:{yol}?mode=ro", uri=True)
+        try:
+            satir = conn.execute("SELECT surum, zaman FROM saglik_gecmis WHERE dugum = ? "
+                                 "ORDER BY id DESC LIMIT 1", (dugum,)).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+    if not satir or not satir[0] or satir[0].startswith("sahte"):
+        return None
+    return satir[0] if time.time() - (satir[1] or 0) <= pencere_sn else None

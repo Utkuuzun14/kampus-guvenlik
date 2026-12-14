@@ -132,8 +132,11 @@ Komutlar proje kökünden, backend venv aktifken çalıştırılır.
    `backend/.env`'de `SENARYO_KULLANICI` / `SENARYO_PAROLA` admin hesabı gerekir).
    Sunumdan sonra modu **Otomatik**'e geri al (saat 23:00–06:00 gece, hafta içi
    08:00–18:00 mesai, kalanı mesai dışı; "şu an: …" etiketi o anki modu gösterir).
-4. **Yangın:** haritada dugum1'e tıkla (gösterge "MQ-2 · dugum1"), sonra
-   `python scripts/senaryo.py yangin dugum1`
+4. **Yangın:** haritada dugum2'ye tıkla (gösterge "MQ-2 · dugum2"), sonra
+   `python scripts/senaryo.py yangin dugum2`
+   (Gerçek kart takılı değilse dugum1 de olur. Kart takılıyken senaryo dugum1'i **reddeder**:
+   betik kart adına imzalı yayın yapsa backend'in imza sayacı ileri atılır ve kartın sonraki
+   mesajları "tekrar oynatma" olur. Sahte üreteç de çevrimiçi gerçek kartın düğümünü atlar.)
    → duman 30 sn'de kademeli yükselip eşiği (1800) aşar, 3 sn sonra alev = kritik.
    Duman ve alev 10 sn içinde geldiği için korelasyon kuralı **YANGIN TEYİTLİ**
    bileşik olayını üretir: alarm bandında "● YANGIN TEYİTLİ", tehdit seviyesi
