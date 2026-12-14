@@ -1,6 +1,6 @@
 # Proje İlerleme Notu
 
-Son güncelleme: 13 Aralık 2026
+Son güncelleme: 14 Aralık 2026
 
 Proje yönü (danışman onayı, Aralık 2026): **Sistem Odaları için Siber-Fiziksel Güvenlik
 Nöbetçisi.** Fiziksel sensör olayları (hareket, duman, alev) ağ olaylarıyla ilişkilendirilir;
@@ -36,7 +36,23 @@ Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri
 | 02.12.2026 | Cihaz sağlığı (RSSI, bellek, uptime; firmware + backend + panel, T20) |
 | 11.12.2026 | Ölçeklenebilirlik yük testi (T19) |
 | 12.12.2026 | Güvenlik sertleştirmesi: MQTT TLS, düğüm başına hesap + ACL, HTTPS, HttpOnly oturum; firmware 1.3.0 gerçek kartta doğrulandı |
+| 14.12.2026 | **Mesaj bütünlüğü ve sahte veri tespiti:** firmware 1.4.0 (HMAC-SHA256 imza + NVS'de monoton sayaç), backend doğrulama ve tekrar oynatma reddi (ATT&CK for ICS T0856/T0830), gerçek veriden türetilen fiziksel tutarlılık kuralları ("şüpheli veri"), `scripts/saldiri_demo.py`, panelde "Siber-Fiziksel" bölümü, T24–T26 |
 | 13.12.2026 | **Siber-fiziksel katman:** ağ nöbetçisi (yeni cihaz, ARP zehirleme, ağ taraması), fiziksel sızma korelasyonu, MITRE ATT&CK eşlemesi, panelde "Ağ" kartı; gerçek denemeler (fiziksel sızma alarmı 38–48 ms) ve 60 dk kararlılık izlemesi |
+
+## 14 Aralık 2026 oturumu: sonuçlar
+
+- **İmza:** her mesaj (LWT dahil) `HMAC-SHA256(düğüm anahtarı, konu + "
+" + gövde)`; gövde sayaç
+  ve zamanı içerir. Anahtar düğüme özel (sunucudaki ana anahtardan türetilir), hiçbir anahtar
+  ekrana yazılmaz ve commit edilmez. Sayaç kartta NVS'de (1000 yayında bir yazma), backend'de
+  `imza_sayaclari` tablosunda kalıcı.
+- **Red:** imzasız / yanlış imzalı → `imza_yok` / `imza_gecersiz` (yüksek, T0856); tekrar →
+  `tekrar_oynatma` (yüksek, T0830). Kural motoruna ve geçmişe girmez; 30 sn'de bir olay.
+- **Şüpheli veri:** ADC dışı, bir örnekte > 1650 düşüş, 21 örnek donma (gerçek veriden; artış
+  sınırı yok çünkü gerçek gaz tek örnekte +2845 yaptı). Alarmı bastırmaz.
+- **Saldırı demosu:** 5 senaryo, panele tepki 6–30 ms. Yalnızca yerel broker, test hesabı.
+- **Testler:** T24 24/24, T25 15/15, T26 8/8; T1–T26 tam çalıştırma `docs/TEST_SONUCLARI.md`.
+- **Bekleyen:** kart takılıyken 1.4.0'ı yükleyip 10 dk gerçek doğrulama (adım 7).
 
 ## 13 Aralık 2026 oturumu: sonuçlar
 
@@ -52,6 +68,9 @@ Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri
   deposuna bağlı kontrolü, öğrenme modunun zaten bağlı cihazları kaçırması.
 
 ## Sıradaki adımlar
+
+- [ ] **Firmware 1.4.0'ı karta yükle** (kart takılıyken): imzalı mesajların geldiğini, 10 dk
+      kopmasız çalıştığını doğrula; kartta imza süresi ve bellek ölçümü.
 
 - [ ] **Rapor:** `docs/RAPOR_VERILERI.md` §14 ve `docs/TEST_SONUCLARI.md`'deki yeni verilerle
       raporun siber-fiziksel bölümünü yazmak (mimari şemasına ağ nöbetçisi, ATT&CK tablosu,

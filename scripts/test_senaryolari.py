@@ -1,5 +1,5 @@
 """
-Test senaryoları scripti (rapor Tablo 6, T1-T12, T17-T18, T20-T23; T13-T16 elle donanım testi).
+Test senaryoları scripti (rapor Tablo 6, T1-T12, T17-T18, T20-T26; T13-T16 elle donanım testi).
 Her senaryo için broker'a kontrollü mesaj gönderir, backend'in olayı doğru
 işleyip işlemediğini API üzerinden doğrular. T6 (e-posta) gerçek mail
 göndermez: SMTP taklit edilir, MQTT işleyicisi süreç içinde çağrılır.
@@ -22,6 +22,9 @@ T20, cihaz sağlığını doğrular: kayıt, REST uçları, WS "saglik", bozuk m
 hızı, kopma sayısı ve zayıf sinyal kuralı. T21 (test_guvenlik.py) TLS, ACL, HTTPS ve
 oturum güvenliğini doğrular. T22/T23 (test_ag_canli.py) ağ nöbetçisi olaylarını ve
 fiziksel sızma korelasyonunu simüle olaylarla doğrular (ağa paket gönderilmez).
+T24-T26 (test_butunluk.py) mesaj imzasını ve tekrar oynatma reddini, fiziksel tutarlılığı
+(şüpheli veri) ve scripts/saldiri_demo.py'yi uçtan uca doğrular. Test yayınları firmware
+1.4.0 gibi imzalıdır (ortak.imzali).
 API korumalı olduğundan script başta veritabani modülüyle rastgele adlı ve
 parolalı geçici bir admin ve operatör oluşturup giriş yapar; istekler varsayılan
 olarak admin token'ıyla, T9/T12'deki durum geçişleri operatör token'ıyla yapılır.
@@ -341,8 +344,10 @@ def test_bildirim():
 
     def mesaj_isle(sensor, deger):
         """Mesajı işler, dinleyicinin ne kadar beklediğini döndürür."""
-        msg = SimpleNamespace(topic=f"kampus/guvenlik/{dugum}/{sensor}",
-                              payload=json.dumps({"deger": deger, "zaman": int(time.time())}).encode())
+        konu = f"kampus/guvenlik/{dugum}/{sensor}"
+        # firmware 1.4.0 gibi imzalı (imzasız mesaj artık kurala girmez, bkz. T24)
+        msg = SimpleNamespace(topic=konu, dup=0, payload=ortak.imzali(
+            dugum, konu, {"deger": deger, "zaman": int(time.time())}))
         bas = time.perf_counter()
         mqtt_dinleyici._on_message(mock.Mock(), None, msg)
         sure = time.perf_counter() - bas
@@ -1315,13 +1320,18 @@ def testleri_calistir(client, baslangic, oturum):
     sonuclar.append(("T23", "Fiziksel sızma korelasyonu",
                      test_ag_canli.test_fiziksel_sizma(client)))
     sonuclar.append(("T22", "Ağ olayları + ATT&CK (simüle)", test_ag_canli.test_ag_olaylari()))
+    # Mesaj bütünlüğü ve fiziksel tutarlılık (scripts/test_butunluk.py)
+    import test_butunluk
+    sonuclar.append(("T24", "İmza + tekrar oynatma", test_butunluk.test_imza(client, oturum)))
+    sonuclar.append(("T25", "Fiziksel tutarlılık", test_butunluk.test_tutarlilik(client)))
+    sonuclar.append(("T26", "Saldırı demosu uçtan uca", test_butunluk.test_saldiri_demo()))
 
     # Özet
     print("\n" + "=" * 60)
     print("ÖZET")
     print("=" * 60)
     sira = ["T1", "T2", "T2b", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12",
-            "T17", "T18", "T20", "T21", "T22", "T23"]
+            "T17", "T18", "T20", "T21", "T22", "T23", "T24", "T25", "T26"]
     for no, ad, sonuc in sorted(sonuclar, key=lambda x: sira.index(x[0])):
         if sonuc is True:
             durum = "BAŞARILI"

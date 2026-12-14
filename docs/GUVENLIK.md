@@ -1,6 +1,7 @@
 # Güvenlik
 
-Son güncelleme: 12 Aralık 2026. Otomatik doğrulama: T21 (`scripts/test_guvenlik.py`).
+Son güncelleme: 14 Aralık 2026. Otomatik doğrulama: T21 (`scripts/test_guvenlik.py`), T24–T26
+(`scripts/test_butunluk.py`).
 
 ## 1. Korunan varlıklar ve güven sınırları
 
@@ -28,7 +29,8 @@ Son güncelleme: 12 Aralık 2026. Otomatik doğrulama: T21 (`scripts/test_guvenl
 | Aynı Wi-Fi'de araya giren | Sahte broker, veri değiştirme | ARP/mDNS yanıltma | Kart CA'yı ve sunucu adını doğrular (§4.1) |
 | Aynı Wi-Fi'de araya giren / tarayan / izinsiz cihaz takan | Ağda konumlanma, keşif | ARP zehirleme, ARP taraması, yeni cihaz | Ağ nöbetçisi pasif tespit eder (T1557.002, T1018, T1200); hareketle birlikteyse "fiziksel sızma" (SOZLESMELER §4.1) |
 | Ağ nöbetçisi hesabını (`ag`) ele geçiren | Sahte ağ alarmı, gerçek alarmı bastırma | Laptoptan parola okuma | ACL: yalnızca `kampus/guvenlik/ag/#`; düğüm olayı uyduramaz (backend `ag/hareket` vb. konuları yok sayar), alanlar backend'de doğrulanır |
-| Düğümü ele geçiren (fiziksel erişim) | Diğer düğümler adına yayın, backend'i düşürme | Flash'tan parola okuma | Düğüm başına hesap, ACL, sabit istemci kimliği (§4.2) |
+| Düğümü ele geçiren (fiziksel erişim) | Diğer düğümler adına yayın, backend'i düşürme | Flash'tan parola okuma | Düğüm başına hesap, ACL, sabit istemci kimliği (§4.2); düğüme özel imza anahtarı: başka düğüm adına imza atılamaz (§4.4) |
+| Düğümü ele geçiren / düğüm hesabının parolasını öğrenen | Kendi adına sahte ölçüm ("duman=0"), yakalanmış mesajı yeniden gönderme | Flash ya da hesap parolası | İmza + monoton sayaç (§4.4); fiziksel tutarlılık denetimi (SOZLESMELER §4.3) |
 | Ağdaki yetkisiz istemci | Sahte alarm, dinleme | Anonim ya da sızmış ortak parola | Anonim kapalı, ortak hesap kaldırıldı (§4.2) |
 | Kötü niyetli web sitesi | Operatörün oturumuyla işlem | CSRF, siteler arası WebSocket, DNS rebinding | SameSite=Strict, Origin ve Host denetimi (§4.3) |
 | Panele betik enjekte eden | Oturum çalma | XSS | Token JavaScript'e görünmez, sıkı CSP (§4.3) |
@@ -102,9 +104,39 @@ Kapsam dışı: sunucu bilgisayarda yönetici yetkisi olan saldırgan, Wi-Fi sin
 - **HSTS varsayılan kapalı:** HSTS tüm portları kapsar; `localhost` için açılsa bu bilgisayardaki
   diğer `http://localhost` projeleri açılmaz olurdu. Gerçek alan adında `HSTS_AKTIF=true`.
 
+### 4.4 Mesaj bütünlüğü ve sahte veri tespiti (14.12.2026)
+
+TLS kanalı korur ama **mesajın kaynağını** korumaz: düğüm hesabının parolası (flash'tan ya da
+başka yoldan) ele geçince saldırgan o düğüm adına istediğini yayınlayabiliyordu; broker ve
+backend bunu gerçek ölçümden ayıramıyordu. Bu katman iki savunma ekler:
+
+- **İmza + sayaç** (firmware 1.4.0, `backend/app/butunluk.py`, ayrıntı SOZLESMELER §3.1): her
+  mesaj `HMAC-SHA256(düğüm anahtarı, konu + "
+" + gövde)` ile imzalanır; gövde sayaç ve
+  zamanı içerir. Backend imzayı sabit zamanlı karşılaştırır, sayacı son kabul edilenden büyük
+  değilse tekrar oynatma sayar. İmzasız, yanlış imzalı ya da tekrar oynatılan mesaj kural
+  motoruna ve geçmişe **girmez**; yerine yüksek seviyeli güvenlik olayı yazılır
+  (ATT&CK for ICS T0856 / T0830). Olay seli: aynı düğüm + tür için 30 sn'de bir olay, aradaki
+  retler sayılır.
+- **Anahtarlar:** ana anahtar yalnızca `backend/.env`'de (`IMZA_ANA_ANAHTAR`); karta yalnızca
+  kendi türetilmiş anahtarı yazılır (`gizli.h`, gitignore). `scripts/guvenlik_kur.py` üretir,
+  hiçbir anahtarı ekrana yazmaz. `--imza-yenile` ana anahtarı değiştirir (tüm kartlar yeniden
+  yüklenir). MQTT parolasından bağımsızdır: hesap parolası sızsa da imza atılamaz.
+- **Sayaç kalıcılığı:** kartta NVS'de üst sınır (1000 yayında bir yazma, ~16 dk; ani güç
+  kesilmesinde de geri gitmez); backend'de `imza_sayaclari` tablosu (≤ 1 sn gecikme).
+  Kartın NVS'i silinirse kart "tekrar oynatma" ile reddedilir: panelde Siber-Fiziksel >
+  **Sayacı sıfırla** (yalnızca admin, `DELETE /api/butunluk/{dugum}/sayac`).
+- **Geçiş dönemi:** `IMZA_ZORUNLU_<DUGUM>=false` ile o düğümün imzasız mesajı kabul edilir
+  (sayılır, panelde "isteğe bağlı"); varsayılan her düğümde zorunlu.
+- **Fiziksel tutarlılık** (SOZLESMELER §4.3): imzası doğru ama fiziksel olarak olanaksız ölçüm
+  (ADC dışı, MQ-2'nin yapamayacağı hızda düşüş, donmuş değer) ayrı "şüpheli veri" olayı üretir,
+  alarmı bastırmaz. Eşikler gerçek kart verisinden türetildi (`results/tutarlilik_esikleri.md`).
+
 ## 5. Doğrulama
 
 T1–T12, T17, T18, T20 ve T21 bu yapılandırmayla çalıştırıldı: **17/17** (T21: 32/32 kontrol).
+14.12.2026, imza katmanıyla: T1–T12, T17–T18, T20–T26 **22/22** (T24 24/24, T25 15/15, T26 8/8;
+saldırı demosunda panele tepki 10–36 ms). Ayrıntı: `docs/TEST_SONUCLARI.md`, `results/saldiri_demo.md`.
 Veritabanı kopyası kullanıldı, e-posta kapalıydı.
 
 **Trafik karşılaştırması** (aynı bağlantı ve tek ölçüm, araya giren kayıt vekili):
@@ -192,7 +224,9 @@ Git'e girmeyenler: `guvenlik/`, `backend/.env`, `firmware/include/gizli.h`, `ca_
 | Risk | Etki | Olası önlem |
 |---|---|---|
 | Karta fiziksel erişimle flash'tan Wi-Fi ve `dugum1` parolası okunabilir | ACL sayesinde etki tek düğümle sınırlı; Wi-Fi parolası açığa çıkar | Flash şifreleme + Secure Boot |
-| Ele geçirilen düğüm kendi adına sahte ölçüm yollayabilir | O bölgede yanlış/eksik alarm | Çapraz sensör kontrolü, fiziksel koruma |
+| Ele geçirilen düğüm kendi adına sahte ölçüm yollayabilir | O bölgede yanlış/eksik alarm | **Kısmen azaltıldı (14.12.2026, §4.4):** yalnızca MQTT parolasını bilen saldırgan artık imzasız/yanlış imzalı veri ya da yakalanmış mesajın tekrarını gönderemez (red + T0856/T0830 olayı); fiziksel olarak olanaksız değerler "şüpheli veri" olur. **Kalan:** kartı fiziksel olarak ele geçirip flash'tan imza anahtarını da okuyan saldırgan, fiziksel olarak *makul* sahte değerler (ör. sürekli temiz hava ≈ 180) imzalayıp gönderebilir; bu tespit edilemez. Önlem: flash şifreleme + Secure Boot (anahtar okunamaz), aynı odada ikinci bağımsız sensörle çapraz kontrol |
+| Ağ nöbetçisi (`ag`) mesajları imzasız | `ag` parolası çalınırsa sahte ağ olayı | Nöbetçiye de imza; ACL ve alan doğrulaması şimdilik tek önlem |
+| Backend sayaç tablosu ≤ 1 sn gecikmeyle yazılır | Backend çökerse son ≤ 1 sn'lik mesajlar bir kez tekrar oynatılabilir (zaman damgası ±600 sn ile sınırlı) | Her mesajda yazmak (yazma yükü 2 katı) |
 | NTP yoksa kart sertifika tarihini denetlemeden bağlanır (CA ve ad yine denetlenir) | Süresi dolmuş sunucu anahtarı kullanılabilir | Saat olmadan bağlanmamak (NTP'siz ağda sistem durur) |
 | JWT sunucuda iptal edilemez: çıkış çerezi siler ama kopyalanmış token 8 saate kadar geçerli; parola değişimi eski token'ı düşürmez | Çalınmış oturum | Kullanıcı başına oturum sürümü. Hesabı pasif yapmak hemen etkilidir |
 | Aynı bilgisayardaki 1883 ve SQLite şifresiz | Yalnızca o bilgisayara girmiş saldırgan | Disk şifreleme (BitLocker) |
