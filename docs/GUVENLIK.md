@@ -166,6 +166,11 @@ enjekte edilen satır içi betiği CSP engelledi.
 | Flash | 757 550 B (%57,8) | 891 878 B (%68,0) | +134 KB |
 | RAM (statik) | 54 200 B (%16,5) | 55 220 B (%16,9) | +1 KB |
 
+**Firmware 1.4.0 (imza, 14.12.2026, gerçek kart):** flash 897 686 B (+5,8 KB), statik RAM
+55 428 B (+208 B), çalışırken boş bellek ≈ −0,7 KB; kartta imza ort. ~380 µs/mesaj, mesaj +86 B.
+10 dk'da kopma 0, 777/777 imza bağımsız olarak doğrulandı, yeniden başlatmada sayaç geri gitmedi.
+Ayrıntı: `docs/TEST_SONUCLARI.md` "Firmware 1.4.0 — gerçek kart doğrulaması".
+
 **Yönetici adımı** (12.12.2026): `scripts/yonetici_guvenlik.ps1` çalıştırıldı. Güvenlik duvarında
 yalnızca `Mosquitto 8883 (TLS)` kaldı (yerel alt ağ), eski servis devre dışı, eski parola dosyası
 silindi; broker yeniden başlatılınca kart 5 sn'de TLS ile yeniden bağlandı.

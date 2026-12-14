@@ -52,7 +52,8 @@ Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri
   sınırı yok çünkü gerçek gaz tek örnekte +2845 yaptı). Alarmı bastırmaz.
 - **Saldırı demosu:** 5 senaryo, panele tepki 6–30 ms. Yalnızca yerel broker, test hesabı.
 - **Testler:** T24 24/24, T25 15/15, T26 8/8; T1–T26 tam çalıştırma `docs/TEST_SONUCLARI.md`.
-- **Bekleyen:** kart takılıyken 1.4.0'ı yükleyip 10 dk gerçek doğrulama (adım 7).
+- **Gerçek kart (1.4.0):** 10 dk kopma 0, 200/200 tur, 777/777 imza bağımsız doğrulandı, yeniden
+  başlatmada sayaç 1000'den devam etti; eski 1.3.0'ın imzasız mesajları reddedildi (2 olay, 1 mail).
 
 ## 13 Aralık 2026 oturumu: sonuçlar
 
@@ -69,8 +70,8 @@ Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri
 
 ## Sıradaki adımlar
 
-- [ ] **Firmware 1.4.0'ı karta yükle** (kart takılıyken): imzalı mesajların geldiğini, 10 dk
-      kopmasız çalıştığını doğrula; kartta imza süresi ve bellek ölçümü.
+- [x] **Firmware 1.4.0 karta yüklendi** (14.12.2026): 10 dk kopma 0, 777/777 imza doğrulandı,
+      yeniden başlatmada sayaç geri gitmedi, imza ~380 µs/mesaj.
 
 - [ ] **Rapor:** `docs/RAPOR_VERILERI.md` §14 ve `docs/TEST_SONUCLARI.md`'deki yeni verilerle
       raporun siber-fiziksel bölümünü yazmak (mimari şemasına ağ nöbetçisi, ATT&CK tablosu,

@@ -323,3 +323,30 @@ yalnızca okur (API + veritabanı), 30 sn'de bir örnek alır. Ham veri `results
 
 Pencerede yalnızca 21 hareket olayı (orta, mesai dışı) var; bunlar PIR'ın gerçek tetiklenmeleri.
 
+## Firmware 1.4.0 — gerçek kart doğrulaması (14 Aralık 2026, 15:19–15:34)
+
+Kart `dugum1` (ESP32-S2, sensörler takılı), bilgisayarla aynı telefon erişim noktasında (okul ağı
+değil), broker bu bilgisayarda, TLS 8883. Yükleme: `pio run -t upload` (898 048 B, hash doğrulandı).
+
+| Kontrol | Sonuç |
+|---|---|
+| Yüklemeden önce takılı 1.3.0 (imzasız) | Mesajları `imza_yok` ile **reddedildi**; taşkın koruması: ~36 sn'de 2 olay (`+6 ret`), 1 gerçek e-posta (5 dk mail beklemesi ikincisini engelledi) |
+| 1.4.0 imzalı mesajlar | Backend hepsini kabul etti, 1.4.0'dan hiç ret yok. Seri çıktıdaki **777 yayının 777'si** Python'da bağımsız hesaplanan imzayla bayt bayt eşleşti |
+| 10 dk izleme (`scripts/uzun_izleme.py --dakika 10 --ad imza_izleme`) | Kart 20/20 örnekte çevrimiçi, **kopma 0**, yeniden başlama 0, ölçüm turu 200/200/200, sağlık 20/20, RSSI −62…−50 dBm, şüpheli veri 0 (`results/imza_izleme_ozet.md`) |
+| Yeniden başlatma (donanım reseti) | Sayaç ~660'tan sonra açılışta **1000'den** devam etti (NVS sınırı), backend ret yok; NVS yazma çalışma başına 1, hata 0 |
+| İmzalı LWT, gerçek kopma | `offline` kabul edildi, kart 10 sn içinde döndüğü için çevrimdışı olayı üretilmedi |
+
+**Maliyet:**
+
+| | 1.3.0 | 1.4.0 | Fark |
+|---|---|---|---|
+| Flash | 891 878 B | 897 686 B | +5,8 KB |
+| RAM (statik) | 55 220 B | 55 428 B | +208 B |
+| Boş bellek (çalışırken) | 92 032–92 112 B | 91 068–91 416 B | ≈ −0,7 KB |
+| İmza süresi (kartta, mesaj başına) | — | ort. 370–389 µs, en çok 2,7 ms (ilk imzalar) | 3 sn'lik turda ihmal edilebilir |
+| Mesaj boyu | ort. 68 B | ort. 154 B | +86 B (sayaç + 64 hex imza) |
+| Backend doğrulama | — | 5,7 µs/mesaj (Python, 20 000 mesaj) | T19 sınırının (~70 mesaj/sn) çok altında |
+
+Not: ilk yeniden başlatma denemesinde (esptool ile) kart istemeden ROM indirme moduna geçti
+(port COM8 → COM7); bootloader'dan donanım resetiyle normale döndü. Bu bir firmware sorunu değil,
+reset yöntemiyle ilgili.

@@ -16,6 +16,7 @@ Geçici bir operatör kullanılır (test_senaryolari.gecici_kullanicilar); bitin
 Çalıştırma (proje kökünden, backend venv'iyle; broker, backend, kart ve
 scripts/ag_nobetcisi.py açıkken):
     python scripts/uzun_izleme.py --dakika 60
+    python scripts/uzun_izleme.py --dakika 10 --ad imza_izleme   # ayrı dosyalara
 """
 import argparse
 import csv
@@ -154,10 +155,12 @@ def ozet_yaz(ornekler, bas, bit, dosya):
 def main():
     ap = argparse.ArgumentParser(description="Uzun süreli gerçek izleme")
     ap.add_argument("--dakika", type=float, default=60)
+    ap.add_argument("--ad", default="uzun_izleme",
+                    help="çıktı dosyalarının öneki: results/<ad>_ham.csv, <ad>_ozet.md")
     arg = ap.parse_args()
     os.makedirs(SONUC, exist_ok=True)
-    ham = os.path.join(SONUC, "uzun_izleme_ham.csv")
-    ozet = os.path.join(SONUC, "uzun_izleme_ozet.md")
+    ham = os.path.join(SONUC, f"{arg.ad}_ham.csv")
+    ozet = os.path.join(SONUC, f"{arg.ad}_ozet.md")
     ornekler = []
     with ts.gecici_kullanicilar("operator") as oturum:
         token = oturum["operator"]["token"]
