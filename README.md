@@ -91,6 +91,9 @@ Kurulum (Windows):
    cihaz listesi (`guvenlik/ag_bilinen.json`) gitignore'dadır; MAC adresleri repoya girmez.
 5. İlk çalıştırmada öğrenme modu: `python scripts/ag_nobetcisi.py --ogren 300` (5 dk boyunca
    görülen cihazlar "bilinen" olur), sonra nöbet: `python scripts/ag_nobetcisi.py`.
+   `scripts\baslat.bat` de `scripts\ag_nobetcisi.json` varsa nöbetçiyi kendi penceresinde
+   başlatır (yoksa atlar). Bilgisayar o dosyadaki alt ağda değilse (ör. okul ağı) nöbetçi
+   "alt ağda değil" hatasıyla kendini durdurur; başka ağı dinlemez.
    `--listele` cihazları maskeli gösterir, `--onayla <MAC>` bir cihazı bilinenlere ekler.
 
 Testler: `python scripts/test_ag.py` (simüle, broker gerekmez) ve `test_senaryolari.py`
@@ -107,8 +110,8 @@ Komutlar proje kökünden, backend venv aktifken çalıştırılır.
    sensor_gecmis ve giris_kayitlari boşaltılır, tablo yapısı korunur; kullanıcılar
    ve güvenlik modu **silinmez**. Backend açıkken de çalışır; ardından backend'i
    yeniden başlatmak bellekteki alarm durumunu da sıfırlar.
-1. **Sistemi başlat:** `scripts\baslat.bat` → panel derlenir; Broker, Backend (panel dahil)
-   ve Sahte Veri (üç düğüm) ayrı pencerelerde açılır. Gerçek kart takılıyken:
+1. **Sistemi başlat:** `scripts\baslat.bat` → panel derlenir; Broker, Backend (panel dahil),
+   Ağ Nöbetçisi (`scripts\ag_nobetcisi.json` varsa) ve Sahte Veri (üç düğüm) ayrı pencerelerde açılır. Gerçek kart takılıyken:
    `scripts\baslat.bat dugum2,dugum3`. Panel: https://localhost:8000 →
    giriş ekranı. İki sekme hazırla: birinde **admin**, diğerinde (gizli pencerede ya
    da başka tarayıcıda) **operatör** ile giriş yap. Üst barda ad + rol rozeti görünür.
@@ -157,7 +160,8 @@ Komutlar proje kökünden, backend venv aktifken çalıştırılır.
      (laptop, telefon ve kart "bilinen" olur). Deneme yaptıysan sunumdan önce
      `python scripts/ag_nobetcisi.py --uyarilanlari-sifirla` (yoksa aynı telefon tekrar alarm
      üretmez).
-   - **Adımda:** yeni bir pencerede `python scripts/ag_nobetcisi.py` → panelde **Ağ** kartı
+   - **Adımda:** nöbetçi 1. adımda `baslat.bat` ile açıldı ("Ag Nobetcisi" penceresi; açılmadıysa
+     elle `python scripts/ag_nobetcisi.py`) → panelde **Ağ** kartı
      "Dinliyor", bilinen cihazlar maskeli MAC'le (`aa:bb:cc:xx:xx:xx`) listelenir. Sahte üreteç
      penceresini **kapat** (Ctrl+C): üretecin rastgele hareketleri gerçek kartın hareketiyle
      yarışmasın. Güvenlik modu **Gece** (3. adımdan) ya da **Otomatik** + mesai dışı olsun.

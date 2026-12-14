@@ -80,7 +80,8 @@ Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri
 - [x] **Sunum senaryosuna saldırı demosu** (README 6. adım: `scripts/saldiri_demo.py`, Siber-Fiziksel bölümü).
 - [x] **Sunum senaryosu:** README'deki senaryoya siber-fiziksel adım eklendi (5. adım; yabancı telefon +
       hareket → "FİZİKSEL SIZMA · MESAİ DIŞI" + e-posta).
-- [ ] (İsteğe bağlı) Ağ nöbetçisini `scripts\baslat.bat`'a eklemek.
+- [x] Ağ nöbetçisi `scripts\baslat.bat`'a eklendi (14.12.2026): `scripts\ag_nobetcisi.json` varsa kendi
+      penceresinde açılır, yoksa atlanır.
 - [ ] (İsteğe bağlı) PIR'ın süre (Tx) düğmesini kısaltmak: sensör görüş alanında biri varken
       uzun süre 1'de kalıyor; işlevi etkilemiyor, yalnızca demoda yeni hareketi geciktiriyor.
 
@@ -93,10 +94,10 @@ Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri
 
 ## Sistemi başlatma (her oturum başında)
 
-1. `scripts\baslat.bat` → panel derlenir; broker, backend (panel dahil) ve sahte üreteç ayrı
-   pencerelerde açılır. Gerçek kart takılıyken: `scripts\baslat.bat dugum2,dugum3`.
+1. `scripts\baslat.bat` → panel derlenir; broker, backend (panel dahil), ağ nöbetçisi ve sahte
+   üreteç ayrı pencerelerde açılır. Gerçek kart takılıyken: `scripts\baslat.bat dugum2,dugum3`.
    Panel: https://localhost:8000
-2. Ağ nöbetçisi (laptop kendi erişim noktasındayken, backend venv'iyle, proje kökünden):
-   `python scripts\ag_nobetcisi.py` (ilk kez ya da yeni ağda önce `--ogren 300`;
-   `scripts\ag_nobetcisi.json`'daki `alt_ag` o ağa uymalı).
+2. Ağ nöbetçisi `scripts\ag_nobetcisi.json` varsa otomatik açılır; laptop kendi erişim noktasında
+   olmalı ve dosyadaki `alt_ag` o ağa uymalı (değilse nöbetçi kendini durdurur). İlk kez ya da
+   yeni ağda önce elle öğrenme: `python scripts\ag_nobetcisi.py --ogren 300`.
 3. Kurulum ayrıntıları: `README.md`, güvenlik: `docs/GUVENLIK.md`.
