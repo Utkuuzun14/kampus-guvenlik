@@ -1,0 +1,185 @@
+/* ==========================================================================
+   Kabuk (arayüz v2): ikon rayı, sayfa alanı, üst bar ekleri.
+   App.css'ten sonra yüklenir; değerler tokens.css'ten gelir.
+   ========================================================================== */
+
+.kabuk {
+  grid-template-columns: var(--menu-dar) minmax(0, 1fr);
+  background-color: var(--zemin-0);
+  background-image:
+    radial-gradient(900px 500px at 30% 0%, color-mix(in srgb, var(--vurgu) 7%, transparent), transparent 70%),
+    radial-gradient(700px 500px at 95% 100%, color-mix(in srgb, var(--sf-sizma) 5%, transparent), transparent 70%);
+}
+
+/* ---------- İkon rayı ---------- */
+
+.ray {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--b-2);
+  padding: var(--b-4) 0;
+  background: color-mix(in srgb, var(--zemin-0) 85%, transparent);
+  border-right: 1px solid var(--kenar-1);
+  z-index: var(--katman-ust);
+}
+
+.ray-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-3);
+  display: grid;
+  place-items: center;
+  margin-bottom: var(--b-4);
+  color: var(--metin-ters);
+  background: linear-gradient(135deg, var(--vurgu), var(--vurgu-koyu));
+  box-shadow: 0 0 24px color-mix(in srgb, var(--vurgu) 35%, transparent);
+}
+
+.ray-oge {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-3);
+  border: 0;
+  display: grid;
+  place-items: center;
+  color: var(--metin-3);
+  background: transparent;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--sure-hizli) var(--egri), color var(--sure-hizli) var(--egri);
+}
+
+.ray-oge:hover { background: var(--zemin-2); color: var(--metin-1); }
+
+.ray-oge.aktif {
+  color: var(--vurgu);
+  background: color-mix(in srgb, var(--vurgu) 12%, transparent);
+}
+
+.ray-oge.aktif::before {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: var(--r-tam);
+  background: var(--vurgu);
+}
+
+.ray-alt { margin-top: auto; }
+
+.ray-rozet {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-tam);
+  display: grid;
+  place-items: center;
+  font: 700 var(--yazi-12) / 1 var(--font-mono);
+  color: #fff;
+  background: var(--kritik-dolu);
+  box-shadow: 0 0 0 2px var(--zemin-0);
+}
+
+/* Fareyle ve klavyeyle odaklanınca beliren ad */
+.ray-ipucu {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: var(--b-1) var(--b-2);
+  border-radius: var(--r-2);
+  white-space: nowrap;
+  font-size: var(--yazi-13);
+  color: var(--metin-1);
+  background: var(--zemin-3);
+  border: 1px solid var(--kenar-2);
+  box-shadow: var(--golge-2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--sure-hizli) var(--egri);
+}
+
+.ray-oge:hover .ray-ipucu,
+.ray-oge:focus-visible .ray-ipucu { opacity: 1; }
+
+/* ---------- Sayfa ---------- */
+
+.sayfa {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(14px, 1.2vw, 20px);
+  min-width: 0;
+  animation: sayfa-gir var(--sure-yavas) var(--egri);
+}
+
+.sayfa > * { min-width: 0; }
+
+@keyframes sayfa-gir {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Üst bar ekleri ---------- */
+
+.saat-sn { color: var(--metin-3); }
+
+.sunum-btn {
+  min-height: 44px;
+  padding: 0 var(--b-4);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--b-2);
+  border-radius: var(--r-3);
+  border: 1px solid var(--kenar-3);
+  background: transparent;
+  color: var(--metin-1);
+  font: 600 var(--yazi-14) var(--font-genel);
+  cursor: pointer;
+  transition: background var(--sure-hizli) var(--egri), border-color var(--sure-hizli) var(--egri);
+}
+
+.sunum-btn:hover { background: var(--zemin-2); }
+.sunum-btn.aktif { border-color: var(--vurgu); color: var(--vurgu); }
+
+.sunum-btn kbd {
+  padding: 1px 6px;
+  border-radius: var(--r-1);
+  font: 500 var(--yazi-12) var(--font-mono);
+  color: var(--metin-3);
+  background: var(--zemin-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sayfa { animation: none; }
+}
+
+/* ---------- Dar ekran: ray üstte yatay şerit ---------- */
+
+@media (max-width: 899px) {
+  .kabuk { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+
+  .ray {
+    height: auto;
+    flex-direction: row;
+    padding: var(--b-2) var(--b-4);
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--kenar-1);
+    backdrop-filter: blur(8px);
+  }
+
+  .ray-logo { margin: 0 var(--b-2) 0 0; }
+  .ray-alt { margin: 0 0 0 auto; }
+  .ray-oge.aktif::before { left: 12px; right: 12px; top: auto; bottom: -8px; width: auto; height: 3px; }
+  .ray-ipucu { display: none; }
+}

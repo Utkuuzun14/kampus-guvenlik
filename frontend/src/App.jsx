@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import "./App.css";
-import SolMenu from "./components/SolMenu";
+import "./styles/kabuk.css";
+import Ray from "./components/Ray";
 import UstBar from "./components/UstBar";
 import AlarmBandi from "./components/AlarmBandi";
 import OzetKartlari from "./components/OzetKartlari";
@@ -24,8 +25,9 @@ import useAg from "./hooks/useAg";
 import useButunluk from "./hooks/useButunluk";
 import useGuvenlikModu from "./hooks/useGuvenlikModu";
 import useOturum from "./hooks/useOturum";
+import useSayfa from "./hooks/useSayfa";
 import { apiFetch, oturumDusur, wsAdresi, WS_YETKISIZ } from "./api";
-import { ESIK_DUMAN_VARSAYILAN, TEHDIT_PENCERE_SN, haritadaMi } from "./sabitler";
+import { ESIK_DUMAN_VARSAYILAN, TEHDIT_PENCERE_SN, SIBER_KATEGORI, haritadaMi } from "./sabitler";
 import {
   seviyeAnahtari, tehditHesapla, pencereIcinde, acikMi, bantOlayi, olayGuncelle, tehditteMi,
 } from "./hesaplar";
@@ -43,6 +45,7 @@ function App() {
 
 function Panel({ kullanici, onCikis }) {
   const admin = kullanici.rol === "admin";
+  const sayfa = useSayfa();
   const [kullanicilarAcik, setKullanicilarAcik] = useState(false);
   const [olaylar, setOlaylar] = useState([]);
   const [analitik, setAnalitik] = useState([]); // ısı haritası, özet kartları vb. için geniş liste
@@ -295,13 +298,39 @@ function Panel({ kullanici, onCikis }) {
     panel: baglanti === "canli" ? "ok" : baglanti === "kopuk" ? "hata" : "uyari",
   };
 
+  const rozetler = {
+    genel: acikAlarmlar.length,
+    siber: acikAlarmlar.filter((o) => SIBER_KATEGORI[o.sensor]).length,
+  };
+  const BASLIK = {
+    genel: "Komuta Merkezi", kampus: "Kampüs Haritası", siber: "Siber-Fiziksel",
+    olaylar: "Olaylar", cihazlar: "Cihaz Sağlığı", analitik: "Analitik",
+  };
+
+  const haritaSatiri = (
+    <section id="harita" className="harita-satiri">
+      <KampusHaritasi
+        dugumler={dugumListesi}
+        alarmdakiler={alarmdakiler}
+        secili={gosterilenDugum}
+        onSec={setSeciliDugum}
+        simdiSn={simdiSn}
+      />
+      <div className="sag-sutun">
+        <DumanGostergesi son={sonDuman?.deger ?? null} veri={dumanSon60} esik={esik} dugum={gosterilenDugum} />
+        <OlayAkisi olaylar={olaylar} konumlar={konumlar}
+          onGuncellendi={guncellemeUygula} onDetay={setSeciliOlay} />
+      </div>
+    </section>
+  );
+
   return (
     <div className="kabuk">
-      <SolMenu admin={admin} onKullanicilar={() => setKullanicilarAcik(true)} />
+      <Ray sayfa={sayfa} rozetler={rozetler} admin={admin} onKullanicilar={() => setKullanicilarAcik(true)} />
 
       <div className="icerik">
         <UstBar simdi={simdi} tehdit={tehdit} isiklar={isiklar} baglanti={baglanti} mod={mod}
-          kullanici={kullanici} onCikis={onCikis} />
+          kullanici={kullanici} onCikis={onCikis} baslik={BASLIK[sayfa]} />
 
         {bant.olay && (
           <AlarmBandi
@@ -319,49 +348,51 @@ function Panel({ kullanici, onCikis }) {
           </div>
         )}
 
-        <OzetKartlari
-          olaylar={kaynak}
-          simdi={simdi}
-          esik={esik}
-          dugumOzet={dugumOzet}
-          cevrimiciGecmis={cevrimiciGecmis}
-          acikAlarmlar={acikAlarmlar}
-          istatistik={istatistik}
-        />
+        <main className="sayfa" aria-label={BASLIK[sayfa]}>
+          {sayfa === "genel" && (
+            <>
+              <OzetKartlari
+                olaylar={kaynak}
+                simdi={simdi}
+                esik={esik}
+                dugumOzet={dugumOzet}
+                cevrimiciGecmis={cevrimiciGecmis}
+                acikAlarmlar={acikAlarmlar}
+                istatistik={istatistik}
+              />
+              <VeriHatti durumlar={hatDurumlari} />
+              {haritaSatiri}
+            </>
+          )}
 
-        <VeriHatti durumlar={hatDurumlari} />
+          {sayfa === "kampus" && haritaSatiri}
 
-        <section id="harita" className="harita-satiri">
-          <KampusHaritasi
-            dugumler={dugumListesi}
-            alarmdakiler={alarmdakiler}
-            secili={gosterilenDugum}
-            onSec={setSeciliDugum}
-            simdiSn={simdiSn}
-          />
-          <div className="sag-sutun">
-            <DumanGostergesi son={sonDuman?.deger ?? null} veri={dumanSon60} esik={esik} dugum={gosterilenDugum} />
-            <OlayAkisi olaylar={olaylar} konumlar={konumlar}
+          {sayfa === "siber" && (
+            <>
+              <SiberFiziksel olaylar={siberOlaylar} butunluk={butunluk.liste} konumlar={konumlar}
+                admin={admin} simdi={simdi} onDetay={setSeciliOlay}
+                onButunlukYenile={butunluk.yenile} />
+              <AgKarti ag={agDurumu.ag} simdiSn={simdiSn} />
+            </>
+          )}
+
+          {sayfa === "olaylar" && (
+            <OlayTablosu olaylar={olaylar} filtre={filtre} onFiltre={setFiltre} simdi={simdi}
               onGuncellendi={guncellemeUygula} onDetay={setSeciliOlay} />
-          </div>
-        </section>
+          )}
 
-        <CihazSagligi saglik={saglik.liste} gecmis={saglik.gecmis} dugumler={dugumListesi}
-          simdiSn={simdiSn} />
+          {sayfa === "cihazlar" && (
+            <CihazSagligi saglik={saglik.liste} gecmis={saglik.gecmis} dugumler={dugumListesi}
+              simdiSn={simdiSn} />
+          )}
 
-        <AgKarti ag={agDurumu.ag} simdiSn={simdiSn} />
-
-        <SiberFiziksel olaylar={siberOlaylar} butunluk={butunluk.liste} konumlar={konumlar}
-          admin={admin} simdi={simdi} onDetay={setSeciliOlay}
-          onButunlukYenile={butunluk.yenile} />
-
-        <section id="analitik" className="satir-2">
-          <IsiHaritasi olaylar={analitik} simdiSn={simdiSn} limit={ANALITIK_LIMIT} />
-          <SeviyeDagilimi olaylar={analitik} simdiSn={simdiSn} />
-        </section>
-
-        <OlayTablosu olaylar={olaylar} filtre={filtre} onFiltre={setFiltre} simdi={simdi}
-          onGuncellendi={guncellemeUygula} onDetay={setSeciliOlay} />
+          {sayfa === "analitik" && (
+            <section id="analitik" className="satir-2">
+              <IsiHaritasi olaylar={analitik} simdiSn={simdiSn} limit={ANALITIK_LIMIT} />
+              <SeviyeDagilimi olaylar={analitik} simdiSn={simdiSn} />
+            </section>
+          )}
+        </main>
 
         {seciliOlay && (
           <OlayDetay
@@ -379,7 +410,7 @@ function Panel({ kullanici, onCikis }) {
         )}
 
         <footer className="altbilgi">
-          <span>ESP32-S2 → MQTT (QoS 1, LWT) → Mosquitto → FastAPI → SQLite → React</span>
+          <span>ESP32-S2 → MQTT/TLS → Mosquitto → FastAPI → SQLite → React</span>
           <span className="mono">kampus/guvenlik/#</span>
         </footer>
       </div>

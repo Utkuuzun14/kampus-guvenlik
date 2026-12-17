@@ -86,31 +86,31 @@ function KullaniciKutusu({ kullanici, onCikis }) {
 
 // isiklar: [{ ad, durum: "ok" | "uyari" | "hata" | "bekliyor", not?, ipucu? }]
 // mod: useGuvenlikModu() sonucu; kullanici: oturumdaki { kullanici_adi, ad_soyad, rol }
-export default function UstBar({ simdi, tehdit, isiklar, baglanti, mod, kullanici, onCikis }) {
-  const saat = simdi.toLocaleTimeString("tr-TR", {
-    hour: "2-digit", minute: "2-digit", second: "2-digit",
-  });
-  const tarih = simdi.toLocaleDateString("tr-TR", {
-    day: "numeric", month: "long", year: "numeric", weekday: "long",
-  });
+// sunum / onSunum: sunum modu (P tuşu da açar/kapatır, App'te)
+export default function UstBar({ simdi, tehdit, isiklar, baglanti, mod, kullanici, onCikis,
+  baslik = "Komuta Merkezi", sunum, onSunum }) {
+  const saat = simdi.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+  const saniye = String(simdi.getSeconds()).padStart(2, "0");
+  const tarih = simdi.toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const gun = simdi.toLocaleDateString("tr-TR", { weekday: "long" });
   const ws = BAGLANTI[baglanti];
 
   return (
     <header className="ustbar">
       <div className="ustbar-baslik">
         <div className="ust-etiket">{KURUM}</div>
-        <h1>Komuta Merkezi</h1>
+        <h1>{baslik}</h1>
       </div>
 
       <div className="ustbar-sag">
-        <div className={`tehdit tehdit-${tehdit.tip}`}>
-          <span className="tehdit-etiket">Tehdit seviyesi</span>
+        <div className={`tehdit tehdit-${tehdit.tip}`} title="Son 5 dakikadaki en ağır açık olay">
+          <span className="tehdit-etiket">Tehdit</span>
           <span className="tehdit-metin">{tehdit.metin}</span>
         </div>
 
         <ModSecici mod={mod} duzenlenebilir={kullanici.rol === "admin"} />
 
-        <div className="isiklar">
+        <div className="isiklar" aria-label="Sistem durumu">
           {isiklar.map((i) => (
             <span key={i.ad} className="isik" title={i.ipucu}>
               <span className={`isik-nokta isik-${i.durum}`} />
@@ -124,10 +124,19 @@ export default function UstBar({ simdi, tehdit, isiklar, baglanti, mod, kullanic
           </span>
         </div>
 
-        <div className="saat-kutu">
-          <span className="saat">{saat}</span>
-          <span className="tarih">{tarih}</span>
+        <div className="saat-kutu" aria-label={`Saat ${saat}`}>
+          <span className="saat">{saat}<span className="saat-sn">:{saniye}</span></span>
+          <span className="tarih">{tarih} · {gun}</span>
         </div>
+
+        {onSunum && <button type="button" className={sunum ? "sunum-btn aktif" : "sunum-btn"}
+          aria-pressed={sunum} onClick={onSunum} title="Sunum modu (P)">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+          </svg>
+          Sunum <kbd>P</kbd>
+        </button>}
 
         <KullaniciKutusu kullanici={kullanici} onCikis={onCikis} />
       </div>
