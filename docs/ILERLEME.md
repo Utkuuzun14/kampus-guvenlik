@@ -52,7 +52,7 @@ Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri
   pozitif), 21 örnek donma (gerçek veriden; artış
   sınırı yok çünkü gerçek gaz tek örnekte +2845 yaptı). Alarmı bastırmaz.
 - **Saldırı demosu:** 5 senaryo, panele tepki 6–30 ms. Yalnızca yerel broker, test hesabı.
-- **Testler:** T24 24/24, T25 15/15, T26 8/8; T1–T26 tam çalıştırma `docs/TEST_SONUCLARI.md`.
+- **Testler:** T24 24/24, T25 18/18 (17.12, eşik 3000), T26 8/8; T1–T26 tam çalıştırma `docs/TEST_SONUCLARI.md`.
 - **Gerçek kart (1.4.0):** 10 dk kopma 0, 200/200 tur, 777/777 imza bağımsız doğrulandı, yeniden
   başlatmada sayaç 1000'den devam etti; eski 1.3.0'ın imzasız mesajları reddedildi (2 olay, 1 mail).
 

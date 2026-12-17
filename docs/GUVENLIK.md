@@ -131,12 +131,26 @@ backend bunu gerçek ölçümden ayıramıyordu. Bu katman iki savunma ekler:
 - **Fiziksel tutarlılık** (SOZLESMELER §4.3): imzası doğru ama fiziksel olarak olanaksız ölçüm
   (ADC dışı, MQ-2'nin yapamayacağı hızda düşüş, donmuş değer) ayrı "şüpheli veri" olayı üretir,
   alarmı bastırmaz. Eşikler gerçek kart verisinden türetildi (`results/tutarlilik_esikleri.md`).
+- **Gerçek denemede bulunan yanlış pozitif ve eşik güncellemesi (17.12.2026):** 15.12.2026
+  gecesi gerçek kartla (`dugum1`) çakmak gazı testinde duman tek örnekte 3098 → 1112 (−1986)
+  düştü; o zamanki düşüş eşiği 1650 (yalnızca 23.11 bütan testindeki −1085 × 1,5) bunu
+  "şüpheli veri" saydı. Gaz gerçekti: kural gerçek bir ölçümü şüpheli işaretledi (alarm
+  bastırılmadı, yalnızca fazladan bir orta seviye olay oluştu). Eşik aynı yöntemle bu yeni
+  gerçek veri eklenerek yeniden türetildi: 1986 × 1,5 → **3000** (`TUTARLILIK_DUSUS_ESIK`).
+  Gerçek veride en hızlı oransal düşüş %64; tavandan (4095) başlasa bile ≈ 2625 eder. Saldırı
+  demosundaki 3300 → 120 (−3180) yine şüpheli. Ders: eşik tek bir deneyden türetilince o
+  deneyin koşullarına bağlı kalıyor; yeni gerçek veri geldikçe `scripts/tutarlilik_esik.py`
+  yeniden çalıştırılmalı. Bu kural bir saldırganı ancak kaba sahte değerlerde yakalar; eşik
+  yükseldikçe "makul" sahte düşüşlerin payı artar (bkz. §7, kalan riskler).
 
 ## 5. Doğrulama
 
 T1–T12, T17, T18, T20 ve T21 bu yapılandırmayla çalıştırıldı: **17/17** (T21: 32/32 kontrol).
 14.12.2026, imza katmanıyla: T1–T12, T17–T18, T20–T26 **22/22** (T24 24/24, T25 15/15, T26 8/8;
 saldırı demosunda panele tepki 10–36 ms). Ayrıntı: `docs/TEST_SONUCLARI.md`, `results/saldiri_demo.md`.
+17.12.2026, düşüş eşiği 3000 ile T24–T26: **3/3** (T24 24/24, T25 18/18, T26 8/8; panele tepki
+6–22 ms). T25 artık 15.12 çakmak testinin 525 okumasını ve 3098 → 1112'nin "şüpheli değil"
+olduğunu da denetler.
 Veritabanı kopyası kullanıldı, e-posta kapalıydı.
 
 **Trafik karşılaştırması** (aynı bağlantı ve tek ölçüm, araya giren kayıt vekili):

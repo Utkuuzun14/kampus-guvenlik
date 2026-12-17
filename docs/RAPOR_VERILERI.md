@@ -1127,7 +1127,7 @@ gönderebiliyordu. Ayrıntı: GUVENLIK.md §4.4, SOZLESMELER.md §3.1, §4.2, §
 | Anahtar yönetimi | Ana anahtar yalnızca sunucuda (`backend/.env`); düğüm anahtarı `HMAC(ana, "kampus-imza-v1|" + düğüm)`. Bir kartın flash'ı okunsa bile başka düğüm adına imza atılamaz |
 | Backend | Sabit zamanlı karşılaştırma; sayaç ≤ son kabul edilen → tekrar oynatma; zaman ±600 sn; LWT yalnızca "online" mesajında bildirilen sayaçla bir kez; reddedilen mesaj kural motoruna ve geçmişe girmez; düğüm bazında "imza zorunlu" (varsayılan açık); son sayaç veritabanında kalıcı |
 | Olaylar ve ATT&CK for ICS | `imza_yok`, `imza_gecersiz` → yüksek, T0856 Spoof Reporting Message; `tekrar_oynatma` → yüksek, T0830 Adversary-in-the-Middle; `supheli_veri` → orta, T0856 (olası). Aynı düğüm + tür için 30 sn'de bir olay (sel koruması) |
-| Fiziksel tutarlılık | ADC (0–4095) dışı; bir örnekte > 1650 düşüş; 21 örnek aynı değer (4095 hariç). Alarmı bastırmaz, ayrı olay |
+| Fiziksel tutarlılık | ADC (0–4095) dışı; bir örnekte > 3000 düşüş (17.12.2026'ya kadar 1650); 21 örnek aynı değer (4095 hariç). Alarmı bastırmaz, ayrı olay |
 | Saldırı demosu | `scripts/saldiri_demo.py`: yalnızca yerel broker, test hesabı; 5 senaryo, tepki süresi ölçülür |
 | Panel | "Siber-Fiziksel" bölümü: ağ, sızma, imza/tekrar retleri ve şüpheli veri tek zaman çizelgesinde, ATT&CK rozetleriyle; düğüm başına bütünlük sayaçları |
 
@@ -1137,9 +1137,19 @@ gönderebiliyordu. Ayrıntı: GUVENLIK.md §4.4, SOZLESMELER.md §3.1, §4.2, §
 |---|---|---|
 | 60 dk temiz hava (13.12.2026) | 1192 | 165…209, std 5,5; ardışık fark en çok 12; aynı değer en uzun 7 örnek |
 | Bütan gazı testi (23.11.2026) | 752 | bir örnekte en büyük artış **+2845**, en büyük düşüş **−1085** |
+| Çakmak gazı testi (15.12.2026, 23:19–23:51) | 525 | bir örnekte en büyük düşüş **−1986** (3098 → 1112); oransal en çok %64; en uzun aynı değer 6 örnek |
 
-Eşikler: düşüş > 1085 × 1,5 ≈ **1650**; donma 7 × 3 = **21** örnek; artış sınırı **yok** (gerçek gaz
-tam ölçeğin %69'unu tek örnekte geçti). İki veri kümesinde de yanlış pozitif 0.
+Eşikler: düşüş > 1986 × 1,5 ≈ **3000**; donma 7 × 3 = **21** örnek; artış sınırı **yok** (gerçek gaz
+tam ölçeğin %69'unu tek örnekte geçti). Üç veri kümesinde de yanlış pozitif 0.
+
+**Gerçek denemede bulunan yanlış pozitif ve eşik güncellemesi (17.12.2026):** ilk eşik
+(14.12.2026) yalnızca ilk iki veri kümesinden türetilmişti: düşüş > 1085 × 1,5 ≈ 1650. 15.12.2026
+gecesi gerçek kartla çakmak gazı testinde 3098 → 1112 (−1986) düşüşü bu eşikle "şüpheli veri"
+olayı oluşturdu (olay #22, orta, T0856, 23:37:30); gaz gerçekti. Alarm bastırılmadı. Eşik aynı
+yöntemle yeni veri eklenerek 3000'e çıkarıldı (`backend/app/config.py`,
+`scripts/tutarlilik_esik.py`); eski eşikle bu verilerde yanlış pozitif 1, yenisiyle 0. Saldırı
+demosu d1 (3300 → 120, −3180) yine şüpheli. Kaynak veri: `backend/yedekler/kampus_20261215_2325.db`
+ve `kampus_20261217_1239.db` (veritabanı 17.12.2026'da sıfırlandı).
 
 ### Saldırı demosu (yayın → panel WebSocket'i, T26 tam çalıştırma)
 
@@ -1153,7 +1163,9 @@ tam ölçeğin %69'unu tek örnekte geçti). İki veri kümesinde de yanlış po
 
 ### Testler
 
-T24 (imza/tekrar) 24/24, T25 (tutarlılık) 15/15, T26 (demo) 8/8. Tam çalıştırma T1–T12, T17–T18,
+T24 (imza/tekrar) 24/24, T25 (tutarlılık) 15/15, T26 (demo) 8/8 (14.12.2026). 17.12.2026, eşik
+3000 ile: T24 24/24, T25 18/18 (3098 → 1112 şüpheli değil vakası ve 15.12 verisi eklendi), T26
+8/8; demo tepkisi a 12, b 8, c 9, d1 22, d2 6 ms. Tam çalıştırma T1–T12, T17–T18,
 T20–T26: **22/22**. İlk çalıştırmada T6 düştü (test imzasız mesaj kullanıyordu); düzeltildi.
 
 ### Gerçek kart (firmware 1.4.0, 14.12.2026)
