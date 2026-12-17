@@ -149,7 +149,7 @@ alarmının yutulması önlenir.
 
 Eşikler tahminle değil, gerçek kart verisinden türetilmiştir (Tablo X.3): 60 dakikalık temiz
 hava kaydı (1192 okuma), bütan gazıyla yapılan donanım testi (752 okuma) ve çakmak gazıyla
-yapılan ikinci gerçek test (525 okuma; bkz. X.5.1).
+yapılan iki gerçek test (525 ve 184 okuma; bkz. X.5.1).
 
 **Tablo X.3** Gerçek MQ-2 verisinden gözlemler
 
@@ -159,15 +159,15 @@ yapılan ikinci gerçek test (525 okuma; bkz. X.5.1).
 | Temiz havada ardışık iki örnek arasındaki en büyük fark | 12 |
 | Aynı değerin art arda en uzun tekrarı | 7 örnek (21 sn) |
 | Gerçek gazda bir örnekte (3 sn) en büyük artış | +2845 (242 → 3087) |
-| Gerçek gazda bir örnekte en büyük düşüş | −1986 (3098 → 1112, çakmak testi; bütan testinde −1085) |
-| Gerçek gazda bir örnekte en büyük oransal düşüş | %64 |
+| Gerçek gazda bir örnekte en büyük düşüş | −2336 (3716 → 1380, 17.12 çakmak testi; 15.12'de −1986, bütan testinde −1085) |
+| Gerçek gazda bir örnekte en büyük oransal düşüş | %68 (2552 → 805) |
 
 **Tablo X.4** Fiziksel tutarlılık kuralları
 
 | Kural | Eşik | Türetme |
 |---|---|---|
 | Aralık dışı | Duman 0–4095 dışında ya da sayı değil; hareket/alev 0 ya da 1 değil | 12 bit ADC sınırı (donanım) |
-| Olanaksız düşüş | Bir örnekte > 3000 | Gözlenen en büyük düşüş 1986 × 1,5 güvenlik payı (ilk sürümde 1085 × 1,5 ≈ 1650; bkz. X.5.1) |
+| Olanaksız düşüş | Bir örnekte > 3000 | En hızlı gerçek oransal düşüş %68 ile tavandan (4095) bile ≈ 2800 düşülür; 1986 × 1,5 ile kuruldu (ilk sürümde 1085 × 1,5 ≈ 1650; bkz. X.5.1) |
 | Olanaksız artış | Sınır yok | Gerçek gaz tam ölçeğin %69'unu tek örnekte geçti; sınır konsaydı gerçek yangın şüpheli sayılırdı |
 | Donmuş sensör | 21 örnek aynı değer (doyma değeri 4095 hariç) | Gözlenen en uzun seri 7 × 3 |
 
@@ -176,7 +176,7 @@ saniyeler içinde tepki verir, ancak gazın katmandan ayrılması genellikle dah
 testinde 3087'den 600'ün altına ~50 saniyede inmiştir). Bu nedenle ani bir yükseliş gerçek bir
 olay olabilirken, yangın sürerken değerin tek örnekte normale "düşmesi" sahte ölçümün tipik
 işaretidir. Ancak düşüşün ne kadar hızlı olabileceği deney koşuluna bağlıdır (X.5.1). Güncel
-eşikle üç gerçek veri kümesinde de **hiç yanlış pozitif** oluşmamaktadır.
+eşikle dört gerçek veri kümesinde de **hiç yanlış pozitif** oluşmamaktadır.
 
 ### X.5.1 Gerçek denemede bulunan yanlış pozitif ve eşik güncellemesi
 
@@ -195,6 +195,16 @@ türetilen eşikler, türetildikleri deneylerin koşullarıyla sınırlıdır ve
 yeniden doğrulanmalıdır; (2) eşik yükseldikçe kural yalnızca kaba sahte değerleri yakalar,
 "makul" görünen sahte düşüşler tespit dışında kalır. Tutarlılık denetimi bu yüzden imzanın
 yerine değil, yanında ikinci bir katman olarak konumlandırılmıştır.
+
+Yeni eşik, 17 Aralık 2026 akşamı gerçek kartla yapılan üç çakmak gazı denemesiyle sınanmıştır
+(184 okuma, tepe 3794). Bu denemede tek örnekte **3716 → 1380 (−2336)** düşüş ölçülmüştür: 15
+Aralık'taki düşüşü geçen yeni gerçek rekor. Şüpheli veri olayı oluşmamış, eski eşik ise bu
+denemede üç yanlış pozitif üretecekti. "En büyük düşüş × 1,5" kuralı artık 3550 verirdi; bu
+değerde saldırı senaryosundaki −3180'lik düşüş tespit edilemezdi. Eşik 3000'de tutulmuş,
+gerekçesi oransal bir üst sınıra dayandırılmıştır: gerçek veride bir örnekteki en hızlı düşüş
+değerin %68'idir; ölçeğin tavanından başlayan bir düşüş bile bu oranla ≈ 2800'de kalır. Güvenlik
+payı 1,5'ten 1,28'e inmiştir. Daha hızlı bir gerçek düşüş görülürse mutlak eşik yerine oransal
+bir kurala (bir örnekte değerin belirli bir yüzdesinden fazla düşüş) geçilmesi gerekir.
 
 ## X.6 Kullanıcı arayüzü
 
@@ -236,7 +246,7 @@ dışındaki adreslere bağlanmayı reddeder.
 | T22 | Ağ olayları ve ATT&CK etiketleri (simüle) | 11/11 |
 | T23 | Fiziksel sızma korelasyonu (iki sıra) | 7/7 |
 | T24 | İmza ve tekrar oynatma (birim + canlı) | 24/24 |
-| T25 | Fiziksel tutarlılık (gerçek veri + canlı; 17.12.2026, eşik 3000, 3098 → 1112 şüpheli değil vakası dahil) | 18/18 (ilk sürüm 15/15) |
+| T25 | Fiziksel tutarlılık (gerçek veri + canlı; 17.12.2026, eşik 3000, 3098 → 1112 ve 3716 → 1380 şüpheli değil vakaları dahil) | 20/20 (ilk sürüm 15/15) |
 | T26 | Saldırı demosu uçtan uca | 8/8 |
 
 Tüm otomatik test seti (T1–T12, T17–T18, T20–T26) yeni katmanla birlikte çalıştırılmış ve

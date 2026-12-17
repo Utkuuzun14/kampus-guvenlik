@@ -142,6 +142,11 @@ backend bunu gerçek ölçümden ayıramıyordu. Bu katman iki savunma ekler:
   deneyin koşullarına bağlı kalıyor; yeni gerçek veri geldikçe `scripts/tutarlilik_esik.py`
   yeniden çalıştırılmalı. Bu kural bir saldırganı ancak kaba sahte değerlerde yakalar; eşik
   yükseldikçe "makul" sahte düşüşlerin payı artar (bkz. §7, kalan riskler).
+  **Doğrulama (17.12.2026 akşam):** eşik 3000 ile gerçek kartla üç çakmak denemesinde yeni bir
+  gerçek rekor ölçüldü: 3716 → 1380 (−2336), en hızlı oransal düşüş %68. Şüpheli veri olayı
+  oluşmadı (eski 1650 eşiği 3 yanlış pozitif verirdi). × 1,5 kuralı artık 3550 verirdi; eşik
+  bilinçli olarak 3000'de tutuldu, gerekçe oransal üst sınır: %68 × 4095 ≈ 2800 < 3000. Pay
+  daralmıştır (1,28); daha hızlı bir gerçek düşüş görülürse oransal kurala geçmek gerekir.
 
 ## 5. Doğrulama
 
@@ -150,7 +155,8 @@ T1–T12, T17, T18, T20 ve T21 bu yapılandırmayla çalıştırıldı: **17/17*
 saldırı demosunda panele tepki 10–36 ms). Ayrıntı: `docs/TEST_SONUCLARI.md`, `results/saldiri_demo.md`.
 17.12.2026, düşüş eşiği 3000 ile T24–T26: **3/3** (T24 24/24, T25 18/18, T26 8/8; panele tepki
 6–22 ms). T25 artık 15.12 çakmak testinin 525 okumasını ve 3098 → 1112'nin "şüpheli değil"
-olduğunu da denetler.
+olduğunu da denetler. 17.12.2026 20:27, gerçek kart denemesinden sonra: T24 24/24, T25 20/20
+(3716 → 1380 (−2336) şüpheli değil vakası eklendi), T26 8/8.
 Veritabanı kopyası kullanıldı, e-posta kapalıydı.
 
 **Trafik karşılaştırması** (aynı bağlantı ve tek ölçüm, araya giren kayıt vekili):
