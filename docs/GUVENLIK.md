@@ -257,4 +257,4 @@ Git'e girmeyenler: `guvenlik/`, `backend/.env`, `firmware/include/gizli.h`, `ca_
 | Aynı bilgisayardaki 1883 ve SQLite şifresiz | Yalnızca o bilgisayara girmiş saldırgan | Disk şifreleme (BitLocker) |
 | CA anahtarı sunucuda duruyor | Çalınırsa sahte broker kurulabilir | İmzadan sonra çevrimdışı saklamak |
 | Hizmet engelleme: düğüm yayın hızı sınırsız, backend ~70 mesaj/sn'de zorlanır (T19) | Alarm gecikmesi/kaybı | Hız sınırı, toplu yazma |
-| Yazı tipleri Google'dan yüklenir | Panelin açıldığı zaman Google'a görünür | Yazı tiplerini yerel sunmak |
+| ~~Yazı tipleri Google'dan yüklenir~~ **Kapatıldı (17.12.2026, arayüz v2):** yazı tipleri `@fontsource` ile panelle birlikte yerel sunulur; CSP `style-src 'self'`, `font-src 'self'` (Google adresleri CSP'den çıkarıldı) | — | — |
