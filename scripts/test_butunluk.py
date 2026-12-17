@@ -64,14 +64,10 @@ def sayaclar():
 
 
 def bekleme_gec(turler):
-    """Aynı tür olay 30 sn içinde tekrar yazılmaz: önceki olaydan kalan süreyi bekle."""
-    _, olaylar = ts.api_istek("/api/olaylar?limit=100")
-    son = max((o["zaman"] for o in olaylar if o["dugum"] == DUGUM and o["sensor"] in turler),
-              default=0)
-    kalan = config.BUTUNLUK_OLAY_BEKLEME_SN + 1 - (time.time() - son)
-    if kalan > 0:
-        print(f"    (önceki aynı tür olayın bekleme süresi: {kalan:.0f} sn bekleniyor)")
-        time.sleep(kalan)
+    """Aynı tür olay 30 sn içinde tekrar yazılmaz: önceki olaydan kalan süreyi bekle
+    (olay listesi + backend'in bellekteki sel koruması, bkz. saldiri_demo)."""
+    import saldiri_demo
+    saldiri_demo.bekleme_suresini_gec(tuple(turler))
 
 
 # ---------------- T24 ----------------

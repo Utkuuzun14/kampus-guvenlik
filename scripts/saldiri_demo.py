@@ -146,12 +146,17 @@ def butunluk_sayaclari():
     return next((d for d in liste if d["dugum"] == DUGUM), {}) if kod == 200 else {}
 
 
-def bekleme_suresini_gec():
-    """Aynı tür olay 30 sn içinde tekrar yazılmaz: önceki demodan/testten kalanı bekle."""
+def bekleme_suresini_gec(turler=("imza_yok", "imza_gecersiz", "tekrar_oynatma", "supheli_veri")):
+    """
+    Aynı tür olay 30 sn içinde tekrar yazılmaz: önceki demodan/testten kalanı bekle.
+    Son olay zamanı hem olay listesinden hem backend'in bellekteki sel korumasından
+    (/api/butunluk son_olay) alınır: önceki çalıştırmanın temizliği olayları silmiş olabilir.
+    """
     _, olaylar = ts.api_istek("/api/olaylar?limit=100")
-    turler = {"imza_yok", "imza_gecersiz", "tekrar_oynatma", "supheli_veri"}
     son = max((o["zaman"] for o in olaylar if o["dugum"] == DUGUM and o["sensor"] in turler),
               default=0)
+    bellek = butunluk_sayaclari().get("son_olay") or {}
+    son = max([son] + [z for t, z in bellek.items() if t in turler])
     kalan = config.BUTUNLUK_OLAY_BEKLEME_SN + 1 - (time.time() - son)
     if kalan > 0:
         print(f"Önceki bütünlük olayından {config.BUTUNLUK_OLAY_BEKLEME_SN:g} sn geçmedi, "

@@ -56,12 +56,14 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
   düşüş × 1,5) yeniden türetildi: `results/tutarlilik_esikleri.md`. T25'e bu düşüş "şüpheli
   DEĞİL" vakası, üçüncü gerçek veri kümesi ve eşik sınırı vakası eklendi; demo d1 (−3180)
   yine şüpheli. Ortam: yerel broker + backend (sahte üreteç ve nöbetçi kapalı, gerçek kart
-  bağlı değil). **Bilinen test kısıtı:** betik 30 sn içinde art arda iki kez çalıştırılırsa
-  ikincide T25'in iki canlı kontrolü düşer (16/18). Backend aynı tür güvenlik olayını 30 sn'de
-  bir yazar (sel koruması, bellekte tutulur); test ve demo bekleme süresini veritabanındaki
-  olaylardan hesaplar, ama önceki çalıştırmanın temizliği o olayları sildiği için bekleme
-  yapılmaz. 35 sn sonra tekrarında 3/3. Bir çalıştırmanın sonucunu etkilemez; art arda
-  çalıştırırken 30 sn beklenmeli.
+  bağlı değil). Bu oturumda bulunan test hatası: betik 30 sn içinde art arda iki kez
+  çalıştırılınca ikincide T25'in iki canlı kontrolü düşüyordu (16/18). Backend aynı tür
+  güvenlik olayını 30 sn'de bir yazar (sel koruması, bellekte tutulur); test ve demo bekleme
+  süresini yalnızca veritabanındaki olaylardan hesaplıyordu, önceki çalıştırmanın temizliği de
+  o olayları sildiği için beklemiyordu. **Düzeltme (20:08):** `/api/butunluk` yanıtına düğüm
+  başına `son_olay` (tür → bellekteki son olay zamanı) eklendi; `saldiri_demo.py` ve
+  `test_butunluk.py` bekleme süresini bundan da hesaplıyor. Doğrulama: hiç beklemeden art arda
+  iki çalıştırma, ikisi de 3/3 (ikincisi başta kalan 28 sn'yi kendisi bekledi).
 - **14 Aralık 2026, tam çalıştırma (T1–T12, T17–T18, T20–T26):** 22/22 başarılı. Birim:
   `python scripts/test_ag.py` 30/30. Test yayınları artık firmware 1.4.0 gibi imzalı
   (`ortak.imzali`). İlk çalıştırmada **T6 düştü**: test, MQTT işleyicisini süreç içinde

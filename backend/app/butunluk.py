@@ -224,8 +224,19 @@ def sayac_sifirla(dugum):
 
 
 def ozet():
-    """GET /api/butunluk: düğüm başına sayaçlar (anahtarlar ve sayaç değerleri dönmez)."""
+    """
+    GET /api/butunluk: düğüm başına sayaçlar (anahtarlar ve sayaç değerleri dönmez).
+    son_olay: tür -> o türdeki son güvenlik olayının zamanı (sel koruması bellekte tutulur;
+    olay veritabanından silinse de BUTUNLUK_OLAY_BEKLEME_SN dolana kadar yenisi yazılmaz).
+    supheli_veri alt türleri (supheli_veri:hiz, :aralik, :donma) tek anahtarda, en yenisiyle.
+    """
     with _kilit:
-        dugumler = sorted(set(_istatistik) | set(_son_sayac))
+        dugumler = sorted(set(_istatistik) | set(_son_sayac) | {d for d, _ in _son_olay})
+        son_olay = {}
+        for (d, tur), zaman in _son_olay.items():
+            olaylar = son_olay.setdefault(d, {})
+            tur = tur.split(":", 1)[0]
+            olaylar[tur] = max(olaylar.get(tur, 0), zaman)
         return [{"dugum": d, "imza_zorunlu": config.imza_zorunlu(d),
-                 "anahtar_var": anahtar(d) is not None, **_ist(d)} for d in dugumler]
+                 "anahtar_var": anahtar(d) is not None, **_ist(d),
+                 "son_olay": son_olay.get(d, {})} for d in dugumler]
