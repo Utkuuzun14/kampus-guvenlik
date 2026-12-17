@@ -213,10 +213,10 @@ def test_tutarlilik(client):
     k = Kontrol("T25", "Fiziksel tutarlılık (şüpheli veri)")
     try:
         E, D = config.TUTARLILIK_DUSUS_ESIK, config.TUTARLILIK_DONMA_ORNEK
-        k(f"eşikler gerçek veriden türetilen değerler ({E}, {D})", (E, D) == (1650, 21))
+        k(f"eşikler gerçek veriden türetilen değerler ({E}, {D})", (E, D) == (3000, 21))
         with open(os.path.join(KOK, "results", "tutarlilik_ham.csv"), encoding="utf-8") as f:
             satirlar = list(csv.DictReader(f))
-        for kaynak in ("uzun_izleme", "gaz_testi"):
+        for kaynak in ("uzun_izleme", "gaz_testi", "cakmak_testi"):
             durum, bulgu = {}, []
             veri = [s for s in satirlar if s["kaynak"] == kaynak]
             for s in veri:
@@ -233,10 +233,19 @@ def test_tutarlilik(client):
           not tek("duman", 0) and not tek("duman", 4095) and not tek("hareket", 1))
         d = {}
         tek("duman", 3300, d, 0)
-        k("hız: 3300 → 1600 (−1700) şüpheli", tek("duman", 1600, d, 3) == ["hiz"])
+        k("hız: 3300 → 120 (−3180, demo d1) şüpheli", tek("duman", 120, d, 3) == ["hiz"])
+        d = {}
+        tek("duman", 3098, d, 0)
+        k("hız: 15.12 gerçek çakmak testi 3098 → 1112 (−1986) şüpheli DEĞİL",
+          tek("duman", 1112, d, 3) == [])
         d = {}
         tek("duman", 3087, d, 0)
         k("hız: gerçek düşüş 3087 → 1500 (−1587) tutarlı", tek("duman", 1500, d, 3) == [])
+        d1, d2 = {}, {}
+        tek("duman", 4000, d1, 0)
+        tek("duman", 4000, d2, 0)
+        k(f"hız: sınır −{E} tutarlı, −{E + 1} şüpheli",
+          tek("duman", 4000 - E, d1, 3) == [] and tek("duman", 4000 - E - 1, d2, 3) == ["hiz"])
         d = {}
         tek("duman", 242, d, 0)
         k("hız: ani artış 242 → 3087 tutarlı (artış sınırı yok)", tek("duman", 3087, d, 3) == [])
