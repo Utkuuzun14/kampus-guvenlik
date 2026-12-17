@@ -9,6 +9,8 @@ Kaynaklar (yalnızca gerçek ESP32-S2 kartı dugum1; sahte üretecin eski dugum1
      yükselip ne kadar düşebildiği.
   3. 15.12.2026 gece çakmak gazı testi (23:15 – 16.12 00:30): eski eşik (1650) burada
      3098 → 1112 (−1986) düşüşünü "şüpheli veri" saydı; gaz gerçekti (yanlış pozitif).
+  4. 17.12.2026 akşam, gerçek kartla üç çakmak gazı denemesi (20:16 – 20:26): eşik 3000
+     kurulduktan sonra; en büyük düşüş 3716 → 1380 (−2336), en hızlı oransal düşüş %68.
 Okumalar backend/kampus.db ve backend/yedekler/*.db'den birleştirilir (veritabanı
 17.12.2026'da sıfırlandı; eski veri yedeklerde). Aynı (zaman, değer) bir kez alınır.
 Çıktı: results/tutarlilik_ham.csv (okumalar) ve results/tutarlilik_esikleri.md (türetme).
@@ -38,10 +40,18 @@ GAZ_TESTI = (1795444303, 1795446600)
 # 15.12.2026 gece, gerçek kartla çakmak gazı testi (yanlış pozitifin bulunduğu deneme)
 CAKMAK_TESTI = (int(datetime(2026, 12, 15, 23, 15).timestamp()),
                 int(datetime(2026, 12, 16, 0, 30).timestamp()))
+# 17.12.2026 akşam, gerçek kartla üç çakmak gazı denemesi (eşik 3000 ile)
+CAKMAK_TESTI_2 = (int(datetime(2026, 12, 17, 20, 16).timestamp()),
+                  int(datetime(2026, 12, 17, 20, 26).timestamp()))
 ESKI_DUSUS_ESIK = 1650  # 14.12.2026'da yalnızca 1. ve 2. kaynaktan türetilen eşik
+# Düşüş eşiği (config.TUTARLILIK_DUSUS_ESIK). 17.12.2026'da 1. ve 3. kaynaktan en büyük
+# düşüş × 1,5 (1986 × 1,5 → 3000) ile kuruldu. 4. kaynaktaki −2336 ile × 1,5 kuralı 3550
+# verirdi; eşik 3000'de tutuldu (kullanıcı kararı, 17.12.2026). Gerekçe aşağıda hesaplanır:
+# gerçek veride en hızlı oransal düşüşle tavandan (4095) bile ~2800 düşülür (< 3000).
+DUSUS_ESIK = 3000
 ORNEK_SN = 3            # firmware YAYIN_ARALIGI_MS
 ARDISIK_EN_COK_SN = 6.5  # bu aralıktan uzun ara "ardışık örnek" sayılmaz
-GUVENLIK_PAYI = 1.5     # hız eşiği = gözlenen en büyük düşüş × pay
+GUVENLIK_PAYI = 1.5     # ilk yöntem: hız eşiği = gözlenen en büyük düşüş × pay (karşılaştırma için)
 DONMA_PAYI = 3          # donma eşiği = gözlenen en uzun aynı değer serisi × pay
 ADC_EN_COK = 4095       # 12 bit
 DEMO_DUSUS = (3300, 120)  # scripts/saldiri_demo.py senaryo d1
@@ -89,11 +99,12 @@ def main():
         zamanlar = [float(s["zaman"]) for s in csv.DictReader(f)]
     izleme = (int(zamanlar[0]), int(zamanlar[-1]))
     kaynaklar = {"uzun_izleme": okumalar(*izleme), "gaz_testi": okumalar(*GAZ_TESTI),
-                 "cakmak_testi": okumalar(*CAKMAK_TESTI)}
+                 "cakmak_testi": okumalar(*CAKMAK_TESTI),
+                 "cakmak_testi_2": okumalar(*CAKMAK_TESTI_2)}
     for ad, s in kaynaklar.items():
         if len(s) < 100:
             raise SystemExit(f"{ad}: yalnızca {len(s)} okuma bulundu (yedekler eksik mi?)")
-    temiz, gaz, cakmak = kaynaklar.values()
+    temiz, gaz, cakmak, cakmak2 = kaynaklar.values()
 
     with open(HAM, "w", encoding="utf-8", newline="") as f:
         y = csv.writer(f)
@@ -103,7 +114,7 @@ def main():
 
     t_deg = [d for _, d in temiz]
     t_fark = [abs(b[1] - a[1]) for a, b in farklar(temiz)]
-    gercek_gaz = farklar(gaz) + farklar(cakmak)
+    gercek_gaz = farklar(gaz) + farklar(cakmak) + farklar(cakmak2)
     artis = max(gercek_gaz, key=lambda p: p[1][1] - p[0][1])
     dusus = max(gercek_gaz, key=lambda p: p[0][1] - p[1][1])
     oran = max(gercek_gaz, key=lambda p: (p[0][1] - p[1][1]) / p[0][1])
@@ -112,8 +123,15 @@ def main():
     en_cok_oran = (oran[0][1] - oran[1][1]) / oran[0][1]
     dusus_gaz = max(a[1] - b[1] for a, b in farklar(gaz))
     dusus_cakmak = max(a[1] - b[1] for a, b in farklar(cakmak))
+    dusus_cakmak2 = max(a[1] - b[1] for a, b in farklar(cakmak2))
+    yp15 = max(farklar(cakmak), key=lambda p: p[0][1] - p[1][1])  # 15.12 yanlış pozitif
+    eski_yp2 = [(a, b) for a, b in farklar(cakmak2) if a[1] - b[1] > ESKI_DUSUS_ESIK]
     seriler = {ad: en_uzun_seri([d for _, d in s]) for ad, s in kaynaklar.items()}
-    dusus_esik = int(math.ceil(en_cok_dusus * GUVENLIK_PAYI / 50) * 50)
+    dusus_esik = DUSUS_ESIK
+    kural_esik = int(math.ceil(en_cok_dusus * GUVENLIK_PAYI / 50) * 50)
+    oransal_tavan = en_cok_oran * ADC_EN_COK
+    if oransal_tavan >= dusus_esik:
+        print(f"UYARI: oransal üst sınır {oransal_tavan:.0f} ≥ eşik {dusus_esik}: eşik yeniden düşünülmeli")
     donma_esik = max(seriler.values()) * DONMA_PAYI
     dagilim = Counter(t_fark)
     eski_yp = [(a, b) for a, b in gercek_gaz if a[1] - b[1] > ESKI_DUSUS_ESIK]
@@ -133,16 +151,34 @@ def main():
         "",
         "## Güncelleme (17.12.2026): gerçek denemede bulunan yanlış pozitif",
         "",
-        f"15.12.2026 gecesi gerçek kartla çakmak gazı testinde duman {tarih(dusus[0][0])}'da "
-        f"tek örnekte **{dusus[0][1]} → {dusus[1][1]} (−{en_cok_dusus})** düştü. O zamanki eşik "
+        f"15.12.2026 gecesi gerçek kartla çakmak gazı testinde duman {tarih(yp15[0][0])}'da "
+        f"tek örnekte **{yp15[0][1]} → {yp15[1][1]} (−{dusus_cakmak})** düştü. O zamanki eşik "
         f"{ESKI_DUSUS_ESIK} (yalnızca 23.11 bütan testindeki −{dusus_gaz}'ten türetilmişti) "
         "bunu \"şüpheli veri\" saydı (olay #22, `tutarlilik_hiz`, orta, T0856); gaz gerçekti. "
         "Yani 23.11 testi gerçek düşüş hızını tam göstermiyordu. Olası neden: çakmaktan çıkan "
         "gaz küçük bir bulut; kaynak çekilince sensörün çevresinden daha hızlı dağılıyor.",
         "",
-        f"Eski eşikle bu veri kümelerinde yanlış pozitif: **{len(eski_yp)}**; yeni eşikle: "
-        f"**{len(yeni_yp)}**. Yöntem değişmedi (gözlenen en büyük düşüş × {GUVENLIK_PAYI}), "
-        "yalnızca yeni gerçek veri eklendi.",
+        f"Eşik aynı yöntemle (en büyük gerçek düşüş × {GUVENLIK_PAYI}) {dusus_cakmak} × "
+        f"{GUVENLIK_PAYI} → **{dusus_esik}** yapıldı.",
+        "",
+        "## Doğrulama denemesi (17.12.2026 akşam): yeni rekor, eşik 3000'de tutuldu",
+        "",
+        f"Eşik {dusus_esik} ile gerçek kartla üç çakmak gazı denemesi yapıldı "
+        f"({tarih(cakmak2[0][0])} – {tarih(cakmak2[-1][0])}, {len(cakmak2)} okuma, tepe "
+        f"{max(d for _, d in cakmak2)}). En büyük tek örnek düşüşü **−{dusus_cakmak2}**: "
+        f"15.12'deki düşüşü (−{dusus_cakmak}) geçen yeni rekor. Bu denemede şüpheli veri olayı "
+        f"oluşmadı; eski {ESKI_DUSUS_ESIK} eşiği **{len(eski_yp2)}** yanlış pozitif verirdi.",
+        "",
+        f"İlk yöntem (en büyük düşüş × {GUVENLIK_PAYI}) şimdi {en_cok_dusus} × {GUVENLIK_PAYI} "
+        f"→ {kural_esik} verirdi; bu durumda demo d1 (−{DEMO_DUSUS[0] - DEMO_DUSUS[1]}) şüpheli "
+        f"sayılmazdı. Eşik **{dusus_esik}'de tutuldu** (17.12.2026 kararı). Gerekçe artık mutlak "
+        "düşüşe pay eklemek değil, oransal üst sınır: gerçek veride bir örnekte en hızlı "
+        f"düşüş %{100 * en_cok_oran:.0f}; değer ölçeğin tavanından ({ADC_EN_COK}) başlasa bile bu "
+        f"oranla en çok ≈ {oransal_tavan:.0f} düşer (< {dusus_esik}). En büyük gözlenen düşüşe "
+        f"göre pay {dusus_esik / en_cok_dusus:.2f} oldu (önce 1,5).",
+        "",
+        f"Tüm gerçek veride yanlış pozitif: eski eşik ({ESKI_DUSUS_ESIK}) ile **{len(eski_yp)}**, "
+        f"{dusus_esik} ile **{len(yeni_yp)}**.",
         "",
         "## Veri",
         "",
@@ -155,6 +191,8 @@ def main():
         f"{aralik(gaz)} |",
         f"| Çakmak gazı testi | {tarih(cakmak[0][0])} – {tarih(cakmak[-1][0])} | {len(cakmak)} | "
         f"{aralik(cakmak)} |",
+        f"| Çakmak gazı testi 2 (3 deneme) | {tarih(cakmak2[0][0])} – {tarih(cakmak2[-1][0])} | "
+        f"{len(cakmak2)} | {aralik(cakmak2)} |",
         "",
         "`results/uzun_izleme_ham.csv` duman değeri içermez (sağlık ve bağlantı örnekleri); "
         "pencerenin zaman aralığı ondan alındı, aynı aralıktaki duman okumaları "
@@ -170,11 +208,11 @@ def main():
         f"- Gerçek gazda bir örnekte (3 sn) en büyük **artış +{en_cok_artis}** "
         f"({artis[0][1]} → {artis[1][1]}): sensör tüm ölçeği tek örnekte geçebiliyor.",
         f"- Gerçek gazda bir örnekte en büyük **düşüş −{en_cok_dusus}** "
-        f"({dusus[0][1]} → {dusus[1][1]}, çakmak testi). Bütan testinde en büyük düşüş "
-        f"−{dusus_gaz}, çakmak testinde −{dusus_cakmak}.",
+        f"({dusus[0][1]} → {dusus[1][1]}). Kaynak başına: bütan testi −{dusus_gaz}, "
+        f"çakmak testi −{dusus_cakmak}, çakmak testi 2 −{dusus_cakmak2}.",
         f"- Bir örnekte en büyük **oransal düşüş %{100 * en_cok_oran:.0f}** "
         f"({oran[0][1]} → {oran[1][1]}). Aynı oran tavandan ({ADC_EN_COK}) başlasa düşüş "
-        f"≈ {en_cok_oran * ADC_EN_COK:.0f} olurdu: yeni eşiğin altında.",
+        f"≈ {oransal_tavan:.0f} olurdu: eşiğin altında.",
         "- Aynı değerin art arda en uzun tekrarı: "
         + ", ".join(f"{ad} **{n}**" for ad, n in seriler.items())
         + " örnek (10 örnek ortalaması bile ±5'lik gürültü taşıyor).",
@@ -186,9 +224,10 @@ def main():
         f"| Aralık dışı | `deger` < 0 ya da > {ADC_EN_COK}; hareket/alev 0 ya da 1 değil; sayı değil | "
         "Donanım sınırı (12 bit ADC), veriden değil. Böyle bir değer sensörden gelemez |",
         f"| İmkânsız düşüş | bir örnekte (≤ {ARDISIK_EN_COK_SN} sn) **> {dusus_esik}** düşüş "
-        f"(`TUTARLILIK_DUSUS_ESIK`; önceki {ESKI_DUSUS_ESIK}) | gözlenen en büyük gerçek düşüş "
-        f"{en_cok_dusus} × {GUVENLIK_PAYI} = {en_cok_dusus * GUVENLIK_PAYI:.0f}, 50'ye "
-        "yuvarlandı |",
+        f"(`TUTARLILIK_DUSUS_ESIK`; önceki {ESKI_DUSUS_ESIK}) | 15.12 testinden {dusus_cakmak} × "
+        f"{GUVENLIK_PAYI} ile kuruldu. Bugünkü gerekçe: en hızlı oransal düşüş "
+        f"%{100 * en_cok_oran:.0f} × {ADC_EN_COK} ≈ {oransal_tavan:.0f} < {dusus_esik}; en "
+        f"büyük gözlenen düşüş {en_cok_dusus} (pay {dusus_esik / en_cok_dusus:.2f}) |",
         f"| İmkânsız artış | **yok** | Gerçek gaz +{en_cok_artis} yaptı (tam ölçeğin "
         f"%{100 * en_cok_artis / ADC_EN_COK:.0f}); herhangi bir sınır gerçek yangını "
         "şüpheli sayardı. Ani artışı alarm kuralı zaten işler |",
@@ -198,21 +237,24 @@ def main():
         "",
         f"**Payın yeterliliği:** {dusus_esik}'ten büyük bir düşüş için değerin en az "
         f"{dusus_esik + 1}'den başlaması gerekir; gerçek veride görülen en hızlı oransal düşüşle "
-        f"(%{100 * en_cok_oran:.0f}) tavandan bile en çok ≈ {en_cok_oran * ADC_EN_COK:.0f} "
+        f"(%{100 * en_cok_oran:.0f}) tavandan bile en çok ≈ {oransal_tavan:.0f} "
         "düşülür. Gerçek yangında duman kaynağı sürdüğü için sensörün bundan hızlı "
-        "temizlenmesi beklenmez. Yeni gerçek veri daha büyük bir düşüş gösterirse betik "
-        "yeniden çalıştırılır.",
+        "temizlenmesi beklenmez. Pay dar: gerçek veri ≈ "
+        f"%{100 * dusus_esik / ADC_EN_COK:.0f}'ten hızlı bir oransal düşüş gösterirse betik uyarı verir "
+        "ve eşik yeniden düşünülmelidir. Oransal bir kural (ör. bir örnekte değerin %X'inden "
+        "fazla düşüş) bu sınırı daha doğrudan ifade ederdi; şimdilik mutlak eşik korundu.",
         "",
         f"**Saldırı demosu (d1):** {DEMO_DUSUS[0]} → {DEMO_DUSUS[1]} = −{demo} "
         f"{'>' if demo > dusus_esik else '≤'} {dusus_esik} → "
         f"{'yine şüpheli veri' if demo > dusus_esik else 'ARTIK ŞÜPHELİ DEĞİL: demo güncellenmeli'}.",
         "",
-        "Bu eşiklerle üç gerçek veri kümesinde de hiç şüpheli veri olayı oluşmaz "
+        "Bu eşiklerle dört gerçek veri kümesinde de hiç şüpheli veri olayı oluşmaz "
         "(yanlış pozitif 0): T25 bunu ham CSV üzerinden doğrular.",
     ]
     with open(OZET, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(satirlar) + "\n")
-    print(f"düşüş eşiği {dusus_esik} (en büyük gerçek düşüş {en_cok_dusus}), donma eşiği "
+    print(f"düşüş eşiği {dusus_esik} (en büyük gerçek düşüş {en_cok_dusus}, oransal %"
+          f"{100 * en_cok_oran:.0f} → tavandan ≈ {oransal_tavan:.0f}), donma eşiği "
           f"{donma_esik} örnek; eski eşikle yanlış pozitif {len(eski_yp)}, yeni eşikle "
           f"{len(yeni_yp)}; demo −{demo} {'şüpheli' if demo > dusus_esik else 'ŞÜPHELİ DEĞİL'}; "
           + " + ".join(str(len(s)) for s in kaynaklar.values())

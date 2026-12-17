@@ -212,12 +212,13 @@ def test_tutarlilik(client):
         k(f"eşikler gerçek veriden türetilen değerler ({E}, {D})", (E, D) == (3000, 21))
         with open(os.path.join(KOK, "results", "tutarlilik_ham.csv"), encoding="utf-8") as f:
             satirlar = list(csv.DictReader(f))
-        for kaynak in ("uzun_izleme", "gaz_testi", "cakmak_testi"):
+        for kaynak, en_az in (("uzun_izleme", 500), ("gaz_testi", 500), ("cakmak_testi", 500),
+                              ("cakmak_testi_2", 150)):
             durum, bulgu = {}, []
             veri = [s for s in satirlar if s["kaynak"] == kaynak]
             for s in veri:
                 bulgu += tutarlilik.degerlendir(durum, "duman", int(s["deger"]), float(s["zaman"]), E, D)
-            k(f"gerçek veri '{kaynak}' ({len(veri)} okuma): şüpheli 0", not bulgu and len(veri) > 500)
+            k(f"gerçek veri '{kaynak}' ({len(veri)} okuma): şüpheli 0", not bulgu and len(veri) > en_az)
 
         def tek(sensor, deger, durum=None, t=0):
             return [b[0] for b in tutarlilik.degerlendir({} if durum is None else durum, sensor,
@@ -234,6 +235,10 @@ def test_tutarlilik(client):
         tek("duman", 3098, d, 0)
         k("hız: 15.12 gerçek çakmak testi 3098 → 1112 (−1986) şüpheli DEĞİL",
           tek("duman", 1112, d, 3) == [])
+        d = {}
+        tek("duman", 3716, d, 0)
+        k("hız: 17.12 gerçek çakmak testi 3716 → 1380 (−2336, en büyük gerçek düşüş) şüpheli DEĞİL",
+          tek("duman", 1380, d, 3) == [])
         d = {}
         tek("duman", 3087, d, 0)
         k("hız: gerçek düşüş 3087 → 1500 (−1587) tutarlı", tek("duman", 1500, d, 3) == [])
