@@ -86,8 +86,9 @@ BUTUNLUK_OLAY_BEKLEME_SN = float(os.getenv("BUTUNLUK_OLAY_BEKLEME_SN", "30"))
 
 # Fiziksel tutarlılık (app/tutarlilik.py). Varsayılanlar gerçek kart verisinden türetildi:
 # results/tutarlilik_esikleri.md (scripts/tutarlilik_esik.py).
-# Duman bir örnekte bundan fazla düşerse şüpheli (gerçek gazda en büyük düşüş 1085 × 1,5)
-TUTARLILIK_DUSUS_ESIK = int(os.getenv("TUTARLILIK_DUSUS_ESIK", "1650"))
+# Duman bir örnekte bundan fazla düşerse şüpheli (gerçek gazda en büyük düşüş 1986 × 1,5;
+# 15.12.2026 çakmak testinde eski 1650 eşiği yanlış pozitif verdi)
+TUTARLILIK_DUSUS_ESIK = int(os.getenv("TUTARLILIK_DUSUS_ESIK", "3000"))
 # Duman bu kadar örnek art arda aynı değerdeyse donmuş (gerçekte en uzun seri 7 × 3)
 TUTARLILIK_DONMA_ORNEK = int(os.getenv("TUTARLILIK_DONMA_ORNEK", "21"))
 

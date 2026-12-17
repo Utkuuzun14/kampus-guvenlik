@@ -48,7 +48,8 @@ Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri
   `imza_sayaclari` tablosunda kalıcı.
 - **Red:** imzasız / yanlış imzalı → `imza_yok` / `imza_gecersiz` (yüksek, T0856); tekrar →
   `tekrar_oynatma` (yüksek, T0830). Kural motoruna ve geçmişe girmez; 30 sn'de bir olay.
-- **Şüpheli veri:** ADC dışı, bir örnekte > 1650 düşüş, 21 örnek donma (gerçek veriden; artış
+- **Şüpheli veri:** ADC dışı, bir örnekte > 3000 düşüş (17.12'de 1650'den yükseltildi: gerçek çakmak testinde yanlış
+  pozitif), 21 örnek donma (gerçek veriden; artış
   sınırı yok çünkü gerçek gaz tek örnekte +2845 yaptı). Alarmı bastırmaz.
 - **Saldırı demosu:** 5 senaryo, panele tepki 6–30 ms. Yalnızca yerel broker, test hesabı.
 - **Testler:** T24 24/24, T25 15/15, T26 8/8; T1–T26 tam çalıştırma `docs/TEST_SONUCLARI.md`.

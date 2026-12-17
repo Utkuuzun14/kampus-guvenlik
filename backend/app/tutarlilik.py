@@ -7,7 +7,8 @@ Kurallar ve eşiklerin gerçek veriden türetilmesi: results/tutarlilik_esikleri
 (scripts/tutarlilik_esik.py).
   aralik  duman 0–4095 dışında ya da sayı değil; hareket/alev 0/1 değil
   hiz     duman bir örnekte (≤ ARDISIK_EN_COK_SN) TUTARLILIK_DUSUS_ESIK'ten fazla düştü.
-          Artış sınırı yok: gerçek gaz tek örnekte +2845 yaptı.
+          Artış sınırı yok: gerçek gaz tek örnekte +2845 yaptı. Düşüş eşiği 3000
+          (gerçek çakmak testinde −1986 görüldü; önceki 1650 yanlış pozitif verdi).
   donma   duman aynı değerde art arda TUTARLILIK_DONMA_ORNEK örnek (4095 doyma hariç);
           seri başına bir kez, değer değişince yeniden kurulur.
 Saf fonksiyon: degerlendir (durum sözlüğü + parametreler). Durum bellektedir.

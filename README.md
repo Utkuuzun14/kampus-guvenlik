@@ -204,8 +204,10 @@ Komutlar proje kökünden, backend venv aktifken çalıştırılır.
      imzalı (HMAC-SHA256) ve yeniden başlatmada bile geri gitmeyen bir sayaç taşır; sahte ya da
      tekrar oynatılmış değer **kural motoruna hiç girmez**. Şüpheli veri ise alarmı bastırmaz:
      5000 için eşik alarmı da oluşur. Eşikler gerçek MQ-2 verisinden türetildi (gerçek gaz tek
-     örnekte +2845 yükseldi ama en çok 1085 düştü; tek örnekte 3180 düşüş fiziksel olarak
-     olanaksız).
+     örnekte +2845 yükseldi, en çok 1986 düştü; düşüş eşiği 3000). 15.12'deki gerçek çakmak
+     testinde eski 1650 eşiği gerçek bir düşüşü (3098 → 1112) şüpheli saymıştı; eşik bu yeni
+     gerçek veriyle yükseltildi. Demodaki 3180'lik düşüş yine eşiğin üstünde: gerçek veride en
+     hızlı düşüş %64, tavandan (4095) bile ~2625 eder.
    - **Not:** aynı tür olay 30 sn'de bir yazılır (sel koruması); demoyu 30 sn içinde tekrarlarsan
      betik kalan süreyi kendisi bekler. Demodan sonra kayıtları silmek için: `--temizle`.
 7. **Bağlantı kopması (LWT):** `python scripts/senaryo.py kopma dugum3`

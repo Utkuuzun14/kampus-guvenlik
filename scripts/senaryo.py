@@ -135,7 +135,7 @@ def yangin(client, dugum):
         print("  ALEV ALGILANDI (kritik) → yangın teyidi bekleniyor", flush=True)
         for i in range(60 // ADIM):
             olcum(client, dugum, random.randint(2700, 3200), alev=1 if i == 0 else None)
-        # 3) Normale dönüş, gerçek MQ-2 gibi kademeli (tek örnekte > 1650 düşüş fiziksel
+        # 3) Normale dönüş, gerçek MQ-2 gibi kademeli (tek örnekte > 3000 düşüş fiziksel
         #    tutarlılık denetiminde "şüpheli veri" olur: results/tutarlilik_esikleri.md)
         print("  söndürüldü, normale dönülüyor", flush=True)
         for duman in (2100, 1400, 900, 520):

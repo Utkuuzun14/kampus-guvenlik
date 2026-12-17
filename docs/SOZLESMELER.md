@@ -307,7 +307,7 @@ ATT&CK T0856 (olası). Aynı düğüm + tür için 30 sn içinde ikinci olay yaz
 | Tür | Koşul | Eşik kaynağı |
 |---|---|---|
 | `aralik` | duman 0–4095 dışında ya da sonlu sayı değil; hareket/alev 0 ya da 1 değil | 12 bit ADC (donanım). Sayı olmayan değer kurala ve geçmişe girmez |
-| `hiz` | duman ardışık iki örnek (sunucuya varış arası ≤ 6,5 sn) arasında **> 1650** düştü (`TUTARLILIK_DUSUS_ESIK`) | gerçek bütan testinde en büyük düşüş 1085 × 1,5 |
+| `hiz` | duman ardışık iki örnek (sunucuya varış arası ≤ 6,5 sn) arasında **> 3000** düştü (`TUTARLILIK_DUSUS_ESIK`) | gerçek gazda en büyük düşüş 1986 × 1,5 (15.12.2026 çakmak testi; önceki 1650 eşiği orada yanlış pozitif verdi) |
 | `donma` | duman art arda **21** örnek aynı değer (`TUTARLILIK_DONMA_ORNEK`, 4095 hariç); seri başına bir kez | 60 dk temiz havada en uzun seri 7 × 3 |
 
 Artış için sınır yoktur: gerçek gaz tek örnekte +2845 yaptı. Türetme ve veri:
