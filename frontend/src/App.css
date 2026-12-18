@@ -346,32 +346,69 @@ a:focus-visible {
 /* ---------- Alarm bandı ---------- */
 
 .alarm-bandi {
+  --bant: var(--kritik);
+  --bant-dolu: var(--kritik-dolu);
+  --bant-metin: var(--kritik-uzeri);
+  --bant-soluk: var(--kritik-soluk);
   position: relative;
   overflow: hidden;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--b-4);
+  gap: var(--b-4) var(--b-5);
   padding: var(--b-4) var(--b-5);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--kritik-dolu) 26%, var(--zemin-0));
-  border: 1px solid color-mix(in srgb, var(--kritik) 60%, transparent);
-  box-shadow: 0 0 32px color-mix(in srgb, var(--kritik) 22%, transparent);
+  border-radius: var(--r-4);
+  background: color-mix(in srgb, var(--bant-dolu) 24%, var(--zemin-0));
+  border: 1px solid color-mix(in srgb, var(--bant) 60%, transparent);
+  border-left-width: 6px;
+  box-shadow: 0 0 32px color-mix(in srgb, var(--bant) 20%, transparent);
+}
+
+/* Yüksek: turuncu, nabız yok */
+.alarm-bandi.onem-yuksek {
+  --bant: var(--yuksek);
+  --bant-dolu: var(--yuksek);
+  --bant-metin: var(--yuksek-soluk);
+  --bant-soluk: var(--yuksek-soluk);
+  background: color-mix(in srgb, var(--yuksek) 16%, var(--zemin-0));
+}
+
+/* Kritik: kenar ışıması nabız gibi atar */
+.alarm-bandi.onem-kritik { animation: bant-nabiz var(--sure-nabiz) ease-in-out infinite; }
+
+@keyframes bant-nabiz {
+  0%, 100% { box-shadow: 0 0 20px color-mix(in srgb, var(--bant) 18%, transparent); }
+  50% {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--bant) 55%, transparent),
+      0 0 48px color-mix(in srgb, var(--bant) 45%, transparent);
+  }
 }
 
 .tarama {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--kritik) 18%, transparent), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--bant) 16%, transparent), transparent);
   animation: tarama 2.6s linear infinite;
   pointer-events: none;
 }
 
+.onem-yuksek .tarama { display: none; }
+
+/* Azaltılmış hareket: nabız ve tarama yok; kritik bant sabit kalın kenarla ayrışır */
+@media (prefers-reduced-motion: reduce) {
+  .alarm-bandi.onem-kritik {
+    animation: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--bant) 55%, transparent);
+  }
+  .tarama, .alarm-etiket.yanip { animation: none; }
+}
+
 .alarm-ikon {
-  width: 44px;
-  height: 44px;
+  position: relative;
+  width: 52px;
+  height: 52px;
   border-radius: var(--r-3);
-  background: var(--kritik);
+  background: var(--bant);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -382,56 +419,60 @@ a:focus-visible {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  flex: 1 1 280px;
+  gap: var(--b-1);
+  flex: 1 1 320px;
+  min-width: 0;
 }
 
 .alarm-ust {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: var(--b-2) var(--b-3);
 }
 
 .alarm-etiket {
-  font-size: var(--yazi-12);
+  font-size: var(--yazi-13);
   font-weight: 700;
-  letter-spacing: 1.5px;
-  color: var(--kritik);
+  letter-spacing: var(--harf-etiket);
+  color: var(--bant-metin);
 }
 
 .alarm-saat {
   font-family: var(--font-mono);
-  font-size: var(--yazi-12);
-  color: var(--kritik-soluk);
+  font-size: var(--yazi-13);
+  color: var(--bant-soluk);
 }
 
 .alarm-baslik {
   font-family: var(--font-baslik);
-  font-size: var(--yazi-20);
+  font-size: clamp(var(--yazi-20), calc(1.4vw * var(--olcek)), var(--yazi-24));
   font-weight: 600;
-  color: var(--kritik-uzeri);
+  color: var(--bant-metin);
 }
 
 .alarm-detay {
-  font-size: var(--yazi-13);
-  color: var(--kritik-soluk);
+  font-size: var(--yazi-14);
+  color: var(--bant-soluk);
 }
 
+/* Büyük birincil eylem (Görüldü / Müdahale / Çöz) */
 .alarm-onay {
   position: relative;
-  min-height: 44px;
-  padding: 0 var(--b-5);
-  border-radius: 10px;
+  min-height: 56px;
+  min-width: 148px;
+  padding: 0 var(--b-6);
+  border-radius: var(--r-3);
   border: none;
-  background: var(--kritik);
+  background: var(--bant);
   color: var(--metin-ters);
-  font-weight: 700;
-  font-family: inherit;
-  font-size: var(--yazi-14);
+  font: 700 var(--yazi-16) var(--font-genel);
   cursor: pointer;
+  transition: filter var(--sure-hizli) var(--egri), transform var(--sure-hizli) var(--egri);
 }
 
-.alarm-onay:hover { background: var(--kritik); }
+.alarm-onay:hover { filter: brightness(1.1); }
+.alarm-onay:active { transform: translateY(1px); }
 
 /* ---------- Hata kutusu ---------- */
 
@@ -1249,14 +1290,17 @@ a:focus-visible {
 .alarm-bandi .durum-eylemler { position: relative; gap: var(--b-2); }
 
 .alarm-bandi .durum-btn.ikincil {
-  min-height: 44px;
-  padding: 0 var(--b-4);
-  font-size: var(--yazi-14);
-  color: var(--kritik-uzeri);
-  border-color: color-mix(in srgb, var(--kritik) 55%, transparent);
+  min-height: 56px;
+  min-width: 112px;
+  padding: 0 var(--b-6);
+  border-radius: var(--r-3);
+  font-size: var(--yazi-16);
+  font-weight: 700;
+  color: var(--bant-metin);
+  border: 2px solid color-mix(in srgb, var(--bant) 70%, transparent);
 }
 
-.alarm-bandi .durum-btn.ikincil:hover { background: color-mix(in srgb, var(--kritik) 18%, transparent); }
+.alarm-bandi .durum-btn.ikincil:hover { background: color-mix(in srgb, var(--bant) 18%, transparent); }
 
 .alarm-bandi .alarm-baslik { display: block; }
 
@@ -1510,7 +1554,7 @@ a:focus-visible {
 
 .olay-tablo tr.satir-teyit td { background: color-mix(in srgb, var(--kritik) 7%, transparent); }
 
-.alarm-teyit .alarm-etiket { color: var(--kritik-uzeri); }
+.alarm-teyit .alarm-etiket { color: var(--bant-metin); }
 
 .iliskili {
   display: flex;

@@ -4,6 +4,8 @@ import DurumRozeti from "./DurumRozeti";
 import DurumIlerlet from "./DurumIlerlet";
 
 // Çözülmemiş en ağır kritik/yüksek olay için alarm bandı; olay çözülünce kaybolur.
+// Renk önem derecesinden gelir (onem-kritik / onem-yuksek); kritikte bant nabız atar
+// (azaltılmış harekette kapalı). Görüldü/Çöz butonları büyük dokunma hedefidir.
 // adet: bant kapsamındaki açık alarm sayısı. konumlar: { dugum: konum adı } (/api/dugumler)
 export default function AlarmBandi({ olay, adet, konumlar, onGuncellendi, onDetay }) {
   const konum = konumlar[olay.dugum];
@@ -17,7 +19,7 @@ export default function AlarmBandi({ olay, adet, konumlar, onGuncellendi, onDeta
     : olay.sensor === FIZIKSEL_SIZMA ? "hareket + ağda yeni cihaz" : `değer ${olay.deger}`;
 
   return (
-    <div role="alert" className={teyit ? "alarm-bandi alarm-teyit" : "alarm-bandi"}>
+    <div role="alert" className={`alarm-bandi onem-${kritik ? "kritik" : "yuksek"}${teyit ? " alarm-teyit" : ""}`}>
       <div className="tarama" />
       <div className="alarm-ikon">
         <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
