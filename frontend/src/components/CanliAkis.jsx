@@ -2,6 +2,8 @@ import { SENSOR_AD, SEVIYE_AD, SIBER_KATEGORI, BILESIK_ETIKET } from "../sabitle
 import { cumleDuzeni, saatBicim, seviyeAnahtari, acikMi } from "../hesaplar";
 import AttackRozeti from "./AttackRozeti";
 import DurumRozeti from "./DurumRozeti";
+import BosDurum from "./BosDurum";
+import { IskeletSatirlar } from "./Iskelet";
 
 // Genel Bakış'ın canlı olay akışı: tür simgesi, önem rengi, ATT&CK rozeti.
 // Yeni gelen satır yukarıdan kayarak girer (CSS; key=id olduğundan yalnızca yeni satır
@@ -33,7 +35,7 @@ function turu(o) {
 const baslikYap = (mesaj) => cumleDuzeni(String(mesaj ?? "").replace(/\s*\([^)]*\)\s*$/, ""));
 
 // olaylar: canlı liste (yeni → eski); konumlar: { dugum: konum adı }
-export default function CanliAkis({ olaylar, konumlar, onDetay }) {
+export default function CanliAkis({ olaylar, konumlar, onDetay, yukleniyor }) {
   const son = olaylar.slice(0, GOSTERILEN);
   return (
     <section className="kart canli-akis" aria-label="Canlı olay akışı">
@@ -41,15 +43,10 @@ export default function CanliAkis({ olaylar, konumlar, onDetay }) {
         <span className="bolum-baslik">Canlı olay akışı</span>
         <span className="canli-isaret" aria-hidden="true"><span className="canli-nokta" />CANLI</span>
       </div>
-      {son.length === 0 ? (
-        <div className="bos-durum">
-          <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none"
-            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M9 12l2 2 4-4" />
-          </svg>
-          <span className="bos-baslik">Henüz olay yok</span>
-          <span className="bos-alt">Düğümlerden gelen olaylar burada anında görünür.</span>
-        </div>
+      {yukleniyor ? (
+        <IskeletSatirlar adet={7} etiket="Olaylar yükleniyor" />
+      ) : son.length === 0 ? (
+        <BosDurum baslik="Henüz olay yok" alt="Düğümlerden gelen olaylar burada anında görünür." />
       ) : (
         <ol className="canli-liste" aria-live="polite" aria-relevant="additions">
           {son.map((o) => {

@@ -12,7 +12,7 @@ a:hover { color: var(--vurgu-acik); }
 
 button:focus-visible,
 a:focus-visible {
-  outline: 2px solid var(--vurgu);
+  outline: 3px solid var(--vurgu);
   outline-offset: 2px;
 }
 
@@ -901,7 +901,7 @@ a:focus-visible {
 }
 
 .segment-btn:focus-visible {
-  outline: 2px solid var(--vurgu);
+  outline: 3px solid var(--vurgu);
   outline-offset: 2px;
 }
 
@@ -1363,7 +1363,7 @@ a:focus-visible {
 
 .durum-alan input:focus-visible,
 .durum-alan textarea:focus-visible {
-  outline: 2px solid var(--vurgu);
+  outline: 3px solid var(--vurgu);
   outline-offset: 1px;
 }
 
@@ -1480,7 +1480,7 @@ a:focus-visible {
 }
 
 .mod-secim:focus-visible {
-  outline: 2px solid var(--vurgu);
+  outline: 3px solid var(--vurgu);
   outline-offset: 2px;
 }
 
@@ -1839,7 +1839,7 @@ a:focus-visible {
 .giris-hatirla input:focus-visible,
 .parola-goster:focus-visible,
 .cikis-btn:focus-visible {
-  outline: 2px solid var(--vurgu);
+  outline: 3px solid var(--vurgu);
   outline-offset: 2px;
 }
 
@@ -2111,7 +2111,7 @@ a:focus-visible {
 .sf-govde {
   all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 3px; min-width: 0;
 }
-.sf-govde:focus-visible { outline: 2px solid var(--vurgu); outline-offset: 2px; }
+.sf-govde:focus-visible { outline: 3px solid var(--vurgu); outline-offset: 2px; }
 .sf-govde:hover .sf-baslik { color: var(--vurgu-acik); }
 .sf-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 .sf-tur { font-size: var(--yazi-12); font-weight: 600; color: var(--sf-renk); text-transform: uppercase; letter-spacing: 0.04em; }

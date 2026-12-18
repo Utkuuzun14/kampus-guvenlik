@@ -1,4 +1,6 @@
 import { SIBER_KATEGORI } from "../sabitler";
+import SayiGecis from "./SayiGecis";
+import { Iskelet } from "./Iskelet";
 import { seviyeAnahtari, bugunBaslangicSn, kovalaraBol, sparkNoktalari, durumu } from "../hesaplar";
 
 // Genel Bakış'ın büyük KPI kartları: aktif alarm, kritik, düğüm sağlığı, ağ durumu,
@@ -12,7 +14,7 @@ function Kart({ etiket, deger, birim, alt, ton, noktalar, vurgulu, trendEtiket }
       <span className="kpi-etiket">{etiket}</span>
       <div className="kpi-orta">
         <span className={typeof deger === "string" ? "kpi-deger metin" : "kpi-deger"} aria-hidden="true">
-          {deger}{birim && <span className="kpi-birim">{birim}</span>}
+          <SayiGecis deger={deger} />{birim && <span className="kpi-birim">{birim}</span>}
         </span>
         <svg aria-hidden="true" className="kpi-trend" viewBox="0 0 96 34" preserveAspectRatio="none">
           <polyline fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"
@@ -29,8 +31,21 @@ function Kart({ etiket, deger, birim, alt, ton, noktalar, vurgulu, trendEtiket }
 // /api/istatistik/mudahale; dugumOzet: { toplam, cevrimici, cevrimdisi[], veriYok[] };
 // ag: /api/ag; butunluk: /api/butunluk listesi
 export default function KpiKartlari({
-  olaylar, simdiSn, acikAlarmlar, istatistik, dugumOzet, cevrimiciGecmis, ag, butunluk,
+  olaylar, simdiSn, acikAlarmlar, istatistik, dugumOzet, cevrimiciGecmis, ag, butunluk, yukleniyor,
 }) {
+  if (yukleniyor) {
+    return (
+      <section className="kpi-izgara" role="status" aria-label="Göstergeler yükleniyor">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="kart kpi iskelet-kpi" aria-hidden="true">
+            <Iskelet genislik="45%" yukseklik={13} />
+            <Iskelet genislik="38%" yukseklik={40} />
+            <Iskelet genislik="70%" yukseklik={13} />
+          </div>
+        ))}
+      </section>
+    );
+  }
   const seviyeli = (s) => (o) => seviyeAnahtari(o.seviye) === s;
   const kategorili = (k) => (o) => SIBER_KATEGORI[o.sensor] === k;
   const spark = (filtre, kaynak = olaylar) => sparkNoktalari(kovalaraBol(kaynak, simdiSn, { filtre }));

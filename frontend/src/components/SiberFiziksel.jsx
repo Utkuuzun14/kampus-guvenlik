@@ -1,5 +1,6 @@
 import { useState } from "react";
 import AttackRozeti from "./AttackRozeti";
+import BosDurum from "./BosDurum";
 import { apiFetch } from "../api";
 import { saatBicim, tarihSaatBicim, seviyeAnahtari } from "../hesaplar";
 import { SENSOR_AD, SEVIYE_AD, SIBER_KATEGORI, SIBER_KATEGORI_AD } from "../sabitler";
@@ -134,7 +135,8 @@ export default function SiberFiziksel({ olaylar, butunluk, konumlar, admin, simd
           ))}
         </div>
         {gorunen.length === 0 ? (
-          <div className="sinyal-grafik bos">Bu türde olay yok</div>
+          <BosDurum baslik={filtre === "hepsi" ? "Siber-fiziksel olay yok" : "Bu türde olay yok"}
+            alt="Ağ, sızma, imza ve şüpheli veri olayları burada zaman sırasıyla görünür." />
         ) : (
           <ol className="sf-liste">
             {gorunen.map((o) => {

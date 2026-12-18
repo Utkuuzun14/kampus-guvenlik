@@ -9,6 +9,8 @@ import OzetKartlari from "./components/OzetKartlari";
 import KpiKartlari from "./components/KpiKartlari";
 import CanliAkis from "./components/CanliAkis";
 import SiberSerit from "./components/SiberSerit";
+import BaglantiSeridi from "./components/BaglantiSeridi";
+import { Iskelet } from "./components/Iskelet";
 import KampusIkizi from "./components/KampusIkizi";
 import VeriHatti from "./components/VeriHatti";
 import KampusHaritasi from "./components/KampusHaritasi";
@@ -283,6 +285,7 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
   const dumanSon60 = dumanSeri.filter((o) => simdiSn - o.zaman <= 60);
 
   const tehdit = tehditHesapla(kaynak, simdiSn);
+  const yukleniyor = dbDurum === "bekliyor"; // ilk olay listesi henüz gelmedi
   // Siber-fiziksel çizelge: canlı liste (WS) + geniş liste birleşik, yeni → eski
   const siberOlaylar = [...new Map([...analitik, ...olaylar].map((o) => [o.id, o])).values()]
     .sort((a, b) => b.zaman - a.zaman || b.id - a.id);
@@ -354,6 +357,8 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
           kullanici={kullanici} onCikis={onCikis} baslik={BASLIK[sayfa]}
           sunum={sunum} onSunum={onSunum} />
 
+        {baglanti === "kopuk" && <BaglantiSeridi simdi={simdi} />}
+
         {bant.olay && (
           <AlarmBandi
             olay={bant.olay}
@@ -375,7 +380,7 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
             <>
               <KpiKartlari olaylar={kaynak} simdiSn={simdiSn} acikAlarmlar={acikAlarmlar}
                 istatistik={istatistik} dugumOzet={dugumOzet} cevrimiciGecmis={cevrimiciGecmis}
-                ag={agDurumu.ag} butunluk={butunluk.liste} />
+                ag={agDurumu.ag} butunluk={butunluk.liste} yukleniyor={yukleniyor} />
               <section className="genel-izgara">
                 <article className="kart ikiz-kart" aria-label="Kampüs dijital ikizi">
                   <div className="ikiz-ust">
@@ -392,12 +397,14 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
                     </div>
                   </div>
                   <div className="ikiz-alan">
-                    <KampusIkizi aci={ikizAci} dugumler={dugumListesi} alarmdakiler={alarmdakiler}
+                    {yukleniyor && dugumListesi.length === 0 ? (
+                      <Iskelet className="ikiz-iskelet" genislik="100%" yukseklik="auto" />
+                    ) : <KampusIkizi aci={ikizAci} dugumler={dugumListesi} alarmdakiler={alarmdakiler}
                       esik={esik} yabanci={yabanci} saldiriHedefi={sizmaAktif?.dugum ?? null}
-                      onSec={(id) => { setSeciliDugum(id); window.location.hash = "kampus"; }} />
+                      onSec={(id) => { setSeciliDugum(id); window.location.hash = "kampus"; }} />}
                   </div>
                 </article>
-                <CanliAkis olaylar={olaylar} konumlar={konumlar} onDetay={setSeciliOlay} />
+                <CanliAkis olaylar={olaylar} konumlar={konumlar} onDetay={setSeciliOlay} yukleniyor={yukleniyor} />
               </section>
               <SiberSerit olaylar={siberOlaylar} konumlar={konumlar} ag={agDurumu.ag} simdiSn={simdiSn} />
               <div className="sunum-gizle">
@@ -419,6 +426,7 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
 
           {sayfa === "olaylar" && (
             <OlayTablosu olaylar={olaylar} filtre={filtre} onFiltre={setFiltre} simdi={simdi}
+              yukleniyor={yukleniyor}
               onGuncellendi={guncellemeUygula} onDetay={setSeciliOlay} />
           )}
 

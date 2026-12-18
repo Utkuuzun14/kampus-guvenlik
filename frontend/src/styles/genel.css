@@ -403,3 +403,85 @@
 @media (prefers-reduced-motion: reduce) {
   .canli-satir, .canli-nokta { animation: none; }
 }
+
+/* ---------- Yükleniyor iskeletleri ---------- */
+
+.iskelet {
+  display: block;
+  border-radius: var(--r-1);
+  background: linear-gradient(90deg, var(--zemin-2) 0%, var(--zemin-3) 50%, var(--zemin-2) 100%);
+  background-size: 200% 100%;
+  animation: iskelet-parla 1.4s ease-in-out infinite;
+}
+
+@keyframes iskelet-parla {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.iskelet-kpi { display: flex; flex-direction: column; gap: var(--b-3); min-height: 128px; }
+.ikiz-iskelet { aspect-ratio: 1000 / 640; border-radius: var(--r-3); }
+.iskelet-satirlar { display: flex; flex-direction: column; gap: var(--b-4); padding: var(--b-3) var(--b-4); }
+.iskelet-satir { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: var(--b-3); align-items: center; }
+.iskelet-metin { display: flex; flex-direction: column; gap: var(--b-2); }
+
+/* Boş durum tonları */
+.bos-durum.ton-notr svg { color: var(--metin-3); }
+.bos-durum.kucuk { padding: var(--b-5) var(--b-4); }
+
+/* ---------- WebSocket koptu şeridi ---------- */
+
+.baglanti-seridi {
+  position: sticky;
+  top: var(--b-2);
+  z-index: var(--katman-bant);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--b-2) var(--b-4);
+  padding: var(--b-3) var(--b-5);
+  border-radius: var(--r-3);
+  border: 1px solid color-mix(in srgb, var(--durum-uyari) 55%, transparent);
+  background: color-mix(in srgb, var(--durum-uyari) 14%, var(--zemin-0));
+  box-shadow: var(--golge-2);
+  color: var(--metin-1);
+  font-size: var(--yazi-14);
+  animation: canli-gir var(--sure-orta) var(--egri);
+}
+
+.baglanti-ikon { display: grid; place-items: center; color: var(--durum-uyari); }
+.baglanti-metin { flex: 1 1 320px; }
+.baglanti-metin strong { color: var(--durum-uyari); }
+
+.baglanti-deneme {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--b-2);
+  font: 600 var(--yazi-13) var(--font-mono);
+  color: var(--metin-2);
+}
+
+.baglanti-donen {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--r-tam);
+  border: 2px solid var(--kenar-3);
+  border-top-color: var(--durum-uyari);
+  animation: donen 0.9s linear infinite;
+}
+
+@keyframes donen { to { transform: rotate(360deg); } }
+
+/* ---------- Görünür odak halkası (klavye) ---------- */
+
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--vurgu);
+  outline-offset: 2px;
+}
+
+/* Kırmızı/turuncu bant üstünde halka açık renkte kalsın */
+.alarm-bandi :focus-visible { outline-color: var(--metin-1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .iskelet, .baglanti-donen, .baglanti-seridi { animation: none; }
+}
