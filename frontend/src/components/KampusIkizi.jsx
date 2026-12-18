@@ -44,9 +44,9 @@ export default function KampusIkizi({ aci = "gd", dugumler, alarmdakiler, esik, 
       <svg className="ikiz-svg" viewBox={`0 0 ${GENISLIK} ${YUKSEKLIK}`} role="img"
         aria-label="Kampüsün izometrik dijital ikizi: ortada rotunda, iki yanda düz geçişle bağlı yonca biçimli A ve B kanatları, halı sahalar, spor kompleksi, otopark; yurt ve sanayi kampüs dışında">
         <defs>
-          <radialGradient id="ikiz-hale"><stop offset="0" stopColor="#fb7185" stopOpacity=".5" /><stop offset="1" stopColor="#fb7185" stopOpacity="0" /></radialGradient>
+          <radialGradient id="ikiz-hale"><stop offset="0" stopColor="var(--kritik)" stopOpacity=".5" /><stop offset="1" stopColor="var(--kritik)" stopOpacity="0" /></radialGradient>
           <radialGradient id="ikiz-agac" cx=".35" cy=".3"><stop offset="0" stopColor="#2f6b4c" /><stop offset="1" stopColor="#123524" /></radialGradient>
-          <linearGradient id="ikiz-tarama" x1="0" x2="1"><stop offset="0" stopColor="#22d3ee" stopOpacity="0" /><stop offset="1" stopColor="#22d3ee" stopOpacity=".3" /></linearGradient>
+          <linearGradient id="ikiz-tarama" x1="0" x2="1"><stop offset="0" stopColor="var(--vurgu)" stopOpacity="0" /><stop offset="1" stopColor="var(--vurgu)" stopOpacity=".3" /></linearGradient>
         </defs>
 
         {sahne.zemin.map((z, i) => <polygon key={i} points={z.p} fill={z.dolgu} stroke={z.kenar} strokeWidth="1" />)}
@@ -75,30 +75,30 @@ export default function KampusIkizi({ aci = "gd", dugumler, alarmdakiler, esik, 
 
         {yerlesik.map(({ d, yer }) => (
           <path key={`h-${d.id}`} className={d.cevrimici ? "ikiz-akis" : "ikiz-akis sonuk"} fill="none"
-            stroke="#22d3ee" strokeOpacity=".75" strokeWidth="2"
+            stroke="var(--vurgu)" strokeOpacity=".75" strokeWidth="2"
             d={`M${f(yer.x)} ${f(yer.y)}Q${f((yer.x + hub.x) / 2)} ${f(Math.min(yer.y, hub.y) - 50)} ${f(hub.x)} ${f(hub.y)}`} />
         ))}
         {saldiri && (
           <g>
-            <path className="ikiz-saldiri" d={saldiri} fill="none" stroke="#fb7185" strokeWidth="2.5" />
-            <circle cx={f(sahne.yabanci.x)} cy={f(sahne.yabanci.y)} r="10" fill="#04070d" stroke="#fb7185" strokeWidth="2.5" />
-            <path d={`M${f(sahne.yabanci.x)} ${f(sahne.yabanci.y)}m-4 -4l8 8m0 -8l-8 8`} stroke="#fb7185" strokeWidth="2" />
+            <path className="ikiz-saldiri" d={saldiri} fill="none" stroke="var(--kritik)" strokeWidth="2.5" />
+            <circle cx={f(sahne.yabanci.x)} cy={f(sahne.yabanci.y)} r="10" fill="var(--zemin-0)" stroke="var(--kritik)" strokeWidth="2.5" />
+            <path d={`M${f(sahne.yabanci.x)} ${f(sahne.yabanci.y)}m-4 -4l8 8m0 -8l-8 8`} stroke="var(--kritik)" strokeWidth="2" />
           </g>
         )}
-        <circle cx={f(hub.x)} cy={f(hub.y)} r="13" fill="#04070d" stroke="#22d3ee" strokeWidth="3" />
-        <circle cx={f(hub.x)} cy={f(hub.y)} r="5" fill="#22d3ee" />
+        <circle cx={f(hub.x)} cy={f(hub.y)} r="13" fill="var(--zemin-0)" stroke="var(--vurgu)" strokeWidth="3" />
+        <circle cx={f(hub.x)} cy={f(hub.y)} r="5" fill="var(--vurgu)" />
         {yerlesik.map(({ d, yer, alarmda }) => {
-          const renk = alarmda ? "#fb7185" : d.cevrimici ? "#34d399" : "#5b6880";
+          const renk = alarmda ? "var(--kritik)" : d.cevrimici ? "var(--basarili)" : "var(--cevrimdisi-nokta)";
           return (
             <g key={`d-${d.id}`}>
               {alarmda && (
                 <>
                   <circle cx={f(yer.x)} cy={f(yer.y)} r="48" fill="url(#ikiz-hale)" />
-                  <circle className="ikiz-nabiz" cx={f(yer.x)} cy={f(yer.y)} r="8" fill="none" stroke="#fb7185" strokeWidth="2" />
+                  <circle className="ikiz-nabiz" cx={f(yer.x)} cy={f(yer.y)} r="8" fill="none" stroke="var(--kritik)" strokeWidth="2" />
                 </>
               )}
               <line x1={f(yer.x)} y1={f(yer.y)} x2={f(yer.x)} y2={f(yer.yAlt)} stroke={renk} strokeOpacity=".6" strokeWidth="1.5" />
-              <circle cx={f(yer.x)} cy={f(yer.y)} r="8" fill={renk} stroke="#04070d" strokeWidth="3" />
+              <circle cx={f(yer.x)} cy={f(yer.y)} r="8" fill={renk} stroke="var(--zemin-0)" strokeWidth="3" />
             </g>
           );
         })}

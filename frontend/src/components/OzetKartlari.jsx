@@ -50,7 +50,7 @@ export default function OzetKartlari({
       sayi: bugunku.length,
       alt: "Bugün · tüm düğümler",
       trend: `+${sonSaat(hepsi)} / sa`,
-      renk: "#22d3ee",
+      renk: "var(--vurgu)",
       noktalar: sparkNoktalari(kovalaraBol(olaylar, simdiSn)),
     },
     {
@@ -58,7 +58,7 @@ export default function OzetKartlari({
       sayi: kritikBugun,
       alt: "Alev algılama",
       trend: kritikAktif ? "AKTİF" : `+${sonSaat(seviyeli("kritik"))} / sa`,
-      renk: "#fb7185",
+      renk: "var(--kritik)",
       noktalar: sparkNoktalari(kovalaraBol(olaylar, simdiSn, { filtre: seviyeli("kritik") })),
       vurgulu: kritikAktif,
       sayiRenkli: kritikBugun > 0,
@@ -68,7 +68,7 @@ export default function OzetKartlari({
       sayi: bugunku.filter(seviyeli("yuksek")).length,
       alt: `Duman eşiği (>${esik})`,
       trend: `+${sonSaat(seviyeli("yuksek"))} / sa`,
-      renk: "#fb923c",
+      renk: "var(--yuksek)",
       noktalar: sparkNoktalari(kovalaraBol(olaylar, simdiSn, { filtre: seviyeli("yuksek") })),
     },
     {
@@ -83,7 +83,7 @@ export default function OzetKartlari({
             ].filter(Boolean).join(" · ")
           : "Tümü çevrimiçi",
       trend: "LWT",
-      renk: "#34d399",
+      renk: "var(--basarili)",
       noktalar: sparkNoktalari(aktifSeri, { max: dugumOzet.toplam }),
     },
     {
@@ -96,7 +96,7 @@ export default function OzetKartlari({
           : `24 sa ort. · görülme ${sureBicim(istatistik.ort_gorulme_sn)} · çözüm ${sureBicim(istatistik.ort_cozum_sn)}`
         : "İstatistik alınamadı",
       trend: `${istatistik?.cozulen_sayisi ?? 0} çözüldü`,
-      renk: "#fbbf24",
+      renk: "var(--durum-uyari)",
       noktalar: sparkNoktalari(kovalaraBol(acikAlarmlar, simdiSn, { filtre: acikMi })),
       sayiRenkli: (istatistik?.acik_sayisi ?? 0) > 0,
     },

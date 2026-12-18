@@ -24,7 +24,7 @@ export default function VeriHatti({ durumlar }) {
                 <div className="hat-kutu">
                   <div className="hat-ikon">
                     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
-                      stroke="#22d3ee" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      stroke="var(--vurgu)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                       <path d={a.d} />
                     </svg>
                   </div>

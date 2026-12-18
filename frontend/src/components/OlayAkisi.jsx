@@ -31,7 +31,7 @@ export default function OlayAkisi({ olaylar, konumlar, onGuncellendi, onDetay })
       <div className="akis-liste">
         {son.length === 0 && <span className="bolum-alt">Henüz olay yok.</span>}
         {son.map((o, i) => {
-          const renk = SEVIYE_RENK[seviyeAnahtari(o.seviye)] ?? "#94a3b8";
+          const renk = SEVIYE_RENK[seviyeAnahtari(o.seviye)] ?? "var(--bilinmeyen)";
           const teyit = Boolean(BILESIK_ETIKET[o.sensor]);
           return (
             <div key={o.id ?? i} className={teyit ? "akis-satir akis-teyit" : "akis-satir"}>

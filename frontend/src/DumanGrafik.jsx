@@ -4,7 +4,7 @@ import {
 } from "recharts";
 import { saatBicim } from "./hesaplar";
 
-const EKSEN = { fill: "#6b7a96", fontSize: 10, fontFamily: "JetBrains Mono, monospace" };
+const EKSEN = { fill: "var(--metin-3)", fontSize: 12, fontFamily: "var(--font-mono)" };
 
 // Duman göstergesinin altındaki küçük grafik (son 60 sn)
 function DumanGrafik({ veri, esik, ust }) {
@@ -14,27 +14,27 @@ function DumanGrafik({ veri, esik, ust }) {
     <div className="mini-grafik">
       <ResponsiveContainer width="100%" height={120}>
         <LineChart data={noktalar} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
-          <CartesianGrid stroke="#16213a" strokeDasharray="3 3" vertical={false} />
+          <CartesianGrid stroke="var(--kenar-1)" strokeDasharray="3 3" vertical={false} />
           <XAxis dataKey="saat" tick={EKSEN} tickLine={false} axisLine={false} minTickGap={40} />
           <YAxis tick={EKSEN} tickLine={false} axisLine={false} width={34} domain={[0, ust]} />
           <Tooltip
             contentStyle={{
-              background: "#060b16", border: "1px solid #24345a", borderRadius: 8,
-              color: "#e6edf7", fontFamily: "JetBrains Mono, monospace", fontSize: 12,
+              background: "var(--zemin-0)", border: "1px solid var(--kenar-3)", borderRadius: 8,
+              color: "var(--metin-1)", fontFamily: "var(--font-mono)", fontSize: 12,
             }}
-            labelStyle={{ color: "#8b9bb8" }}
-            itemStyle={{ color: "#22d3ee" }}
-            cursor={{ stroke: "#22d3ee", strokeOpacity: 0.3 }}
+            labelStyle={{ color: "var(--metin-3)" }}
+            itemStyle={{ color: "var(--vurgu)" }}
+            cursor={{ stroke: "var(--vurgu)", strokeOpacity: 0.3 }}
             formatter={(v) => [v, "MQ-2"]}
           />
-          <ReferenceLine y={esik} stroke="#f43f5e" strokeDasharray="6 4" />
+          <ReferenceLine y={esik} stroke="var(--kritik)" strokeDasharray="6 4" />
           <Line
             type="monotone"
             dataKey="deger"
-            stroke="#22d3ee"
+            stroke="var(--vurgu)"
             strokeWidth={2}
             dot={false}
-            activeDot={{ r: 3, fill: "#22d3ee", stroke: "#050912" }}
+            activeDot={{ r: 3, fill: "var(--vurgu)", stroke: "var(--zemin-0)" }}
             isAnimationActive={false}
           />
         </LineChart>

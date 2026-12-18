@@ -44,6 +44,13 @@
   --cevrimdisi: #8a97ad;    /* metin olarak da okunur (~6:1) */
   --cevrimdisi-nokta: #5b6880;
   --bilinmeyen: #94a3b8;
+  --durum-uyari: #fbbf24;   /* durum ışığı / şerit "uyarı" (seviye değil) */
+
+  /* Koyu kırmızı / turuncu / yeşil zemin üstü açık metin */
+  --kritik-uzeri: #ffe4e6;
+  --kritik-soluk: #fecdd3;
+  --yuksek-soluk: #fed7aa;
+  --basarili-soluk: #a7f3d0;
 
   /* ---- Siber-fiziksel türleri ---- */
   --sf-ag: #a78bfa;         /* ağ nöbetçisi: yeni cihaz, ARP, tarama */

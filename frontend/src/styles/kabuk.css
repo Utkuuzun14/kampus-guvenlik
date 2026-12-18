@@ -85,7 +85,7 @@
   display: grid;
   place-items: center;
   font: 700 var(--yazi-12) / 1 var(--font-mono);
-  color: #fff;
+  color: var(--kritik-uzeri);
   background: var(--kritik-dolu);
   box-shadow: 0 0 0 2px var(--zemin-0);
 }

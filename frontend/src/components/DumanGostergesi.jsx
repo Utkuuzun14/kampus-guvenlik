@@ -34,15 +34,15 @@ export default function DumanGostergesi({ son, veri, esik, dugum }) {
       <div className="gosterge">
         <svg role="img" viewBox="0 0 220 130" width="100%" height="100%"
           aria-label={`Duman göstergesi: ${son ?? "veri yok"}, eşik ${esik}, ölçek 0 ile ${OLCEK} arası`}>
-          <path d={YAY} fill="none" stroke="#16213a" strokeWidth="16" strokeLinecap="round" />
+          <path d={YAY} fill="none" stroke="var(--kenar-1)" strokeWidth="16" strokeLinecap="round" />
           <path d={YAY} fill="none" stroke="rgba(244,63,94,.35)" strokeWidth="16" pathLength="100"
             strokeDasharray={`${100 - esikOran * 100} 100`} strokeDashoffset={-esikOran * 100} />
           {son != null && (
             <path className="gosterge-deger" d={YAY} fill="none"
-              stroke={asildi ? "#f43f5e" : "#22d3ee"} strokeWidth="16" strokeLinecap="round"
+              stroke={asildi ? "var(--kritik)" : "var(--vurgu)"} strokeWidth="16" strokeLinecap="round"
               pathLength="100" strokeDasharray={`${oran * 100} 100`} />
           )}
-          <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#f43f5e" strokeWidth="3" strokeLinecap="round" />
+          <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--kritik)" strokeWidth="3" strokeLinecap="round" />
         </svg>
         <div className="gosterge-orta">
           <span className={asildi ? "gosterge-sayi asildi" : "gosterge-sayi"}>{son ?? "—"}</span>
