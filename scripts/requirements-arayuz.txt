@@ -1,0 +1,3 @@
+# Arayüz ekran görüntüleri ve tarayıcı testleri (scripts/arayuz_goruntu.py, scripts/test_arayuz.py)
+# Tarayıcı olarak kurulu Microsoft Edge kullanılır; ayrı indirme gerekmez.
+playwright==1.66.0
