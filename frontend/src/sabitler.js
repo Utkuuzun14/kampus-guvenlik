@@ -46,6 +46,8 @@ export const SENSOR_AD = {
   imza_gecersiz: "Geçersiz imza reddedildi",
   tekrar_oynatma: "Tekrar oynatma reddedildi",
   supheli_veri: "Şüpheli veri (fiziksel tutarsızlık)",
+  hayalet_hareket: "Ağ tanığı · hayalet hareket",
+  sensor_korleme: "Ağ tanığı · PIR körleme",
 };
 
 // Tablodaki kısa sensör adları
@@ -64,6 +66,8 @@ export const SENSOR_KISA = {
   imza_gecersiz: "İmza",
   tekrar_oynatma: "Tekrar",
   supheli_veri: "Şüpheli",
+  hayalet_hareket: "Tanık",
+  sensor_korleme: "Tanık",
 };
 
 // Siber-Fiziksel bölümünün olay türleri ve kategorileri
@@ -76,6 +80,8 @@ export const SIBER_KATEGORI = {
   imza_gecersiz: "butunluk",
   tekrar_oynatma: "butunluk",
   supheli_veri: "supheli",
+  hayalet_hareket: "tanik",
+  sensor_korleme: "tanik",
 };
 export const SIBER_KATEGORI_AD = {
   hepsi: "Hepsi",
@@ -83,6 +89,23 @@ export const SIBER_KATEGORI_AD = {
   sizma: "Fiziksel sızma",
   butunluk: "İmza / tekrar",
   supheli: "Şüpheli veri",
+  tanik: "Ağ tanığı",
+};
+
+// Ağ Tanıklığı (firmware 1.5.0, /api/tanik ve WS "tanik"): düğüm kararı rozetleri
+export const TANIK_KARAR_AD = {
+  dogrulandi: "Doğrulandı",
+  hayalet: "Hayalet",
+  korleme: "Körleme",
+  yok: "Tanık yok",
+  kalibrasyon: "Kalibrasyon",
+  izleniyor: "İzleniyor",
+};
+// olaylar.tanik → hareket / sızma olayında gösterilen tanık bilgisi
+export const OLAY_TANIK_AD = {
+  dogrulandi: "Tanık: doğrulandı",
+  dogrulanmamis: "Tanık: DOĞRULANMADI",
+  yok: "Tanık yok",
 };
 
 // Bileşik (korelasyon) olayların sensör adları
@@ -120,6 +143,8 @@ export const KURAL_AD = {
   tutarlilik_aralik: "Tutarlılık · aralık dışı",
   tutarlilik_hiz: "Tutarlılık · olanaksız hız",
   tutarlilik_donma: "Tutarlılık · donmuş sensör",
+  tanik_hayalet: "Ağ tanığı · hayalet",
+  tanik_korleme: "Ağ tanığı · körleme",
 };
 
 // Düğüm → harita konumu, açıya göre iki set. Koordinatlar o açının viewBox biriminde

@@ -4,6 +4,7 @@ import DurumRozeti from "./DurumRozeti";
 import DurumIlerlet from "./DurumIlerlet";
 import KuralRozeti from "./KuralRozeti";
 import AttackRozeti from "./AttackRozeti";
+import OlayTanikRozeti from "./OlayTanikRozeti";
 import BilesikEtiket from "./BilesikEtiket";
 import BosDurum from "./BosDurum";
 
@@ -52,6 +53,7 @@ export default function OlayAkisi({ olaylar, konumlar, onGuncellendi, onDetay })
                   <span className="bolum-alt">{detayYap(o, konumlar)}</span>
                   <KuralRozeti kural={o.kural} />
                   <AttackRozeti olay={o} />
+                  <OlayTanikRozeti olay={o} />
                 </div>
                 {akistaMi(o) && (
                   <div className="akis-durum">

@@ -8,6 +8,7 @@ import DurumRozeti from "./DurumRozeti";
 import DurumIlerlet from "./DurumIlerlet";
 import KuralRozeti from "./KuralRozeti";
 import AttackRozeti from "./AttackRozeti";
+import OlayTanikRozeti from "./OlayTanikRozeti";
 import BilesikEtiket from "./BilesikEtiket";
 
 const ADIM_RENK = {
@@ -133,6 +134,7 @@ export default function OlayDetay({ olay, konumlar, onKapat, onGuncellendi, onIl
         <BilesikEtiket olay={olay} />
         <KuralRozeti kural={olay.kural} />
         <AttackRozeti olay={olay} />
+        <OlayTanikRozeti olay={olay} />
       </div>
 
       {olay.attack && (

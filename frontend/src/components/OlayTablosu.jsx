@@ -7,6 +7,7 @@ import DurumRozeti from "./DurumRozeti";
 import DurumIlerlet from "./DurumIlerlet";
 import KuralRozeti from "./KuralRozeti";
 import AttackRozeti from "./AttackRozeti";
+import OlayTanikRozeti from "./OlayTanikRozeti";
 import BilesikEtiket from "./BilesikEtiket";
 
 const FILTRELER = [
@@ -112,6 +113,7 @@ export default function OlayTablosu({ olaylar, filtre, onFiltre, simdi, onGuncel
                       <BilesikEtiket olay={o} />
                       <KuralRozeti kural={o.kural} />
                       <AttackRozeti olay={o} />
+                      <OlayTanikRozeti olay={o} />
                       <button type="button" className="metin-btn" onClick={() => onDetay(o)}>
                         {o.mesaj}
                       </button>

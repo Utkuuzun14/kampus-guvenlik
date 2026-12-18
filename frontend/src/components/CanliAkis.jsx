@@ -1,6 +1,7 @@
 import { SENSOR_AD, SEVIYE_AD, SIBER_KATEGORI, BILESIK_ETIKET } from "../sabitler";
 import { cumleDuzeni, saatBicim, seviyeAnahtari, acikMi } from "../hesaplar";
 import AttackRozeti from "./AttackRozeti";
+import OlayTanikRozeti from "./OlayTanikRozeti";
 import DurumRozeti from "./DurumRozeti";
 import BosDurum from "./BosDurum";
 import { IskeletSatirlar } from "./Iskelet";
@@ -19,6 +20,7 @@ const IKON = {
   sizma: <><path d="M3 21V5l9-3 9 3v16" /><path d="M9 21v-6h6v6" /><path d="M12 8v3" /></>,
   butunluk: <><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /><path d="M12 15v2" /></>,
   supheli: <><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18h.01" /></>,
+  tanik: <><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0" /><circle cx="12" cy="19" r="1.5" /><path d="M3 4l18 18" /></>,
   baglanti: <><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0" /><path d="M12 20h.01" /></>,
   diger: <circle cx="12" cy="12" r="4" />,
 };
@@ -74,6 +76,7 @@ export default function CanliAkis({ olaylar, konumlar, onDetay, yukleniyor }) {
                       {o.dugum}{konum ? ` · ${konum}` : ` · ${SENSOR_AD[o.sensor] ?? o.sensor}`}
                     </span>
                     <AttackRozeti olay={o} />
+                    <OlayTanikRozeti olay={o} />
                     {acikMi(o) && <DurumRozeti olay={o} />}
                   </div>
                 </div>

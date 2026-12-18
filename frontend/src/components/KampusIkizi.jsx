@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import "../styles/ikiz.css";
 import { sahneKur, DUGUM_IKIZ, GENISLIK, YUKSEKLIK } from "../kampusSahnesi";
+import { TANIK_KARAR_AD } from "../sabitler";
 
 // Kampüsün izometrik dijital ikizi + canlı katman (düğümler, MQTT hatları, saldırı izi).
 // Geometri kampusSahnesi.js'te; açı ve alarmdaki bina değişmedikçe yeniden hesaplanmaz.
@@ -24,7 +25,8 @@ function sensorler(d, esik) {
   ];
 }
 
-export default function KampusIkizi({ aci = "gd", dugumler, alarmdakiler, esik, yabanci, saldiriHedefi, onSec }) {
+// taniklar: { dugum: Ağ Tanıklığı rozeti } (useTanik → tanikRozeti); "yok" gösterilmez
+export default function KampusIkizi({ aci = "gd", dugumler, alarmdakiler, esik, yabanci, saldiriHedefi, onSec, taniklar }) {
   // Alarmdaki binalar ("A", "AB" ...): Set her render'da yeni olduğundan metin anahtar kullanılır
   const binaAnahtari = [...new Set([...alarmdakiler].map((id) => DUGUM_IKIZ[id]?.bina).filter(Boolean))]
     .sort().join("");
@@ -120,6 +122,11 @@ export default function KampusIkizi({ aci = "gd", dugumler, alarmdakiler, esik, 
             aria-label={`${d.id}, ${d.konum ?? ""}, ${durum.metin}. ${sens.map((s) => `${s.ad}: ${s.deger}`).join(", ")}`}>
             <span className="ikiz-dugum-ad">{d.id}</span>
             <span className="ikiz-dugum-durum">{durum.metin}</span>
+            {taniklar?.[d.id] && taniklar[d.id] !== "yok" && (
+              <span className={`ikiz-tanik karar-${taniklar[d.id]}`} title="Ağ tanığı">
+                Tanık · {TANIK_KARAR_AD[taniklar[d.id]]}
+              </span>
+            )}
             <span className="ikiz-sensorler" aria-hidden="true">
               {sens.map((s) => (
                 <span key={s.kisa} className={s.aktif ? "ikiz-sensor aktif" : "ikiz-sensor"} title={`${s.ad}: ${s.deger}`}>{s.kisa}</span>

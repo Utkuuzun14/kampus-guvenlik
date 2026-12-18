@@ -1,0 +1,100 @@
+import { TANIK_KARAR_AD } from "../sabitler";
+import { tanikRozeti } from "../hooks/useTanik";
+
+// Ağ Tanıklığı kartı: her düğüm için PIR (0/1) ve Wi-Fi CSI hareket skoru (RF) son 60 sn,
+// eşik çizgisiyle; karar rozeti Doğrulandı / Hayalet / Körleme / Tanık yok.
+const G = 240;   // grafik genişliği (viewBox)
+const Y = 64;    // RF alanı yüksekliği
+const P = 10;    // PIR şeridi
+const SERI_SN = 60;
+
+function MiniGrafik({ d, simdi }) {
+  const x = (t) => (G * (1 - (simdi - t) / SERI_SN)).toFixed(1);
+  const y = (v) => (Y - v * (Y - 4) - 2).toFixed(1);
+  const rf = (d.rf_seri ?? []).filter((o) => simdi - o[0] <= SERI_SN);
+  const esik = d.son?.kalibrasyon === "tamam" ? d.son.esik : null;
+  // PIR: değişim noktalarından basamak; son değer şimdiye uzar
+  const pir = (d.pir_seri ?? []).filter((o) => simdi - o[0] <= SERI_SN);
+  const pirBloklar = [];
+  pir.forEach((o, i) => {
+    if (o[1] !== 1) return;
+    const bit = pir[i + 1]?.[0] ?? simdi;
+    pirBloklar.push([o[0], bit]);
+  });
+  return (
+    <svg className="tanik-grafik" viewBox={`0 0 ${G} ${Y + P + 6}`} preserveAspectRatio="none"
+      role="img" aria-label={`${d.dugum}: son 60 sn RF skoru ve PIR`}>
+      <rect x="0" y="0" width={G} height={Y} className="tanik-zemin" />
+      {esik != null && (
+        <line x1="0" x2={G} y1={y(esik)} y2={y(esik)} className="tanik-esik" />
+      )}
+      {rf.length > 1 && (
+        <polyline className="tanik-rf" points={rf.map((o) => `${x(o[0])},${y(o[1])}`).join(" ")} />
+      )}
+      {rf.filter((o) => o[2] === 1).map((o) => (
+        <circle key={o[0]} cx={x(o[0])} cy={y(o[1])} r="1.8" className="tanik-rf-nokta" />
+      ))}
+      <rect x="0" y={Y + 4} width={G} height={P} className="tanik-pir-zemin" />
+      {pirBloklar.map(([b, s]) => (
+        <rect key={b} x={x(Math.max(b, simdi - SERI_SN))} y={Y + 4}
+          width={Math.max(2, (G * (s - Math.max(b, simdi - SERI_SN))) / SERI_SN).toFixed(1)}
+          height={P} className="tanik-pir" />
+      ))}
+    </svg>
+  );
+}
+
+function aciklama(d, rozet) {
+  if (rozet === "yok") {
+    return d.rf_var ? "RF mesajı kesildi: tanık kararı verilmiyor"
+      : "Bu düğüm RF yayınlamıyor (firmware 1.5.0 öncesi): tanık kuralları kapalı";
+  }
+  if (rozet === "kalibrasyon") return "Oda kalibrasyonu sürüyor (30 sn hareketsiz)";
+  if (rozet === "dogrulandi") return "PIR hareketi Wi-Fi tanığıyla doğrulandı";
+  if (rozet === "hayalet") return "PIR hareket dedi, RF sessiz: sahte hareket enjeksiyonu şüphesi";
+  if (rozet === "korleme") return "RF sürekli hareket gördü, PIR 0: sensör önü kapatılmış olabilir";
+  return "PIR ve RF izleniyor";
+}
+
+// liste: /api/tanik; kompakt: Genel Bakış'ta yalnızca grafik + rozet
+export default function TanikKarti({ liste, konumlar, simdiSn, kompakt = false }) {
+  const dugumler = (liste ?? []).filter((d) => !kompakt || d.rf_var);
+  return (
+    <article className={kompakt ? "kart tanik-kart kompakt" : "kart tanik-kart"}
+      aria-label="Ağ Tanıklığı">
+      <div className="baslik-grup">
+        <span className="bolum-baslik">Tanıklar</span>
+        <span className="bolum-alt">PIR ve Wi-Fi CSI hareket skoru (RF) · son 60 sn · kesikli çizgi eşik</span>
+      </div>
+      {dugumler.length === 0 ? (
+        <div className="sinyal-grafik bos">
+          {kompakt ? "Ağ tanığı yayınlayan düğüm yok (firmware 1.5.0 gerekir)" : "Düğüm yok"}
+        </div>
+      ) : (
+        <ul className="tanik-liste">
+          {dugumler.map((d) => {
+            const rozet = tanikRozeti(d);
+            const son = d.son;
+            return (
+              <li key={d.dugum} className={`tanik-dugum karar-${rozet}`}>
+                <div className="tanik-ust">
+                  <span className="mono tanik-ad">{d.dugum}</span>
+                  {!kompakt && konumlar[d.dugum] && <span className="soluk">{konumlar[d.dugum]}</span>}
+                  <span className={`tanik-rozet karar-${rozet}`}>{TANIK_KARAR_AD[rozet]}</span>
+                </div>
+                <MiniGrafik d={d} simdi={simdiSn} />
+                <div className="tanik-alt mono">
+                  <span>PIR {d.pir ? "1" : "0"}</span>
+                  <span>RF {son ? son.skor.toFixed(2) : "–"}</span>
+                  <span>eşik {son?.kalibrasyon === "tamam" ? son.esik.toFixed(2) : "–"}</span>
+                  {!kompakt && son && <span className="soluk">{son.yontem} · {son.paket ?? "?"} pkt/sn</span>}
+                </div>
+                {!kompakt && <span className="tanik-aciklama">{aciklama(d, rozet)}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </article>
+  );
+}
