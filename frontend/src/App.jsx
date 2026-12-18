@@ -1,10 +1,15 @@
 import { useState, useEffect, useRef } from "react";
 import "./App.css";
 import "./styles/kabuk.css";
+import "./styles/genel.css";
 import Ray from "./components/Ray";
 import UstBar from "./components/UstBar";
 import AlarmBandi from "./components/AlarmBandi";
 import OzetKartlari from "./components/OzetKartlari";
+import KpiKartlari from "./components/KpiKartlari";
+import CanliAkis from "./components/CanliAkis";
+import SiberSerit from "./components/SiberSerit";
+import KampusIkizi from "./components/KampusIkizi";
 import VeriHatti from "./components/VeriHatti";
 import KampusHaritasi from "./components/KampusHaritasi";
 import DumanGostergesi from "./components/DumanGostergesi";
@@ -27,7 +32,9 @@ import useGuvenlikModu from "./hooks/useGuvenlikModu";
 import useOturum from "./hooks/useOturum";
 import useSayfa from "./hooks/useSayfa";
 import { apiFetch, oturumDusur, wsAdresi, WS_YETKISIZ } from "./api";
-import { ESIK_DUMAN_VARSAYILAN, TEHDIT_PENCERE_SN, SIBER_KATEGORI, haritadaMi } from "./sabitler";
+import {
+  ESIK_DUMAN_VARSAYILAN, TEHDIT_PENCERE_SN, SIBER_KATEGORI, FIZIKSEL_SIZMA, haritadaMi,
+} from "./sabitler";
 import {
   seviyeAnahtari, tehditHesapla, pencereIcinde, acikMi, bantOlayi, olayGuncelle, tehditteMi,
 } from "./hesaplar";
@@ -59,6 +66,7 @@ function Panel({ kullanici, onCikis }) {
   const [acikAlarmlar, setAcikAlarmlar] = useState([]); // çözülmemiş olaylar, zaman penceresiz
   const [seciliOlay, setSeciliOlay] = useState(null); // detay penceresindeki olay
   const [seciliDugum, setSeciliDugum] = useState(null);
+  const [ikizAci, setIkizAci] = useState("gd"); // dijital ikiz kamera açısı: gd | dogu
   const [simdi, setSimdi] = useState(() => new Date());
   const wsRef = useRef(null);
   const yenidenBaglanRef = useRef(null);
@@ -277,6 +285,16 @@ function Panel({ kullanici, onCikis }) {
     .sort((a, b) => b.zaman - a.zaman || b.id - a.id);
   const bant = bantOlayi(acikAlarmlar);
 
+  // Dijital ikizde saldırı izi: son 5 dk'da çözülmemiş fiziksel sızma → hedef düğüm ve
+  // ilişkili "yeni cihaz" olayındaki maskeli MAC (backend aa:bb:cc:xx:xx:xx biçiminde yazar)
+  const sizmaAktif = pencereIcinde(kaynak, simdiSn, TEHDIT_PENCERE_SN)
+    .find((o) => o.sensor === FIZIKSEL_SIZMA && tehditteMi(o));
+  const macBul = (o) => String(o?.mesaj ?? "").match(/MAC ([0-9a-fx?]{2}(?::[0-9a-fx?]{2}){5})/i)?.[1];
+  const yabanci = sizmaAktif
+    ? { mac: macBul(sizmaAktif) ?? macBul(siberOlaylar.find((o) => o.sensor === "yeni_cihaz"
+        && sizmaAktif.iliskili?.includes(o.id))) ?? "bilinmiyor" }
+    : null;
+
   // Broker ışığı: backend'in MQTT bağlantısı (/api/saglik); tek düğümün kopması etkilemez
   const brokerDurum = mqttDurum;
   const isiklar = [
@@ -351,17 +369,36 @@ function Panel({ kullanici, onCikis }) {
         <main className="sayfa" aria-label={BASLIK[sayfa]}>
           {sayfa === "genel" && (
             <>
-              <OzetKartlari
-                olaylar={kaynak}
-                simdi={simdi}
-                esik={esik}
-                dugumOzet={dugumOzet}
-                cevrimiciGecmis={cevrimiciGecmis}
-                acikAlarmlar={acikAlarmlar}
-                istatistik={istatistik}
-              />
-              <VeriHatti durumlar={hatDurumlari} />
-              {haritaSatiri}
+              <KpiKartlari olaylar={kaynak} simdiSn={simdiSn} acikAlarmlar={acikAlarmlar}
+                istatistik={istatistik} dugumOzet={dugumOzet} cevrimiciGecmis={cevrimiciGecmis}
+                ag={agDurumu.ag} butunluk={butunluk.liste} />
+              <section className="genel-izgara">
+                <article className="kart ikiz-kart" aria-label="Kampüs dijital ikizi">
+                  <div className="ikiz-ust">
+                    <div className="baslik-grup">
+                      <span className="bolum-baslik">Kampüs dijital ikizi</span>
+                      <span className="bolum-alt">Düğümler, MQTT hatları ve saldırı izi canlı</span>
+                    </div>
+                    <div className="aci-sec" role="group" aria-label="Kamera açısı">
+                      {[["gd", "Güneydoğu"], ["dogu", "Doğu"]].map(([id, ad]) => (
+                        <button key={id} type="button" aria-pressed={ikizAci === id}
+                          className={ikizAci === id ? "aci-btn secili" : "aci-btn"}
+                          onClick={() => setIkizAci(id)}>{ad}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="ikiz-alan">
+                    <KampusIkizi aci={ikizAci} dugumler={dugumListesi} alarmdakiler={alarmdakiler}
+                      esik={esik} yabanci={yabanci} saldiriHedefi={sizmaAktif?.dugum ?? null}
+                      onSec={(id) => { setSeciliDugum(id); window.location.hash = "kampus"; }} />
+                  </div>
+                </article>
+                <CanliAkis olaylar={olaylar} konumlar={konumlar} onDetay={setSeciliOlay} />
+              </section>
+              <SiberSerit olaylar={siberOlaylar} konumlar={konumlar} ag={agDurumu.ag} simdiSn={simdiSn} />
+              <div className="ikincil">
+                <VeriHatti durumlar={hatDurumlari} />
+              </div>
             </>
           )}
 
@@ -387,10 +424,21 @@ function Panel({ kullanici, onCikis }) {
           )}
 
           {sayfa === "analitik" && (
+            <>
+            <OzetKartlari
+              olaylar={kaynak}
+              simdi={simdi}
+              esik={esik}
+              dugumOzet={dugumOzet}
+              cevrimiciGecmis={cevrimiciGecmis}
+              acikAlarmlar={acikAlarmlar}
+              istatistik={istatistik}
+            />
             <section id="analitik" className="satir-2">
               <IsiHaritasi olaylar={analitik} simdiSn={simdiSn} limit={ANALITIK_LIMIT} />
               <SeviyeDagilimi olaylar={analitik} simdiSn={simdiSn} />
             </section>
+            </>
           )}
         </main>
 
