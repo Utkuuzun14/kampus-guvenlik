@@ -31,6 +31,7 @@ import useButunluk from "./hooks/useButunluk";
 import useGuvenlikModu from "./hooks/useGuvenlikModu";
 import useOturum from "./hooks/useOturum";
 import useSayfa from "./hooks/useSayfa";
+import useSunum from "./hooks/useSunum";
 import { apiFetch, oturumDusur, wsAdresi, WS_YETKISIZ } from "./api";
 import {
   ESIK_DUMAN_VARSAYILAN, TEHDIT_PENCERE_SN, SIBER_KATEGORI, FIZIKSEL_SIZMA, haritadaMi,
@@ -45,12 +46,14 @@ const ACIK_LIMIT = 200;
 // Oturum yoksa giriş ekranı, varsa panel. Kullanıcı değişince panel sıfırdan kurulur.
 function App() {
   const { oturum, giris, cikis } = useOturum();
+  const [sunum, sunumDegistir] = useSunum(); // giriş ekranında da geçerli (P tuşu)
   if (oturum === undefined) return <div className="oturum-bekle">Sunucuya bağlanılıyor…</div>;
   if (!oturum) return <GirisEkrani onGiris={giris} />;
-  return <Panel key={oturum.kullanici.kullanici_adi} kullanici={oturum.kullanici} onCikis={cikis} />;
+  return <Panel key={oturum.kullanici.kullanici_adi} kullanici={oturum.kullanici} onCikis={cikis}
+    sunum={sunum} onSunum={sunumDegistir} />;
 }
 
-function Panel({ kullanici, onCikis }) {
+function Panel({ kullanici, onCikis, sunum, onSunum }) {
   const admin = kullanici.rol === "admin";
   const sayfa = useSayfa();
   const [kullanicilarAcik, setKullanicilarAcik] = useState(false);
@@ -348,7 +351,8 @@ function Panel({ kullanici, onCikis }) {
 
       <div className="icerik">
         <UstBar simdi={simdi} tehdit={tehdit} isiklar={isiklar} baglanti={baglanti} mod={mod}
-          kullanici={kullanici} onCikis={onCikis} baslik={BASLIK[sayfa]} />
+          kullanici={kullanici} onCikis={onCikis} baslik={BASLIK[sayfa]}
+          sunum={sunum} onSunum={onSunum} />
 
         {bant.olay && (
           <AlarmBandi
@@ -396,7 +400,7 @@ function Panel({ kullanici, onCikis }) {
                 <CanliAkis olaylar={olaylar} konumlar={konumlar} onDetay={setSeciliOlay} />
               </section>
               <SiberSerit olaylar={siberOlaylar} konumlar={konumlar} ag={agDurumu.ag} simdiSn={simdiSn} />
-              <div className="ikincil">
+              <div className="sunum-gizle">
                 <VeriHatti durumlar={hatDurumlari} />
               </div>
             </>
@@ -457,7 +461,7 @@ function Panel({ kullanici, onCikis }) {
           <Kullanicilar ben={kullanici} onKapat={() => setKullanicilarAcik(false)} />
         )}
 
-        <footer className="altbilgi">
+        <footer className="altbilgi sunum-gizle">
           <span>ESP32-S2 → MQTT/TLS → Mosquitto → FastAPI → SQLite → React</span>
           <span className="mono">kampus/guvenlik/#</span>
         </footer>

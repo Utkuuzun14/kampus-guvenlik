@@ -183,3 +183,19 @@
   .ray-oge.aktif::before { left: 12px; right: 12px; top: auto; bottom: -8px; width: auto; height: 3px; }
   .ray-ipucu { display: none; }
 }
+
+/* ---------- Sunum modu (html.sunum; useSunum) ----------
+   Yazı ölçeği tokens.css'te (--olcek 1.25). Burada ikincil paneller (.sunum-gizle) ve ayrıntılar gizlenir ki
+   büyüyen yazılar ana panellere yer bıraksın. */
+
+:root.sunum .sunum-gizle,
+:root.sunum .mod-degistiren,
+:root.sunum .kpi-trend-etiket,
+:root.sunum .tarih,
+:root.sunum .ust-etiket { display: none; }
+
+:root.sunum .sunum-btn {
+  border-color: var(--vurgu);
+  color: var(--vurgu);
+  background: color-mix(in srgb, var(--vurgu) 10%, transparent);
+}
