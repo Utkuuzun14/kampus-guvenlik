@@ -29,9 +29,12 @@ function SinyalCubuklari({ rssi, soluk }) {
   );
 }
 
-// Son ~1 saatin sinyal geçmişi; kesik çizgi zayıf sinyal eşiği
-function SinyalGrafigi({ veri, dugum }) {
-  const noktalar = veri.filter((o) => o.rssi != null);
+// Son 1 saatin sinyal geçmişi (daha eskisi çizilmez, yoksa grafik uzun boşluğa ezilir);
+// kesik çizgi zayıf sinyal eşiği
+const GRAFIK_SN = 3600;
+
+function SinyalGrafigi({ veri, dugum, simdiSn }) {
+  const noktalar = veri.filter((o) => o.rssi != null && simdiSn - o.zaman <= GRAFIK_SN);
   if (noktalar.length < 2) {
     return (
       <div className="sinyal-grafik bos">
@@ -102,7 +105,7 @@ function SaglikKarti({ veri, gecmis, cevrimici, konum, simdiSn }) {
             : `${sinyalSeviyesi(son.rssi).ad}${cevrimici ? "" : " (son bilinen)"}`}
         </span>
       </div>
-      <SinyalGrafigi veri={gecmis} dugum={dugum} />
+      <SinyalGrafigi veri={gecmis} dugum={dugum} simdiSn={simdiSn} />
 
       <dl className="saglik-degerler">
         <Deger etiket="Çalışma süresi">{calismaSuresi(son?.uptime)}</Deger>
@@ -134,9 +137,9 @@ export default function CihazSagligi({ saglik, gecmis, dugumler, simdiSn }) {
   return (
     <section id="cihaz-sagligi" className="saglik-bolum" aria-label="Cihaz sağlığı">
       <div className="baslik-grup">
-        <span className="bolum-baslik">Cihaz sağlığı</span>
+        <span className="bolum-baslik">Düğümler</span>
         <span className="bolum-alt">
-          Düğümlerin 30 sn'de bir gönderdiği durum · kesik çizgi {SINYAL_ZAYIF_DBM} dBm
+          30 sn'de bir gelen sağlık mesajı · grafik son 1 saat, kesik çizgi {SINYAL_ZAYIF_DBM} dBm
         </span>
       </div>
       {saglik.length === 0 ? (

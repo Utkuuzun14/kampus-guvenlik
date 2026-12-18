@@ -2,11 +2,15 @@ import { useState, useEffect, useRef } from "react";
 import "./App.css";
 import "./styles/kabuk.css";
 import "./styles/genel.css";
+import "./styles/sayfalar.css";
 import Ray from "./components/Ray";
 import UstBar from "./components/UstBar";
 import AlarmBandi from "./components/AlarmBandi";
 import OzetKartlari from "./components/OzetKartlari";
 import KpiKartlari from "./components/KpiKartlari";
+import DagilimKarti from "./components/DagilimKarti";
+import { KpiSeridi } from "./components/KpiKart";
+import { kampusKartlari, siberKartlari, olayKartlari, cihazKartlari } from "./components/SayfaKpi";
 import CanliAkis from "./components/CanliAkis";
 import SiberSerit from "./components/SiberSerit";
 import BaglantiSeridi from "./components/BaglantiSeridi";
@@ -36,7 +40,7 @@ import useSayfa from "./hooks/useSayfa";
 import useSunum from "./hooks/useSunum";
 import { apiFetch, oturumDusur, wsAdresi, WS_YETKISIZ } from "./api";
 import {
-  ESIK_DUMAN_VARSAYILAN, TEHDIT_PENCERE_SN, SIBER_KATEGORI, FIZIKSEL_SIZMA, haritadaMi,
+  ESIK_DUMAN_VARSAYILAN, TEHDIT_PENCERE_SN, SIBER_KATEGORI, FIZIKSEL_SIZMA, SENSOR_AD, haritadaMi,
 } from "./sabitler";
 import {
   seviyeAnahtari, tehditHesapla, pencereIcinde, acikMi, bantOlayi, olayGuncelle, tehditteMi,
@@ -413,10 +417,20 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
             </>
           )}
 
-          {sayfa === "kampus" && haritaSatiri}
+          {sayfa === "kampus" && (
+            <>
+              <KpiSeridi etiket="Kampüs göstergeleri" yukleniyor={yukleniyor} adet={4}
+                kartlar={kampusKartlari({ dugumOzet, alarmdakiler, gosterilenDugum, sonDuman, esik,
+                  olaylar: kaynak, simdiSn, cevrimiciGecmis })} />
+              {haritaSatiri}
+            </>
+          )}
 
           {sayfa === "siber" && (
             <>
+              <KpiSeridi etiket="Siber-fiziksel göstergeler" yukleniyor={yukleniyor} adet={4}
+                kartlar={siberKartlari({ olaylar: siberOlaylar, butunluk: butunluk.liste,
+                  ag: agDurumu.ag, simdiSn })} />
               <SiberFiziksel olaylar={siberOlaylar} butunluk={butunluk.liste} konumlar={konumlar}
                 admin={admin} simdi={simdi} onDetay={setSeciliOlay}
                 onButunlukYenile={butunluk.yenile} />
@@ -425,14 +439,22 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
           )}
 
           {sayfa === "olaylar" && (
+            <>
+            <KpiSeridi etiket="Olay göstergeleri" yukleniyor={yukleniyor} adet={4}
+              kartlar={olayKartlari({ olaylar: kaynak, acikAlarmlar, simdiSn })} />
             <OlayTablosu olaylar={olaylar} filtre={filtre} onFiltre={setFiltre} simdi={simdi}
               yukleniyor={yukleniyor}
               onGuncellendi={guncellemeUygula} onDetay={setSeciliOlay} />
+            </>
           )}
 
           {sayfa === "cihazlar" && (
-            <CihazSagligi saglik={saglik.liste} gecmis={saglik.gecmis} dugumler={dugumListesi}
-              simdiSn={simdiSn} />
+            <>
+              <KpiSeridi etiket="Cihaz göstergeleri" yukleniyor={yukleniyor && saglik.liste.length === 0} adet={4}
+                kartlar={cihazKartlari({ saglik: saglik.liste, dugumOzet, cevrimiciGecmis })} />
+              <CihazSagligi saglik={saglik.liste} gecmis={saglik.gecmis} dugumler={dugumListesi}
+                simdiSn={simdiSn} />
+            </>
           )}
 
           {sayfa === "analitik" && (
@@ -449,6 +471,14 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
             <section id="analitik" className="satir-2">
               <IsiHaritasi olaylar={analitik} simdiSn={simdiSn} limit={ANALITIK_LIMIT} />
               <SeviyeDagilimi olaylar={analitik} simdiSn={simdiSn} />
+            </section>
+            <section className="satir-2 esit">
+              <DagilimKarti baslik="Düğüme göre" alt="Son 7 gün · en çok olay üreten düğümler"
+                olaylar={analitik} simdiSn={simdiSn} anahtar={(o) => o.dugum}
+                ad={(k) => (konumlar[k] ? `${k} · ${konumlar[k]}` : k)} />
+              <DagilimKarti baslik="Sensöre göre" alt="Son 7 gün · olay türleri"
+                olaylar={analitik} simdiSn={simdiSn} anahtar={(o) => o.sensor}
+                ad={(k) => SENSOR_AD[k] ?? k} renk="var(--bilgi)" />
             </section>
             </>
           )}

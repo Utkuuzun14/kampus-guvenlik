@@ -41,13 +41,6 @@ export default function SiberFiziksel({ olaylar, butunluk, konumlar, admin, simd
 
   return (
     <section id="siber-fiziksel" className="saglik-bolum" aria-label="Siber-fiziksel olaylar">
-      <div className="baslik-grup">
-        <span className="bolum-baslik">Siber-Fiziksel</span>
-        <span className="bolum-alt">
-          Ağ olayları, fiziksel sızma, imza/tekrar retleri ve şüpheli veri tek zaman çizelgesinde
-        </span>
-      </div>
-
       <div className="sf-izgara">
         <article className="kart sf-imza-kart" aria-label="Mesaj bütünlüğü">
           <div className="baslik-grup">
@@ -124,7 +117,12 @@ export default function SiberFiziksel({ olaylar, butunluk, konumlar, admin, simd
         </article>
       </div>
 
-      <article className="kart sf-cizelge">
+      <article className="kart sf-cizelge" aria-label="Siber-fiziksel zaman çizelgesi">
+        <div className="sf-cizelge-ust">
+        <div className="baslik-grup">
+          <span className="bolum-baslik">Zaman çizelgesi</span>
+          <span className="bolum-alt">Ağ, fiziksel sızma, imza/tekrar retleri ve şüpheli veri tek akışta</span>
+        </div>
         <div className="sf-filtreler" role="group" aria-label="Olay türü">
           {FILTRELER.map((f) => (
             <button key={f} type="button" aria-pressed={filtre === f}
@@ -133,6 +131,7 @@ export default function SiberFiziksel({ olaylar, butunluk, konumlar, admin, simd
               {SIBER_KATEGORI_AD[f]} <span className="mono">{sayilar[f]}</span>
             </button>
           ))}
+        </div>
         </div>
         {gorunen.length === 0 ? (
           <BosDurum baslik={filtre === "hepsi" ? "Siber-fiziksel olay yok" : "Bu türde olay yok"}

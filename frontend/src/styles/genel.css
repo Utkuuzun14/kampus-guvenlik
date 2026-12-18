@@ -7,7 +7,7 @@
 
 .kpi-izgara {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--sutun, 5), minmax(0, 1fr));
   gap: var(--b-4);
 }
 
@@ -382,13 +382,13 @@
 /* ---------- Duyarlılık ---------- */
 
 @media (max-width: 1599px) {
-  .kpi-izgara { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--b-3); }
+  .kpi-izgara { gap: var(--b-3); }
   .kpi { padding: var(--b-3) var(--b-4); }
   .genel-izgara { grid-template-columns: minmax(0, 1fr) minmax(320px, 32%); }
 }
 
 @media (max-width: 1199px) {
-  .kpi-izgara { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpi-izgara { grid-template-columns: repeat(min(var(--sutun, 5), 3), minmax(0, 1fr)); }
   .genel-izgara { grid-template-columns: minmax(0, 1fr); }
   .canli-akis { height: auto; min-height: 0; max-height: 480px; }
   .ikiz-alan { max-width: none; min-width: 0; }

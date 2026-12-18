@@ -5,7 +5,7 @@ A1 giriş ekranı metinleri · A2 sunum modu P tuşu + localStorage kalıcılı�
 düğmesi · A4 yazı alanında P sunumu açmaz · A5 sunumda Çöz butonu görünür (alarm varsa)
 · A6 WebSocket kopunca şerit görünür, geri gelince kaybolur · A7 klavye odak halkası
 · A8 azaltılmış harekette alarm nabzı yok · A9 1920 ve 1366'da 12 px altı yazı yok
-· A10 her sayfa konsol hatasız açılır.
+· A10 her sayfa konsol ve sayfa hatası olmadan, boş kalmadan açılır.
 
 Giriş: test_senaryolari.gecici_kullanicilar ile geçici admin (sonda silinir, parola yazılmaz).
 Çalıştırma (backend venv, proje kökü): python scripts/test_arayuz.py
@@ -139,6 +139,8 @@ def main():
                 s = ctx.new_page()
                 konsol = []
                 s.on("console", lambda m, k=konsol: k.append(m.text) if m.type == "error" else None)
+                # Yakalanmamış hata (ör. React çökmesi) konsola düşmeyebilir; ayrıca dinlenir
+                s.on("pageerror", lambda e, k=konsol: k.append(f"sayfa hatası: {e}"))
                 s.goto(ag.PANEL + "/")
                 ag.giris_yap(s, admin["kullanici_adi"], admin["parola"])
                 konsol.clear()  # girişten önceki 401 (/api/ben) beklenen yanıttır
@@ -147,9 +149,11 @@ def main():
                     s.goto(f"{ag.PANEL}/#{sayfa}")
                     s.reload()
                     s.wait_for_timeout(1500)
+                    if not s.inner_html("#root").strip():
+                        konsol.append(f"{sayfa}: sayfa boş kaldı")
                     kucuk += [f"{sayfa}: {k['metin']} ({k['px']} px)" for k in s.evaluate(ag.KUCUK_YAZI_JS)]
                 kontrol(f"A9 {gen}x{yuk}: 12 px altı yazı yok", not kucuk, "; ".join(kucuk[:3]))
-                kontrol(f"A10 {gen}x{yuk}: sayfalarda konsol hatası yok", not konsol, "; ".join(konsol[:2]))
+                kontrol(f"A10 {gen}x{yuk}: sayfalarda konsol/sayfa hatası yok", not konsol, "; ".join(konsol[:2]))
                 ctx.close()
         finally:
             b.close()

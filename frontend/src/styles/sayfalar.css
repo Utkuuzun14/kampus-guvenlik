@@ -1,0 +1,68 @@
+/* ==========================================================================
+   Kampüs, Siber-Fiziksel, Olaylar ve Cihazlar sayfaları (arayüz v2 devamı).
+   Üst KPI şeridi genel.css'teki .kpi-izgara'yı kullanır; burada sayfa içi düzen.
+   ========================================================================== */
+
+/* ---------- Olaylar: arama, sabit başlık, önem rengi ---------- */
+
+.tablo-ust .tablo-baslik { margin-right: auto; }
+
+.tablo-arama {
+  flex: 0 1 360px;
+  min-width: 220px;
+  min-height: 40px;
+  padding: 0 var(--b-4);
+  border: 1px solid var(--kenar-2);
+  border-radius: var(--r-3);
+  background: var(--zemin-0);
+  color: var(--metin-1);
+  font: 500 var(--yazi-14) var(--font-genel);
+}
+
+.tablo-arama::placeholder { color: var(--metin-3); }
+.tablo-arama:hover { border-color: var(--kenar-3); }
+
+#olaylar .tablo-sarmal {
+  max-height: max(440px, calc(100vh - 470px));
+  overflow: auto;
+}
+
+#olaylar .olay-tablo thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* Satırın solunda önem rengi çizgisi (Genel Bakış'taki canlı akışla aynı dil) */
+.olay-tablo tbody tr > td:first-child { box-shadow: inset 3px 0 0 var(--satir-renk, transparent); }
+.olay-tablo tr.sv-kritik { --satir-renk: var(--kritik); }
+.olay-tablo tr.sv-yuksek { --satir-renk: var(--yuksek); }
+.olay-tablo tr.sv-orta { --satir-renk: var(--orta); }
+.olay-tablo tr.sv-uyari { --satir-renk: var(--uyari); }
+.olay-tablo tr.sv-bilgi { --satir-renk: color-mix(in srgb, var(--bilgi) 45%, transparent); }
+
+/* ---------- Siber-Fiziksel: zaman çizelgesi başlığı ---------- */
+
+.sf-cizelge-ust {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--b-3);
+}
+
+/* ---------- Sunum modu ---------- */
+
+:root.sunum #olaylar .tablo-arama { display: none; }
+
+@media (max-width: 899px) {
+  .tablo-arama { flex: 1 1 100%; }
+}
+
+/* ---------- Analitik: düğüm / sensör dağılımı ---------- */
+
+.satir-2.esit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+@media (max-width: 1199px) {
+  .satir-2.esit { grid-template-columns: minmax(0, 1fr); }
+}
