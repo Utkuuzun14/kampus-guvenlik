@@ -16,6 +16,8 @@
  *   - Bütünlük (1.4.0, SOZLESMELER §3.1): her yayın (LWT dahil) "sayac" ve "imza" alanı taşır.
  *     imza = HMAC-SHA256(düğüm anahtarı, konu + "\n" + gövde); gövde sayaç ve zamanı içerir.
  *     Sayaç NVS'de saklanır, yeniden başlatmada geri gitmez (bkz. "Mesaj imzası")
+ *   - Ağ Tanıklığı (1.5.0, SOZLESMELER §3.2): Wi-Fi CSI'den PIR'dan bağımsız hareket skoru,
+ *     her 1 sn imzalı .../rf (src/rf_tanik.cpp). "0" butonu 3 sn: yeniden kalibrasyon
  * Wi-Fi: iki ağ (gizli.h WIFI_*, WIFI2_*); broker adresi mDNS (<MQTT_MDNS>.local),
  * çözülemezse ağın MQTT_HOST/MQTT_HOST2'si. Ağda broker yoksa diğer ağa geçilir.
  * Kapalı sensör (pinler.h) hiç okunmaz ve hiç yayınlanmaz.
@@ -34,6 +36,7 @@
 #include <mbedtls/md.h>
 
 #include "pinler.h"
+#include "rf_tanik.h"
 
 #if __has_include("gizli.h")
 #include "gizli.h"
@@ -68,7 +71,7 @@ static_assert(sizeof(MQTT_MDNS) > 1, "MQTT_MDNS bos: TLS sertifikasi <MQTT_MDNS>
 static_assert(sizeof(IMZA_ANAHTAR_HEX) == 65, "IMZA_ANAHTAR_HEX 64 hex karakter (32 bayt) olmali");
 
 // Firmware değişince elle artırılır; sağlık mesajında yayınlanır
-#define FIRMWARE_SURUM "1.4.0"
+#define FIRMWARE_SURUM "1.5.0"
 
 // sahte_veri.py'deki "sahte-<dugum>" deseninin gerçek kart karşılığı.
 // Önek farklı: sahte üreteç yanlışlıkla aynı düğümle açılırsa iki istemci
@@ -411,6 +414,9 @@ static void wifiBaglan(int i) {
 static void agAtla(const char *neden) {
   Serial.printf("[WiFi] Ağ %d bırakılıyor: %s. Diğer bilinen ağ denenecek.\n", aktifAg + 1, neden);
   if (aktifAg >= 0) atlananAglar |= 1 << aktifAg;
+#if RF_AKTIF
+  rfDurdur();
+#endif
   WiFi.disconnect();
   wifiDurum = WIFI_BOSTA;
 }
@@ -460,6 +466,9 @@ static void wifiDongu() {
         wifiBekleme = 2000;
         Serial.printf("[WiFi] Bağlandı (ağ %d). IP: %s, sinyal: %d dBm\n", aktifAg + 1,
                       WiFi.localIP().toString().c_str(), WiFi.RSSI());
+#if RF_AKTIF
+        rfBaslat();
+#endif
         if (!ntpBasladi) {
           configTzTime(TZ_ISTANBUL, NTP_SUNUCU1, NTP_SUNUCU2);
           ntpBasladi = true;
@@ -474,6 +483,9 @@ static void wifiDongu() {
     case WIFI_BAGLI:
       if (s != WL_CONNECTED) {
         Serial.printf("[WiFi] Bağlantı koptu (%s). Yeniden taranacak.\n", wifiDurumMetni(s));
+#if RF_AKTIF
+        rfDurdur();
+#endif
         WiFi.disconnect();
         wifiDurum = WIFI_BEKLIYOR;   // ağ atlanmaz: kısa kopmada aynı ağ yine önce denenir
         wifiZaman = simdi;
@@ -709,6 +721,56 @@ static void mqttDongu() {
 }
 
 // ============================================================
+// Ağ Tanıklığı: .../rf yayını ve "0" butonu (1.5.0)
+// ============================================================
+#if RF_AKTIF
+static const char *KONU_RF = KONU_ONEK "rf";
+
+static void rfYayinla() {
+  const RfDurum &r = rfDurum();
+  JsonDocument doc;
+  doc["dugum"] = DUGUM_ID;
+  doc["skor"] = lround(r.skor * 1000) / 1000.0;
+  doc["esik"] = r.kal == RF_KAL_TAMAM ? lround(r.esik * 1000) / 1000.0 : 0.0;
+  doc["hareket"] = r.hareket ? 1 : 0;
+  doc["kalibrasyon"] = rfKalMetni(r.kal);
+  if (r.kal == RF_KAL_SURUYOR) doc["kal_kalan"] = r.kalKalanSn;
+  doc["yontem"] = "csi";
+  doc["paket"] = r.paket;
+  doc["zaman"] = zamanDamgasi();
+  char yuk[320];
+  if (!imzaliYuk(KONU_RF, doc, yuk, sizeof(yuk))) {
+    Serial.println("[RF] !! İMZALANAMADI, yayınlanmadı");
+    return;
+  }
+  // Her saniye yayın: seri çıktıyı boğmasın diye satır yazılmaz (3 sn'lik satırda skor görünür)
+  if (!mqtt.publish(KONU_RF, yuk, false, 1)) Serial.println("[RF] !! YAYINLANAMADI");
+}
+
+static void rfDonguIsle() {
+  if (rfDongu() && mqtt.connected()) rfYayinla();
+}
+
+static void butonDongu() {
+  static unsigned long basildi = 0;
+  static bool tetiklendi = false;
+  bool basili = digitalRead(PIN_BUTON) == LOW;
+  if (!basili) {
+    basildi = 0;
+    tetiklendi = false;
+    return;
+  }
+  if (basildi == 0) basildi = millis();
+  if (!tetiklendi && millis() - basildi >= BUTON_UZUN_MS) {
+    tetiklendi = true;
+    Serial.println("[RF] \"0\" butonu 3 sn basılı: yeniden kalibrasyon.");
+    rfKalibrasyonBaslat();
+    ledFlas();
+  }
+}
+#endif
+
+// ============================================================
 // Sensörler
 // ============================================================
 // Tur içinde görülen hareket/alev bir sonraki yayına kadar tutulur: 3 sn'lik
@@ -813,8 +875,16 @@ static void turDongu() {
   if (isindi) {
     int hareket = (hareketTur || digitalRead(PIN_PIR) == HIGH) ? 1 : 0;
     hareketTur = false;
+#if RF_AKTIF
+    const RfDurum &r = rfDurum();
+    Serial.printf("[SENSOR] PIR pin=%s -> hareket=%d | RF skor=%.3f eşik=%.3f hareket=%d "
+                  "kalibrasyon=%s%s paket=%u\n",
+                  digitalRead(PIN_PIR) ? "HIGH" : "LOW", hareket, r.skor, r.esik, r.hareket ? 1 : 0,
+                  rfKalMetni(r.kal), r.hazir ? "" : " (CSI yok)", r.paket);
+#else
     Serial.printf("[SENSOR] PIR pin=%s -> hareket=%d\n",
                   digitalRead(PIN_PIR) ? "HIGH" : "LOW", hareket);
+#endif
     if (yayin) olcumYayinla("hareket", hareket);
   }
 #endif
@@ -878,6 +948,9 @@ void setup() {
   Serial.println("[TESHIS] Teşhis modu: Wi-Fi/MQTT kapalı. Her 500 ms GPIO 1-14 dijital, 1-10 analog.");
 #else
   sensorHazirla();
+#if RF_AKTIF
+  pinMode(PIN_BUTON, INPUT_PULLUP);
+#endif
   imzaHazirla();
   mqttHazirla();
   if (PIR_AKTIF || MQ2_AKTIF) {
@@ -894,6 +967,10 @@ void loop() {
   mqttDongu();
   sensorTara();
   turDongu();
+#if RF_AKTIF
+  rfDonguIsle();
+  butonDongu();
+#endif
   saglikDongu();
   ledGuncelle(wifiBagli() && mqtt.connected());
 #endif

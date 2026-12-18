@@ -40,6 +40,7 @@ Kök önek: `kampus/guvenlik`. Her sensör düğümünün bir `dugum_id`'si vard
 | `kampus/guvenlik/<dugum_id>/alev`    | yukarı | ESP32 | KY-026 alev durumu |
 | `kampus/guvenlik/<dugum_id>/durum`   | yukarı | ESP32 | Cihaz çevrimiçi/çevrimdışı (LWT bunu kullanır) |
 | `kampus/guvenlik/<dugum_id>/saglik`  | yukarı | ESP32 | Cihaz sağlığı (bağlanınca ve 30 sn'de bir) |
+| `kampus/guvenlik/<dugum_id>/rf`      | yukarı | ESP32 (1.5.0+) | Ağ Tanıklığı: Wi-Fi CSI hareket skoru, 1 sn'de bir (§3.2) |
 | `kampus/guvenlik/<dugum_id>/alarm`   | aşağı  | backend | Merkezi servisin ürettiği alarm kararı |
 | `kampus/guvenlik/ag/olay`     | yukarı | ağ nöbetçisi | Ağ tespiti: yeni cihaz / ARP zehirleme / tarama (§3, §4.1) |
 | `kampus/guvenlik/ag/envanter` | yukarı | ağ nöbetçisi | Görülen cihazlar, 30 sn'de bir |
@@ -147,6 +148,26 @@ alan daha taşır; yukarıdaki şemalar bunların öncesindeki gövdedir:
   yazılmaz, aradaki retler sayılıp sonraki olayın mesajına eklenir. Reddedilen mesaj
   `sensor_gecmis`'e de yazılmaz. Kabul edilen son sayaç `imza_sayaclari` tablosunda saklanır.
 - Ağ nöbetçisi (`ag`, `test_ag`) bu denetimin dışındadır (ayrı hesap ve ACL; GUVENLIK.md §7).
+
+### 3.2 Ağ Tanıklığı — `.../rf` (firmware 1.5.0, 19.12.2026)
+
+Kart, kendi Wi-Fi bağlantısının kanal durum bilgisinden (CSI) PIR'dan bağımsız bir hareket
+skoru üretir ve her 1 sn yayınlar (QoS 1, retain yok, §3.1 imza + sayaç):
+
+```json
+{"dugum":"dugum1","skor":0.412,"esik":0.287,"hareket":1,"kalibrasyon":"tamam","yontem":"csi","paket":50,"zaman":1797247205,"sayac":40213,"imza":"…"}
+```
+
+- `skor` (0–1): son 1 sn penceresinde alt taşıyıcı genliklerinin dalgalanması (yöntem:
+  `firmware/src/rf_tanik.cpp` başlığı). `esik` (0–1): sabit oda kalibrasyonundan; kalibrasyon
+  bitmeden `0`. `hareket`: `skor >= esik` ve kalibrasyon `tamam` ise 1.
+- `kalibrasyon`: `suruyor` (açılışta 30 sn ya da "0" butonu 3 sn basılınca; `kal_kalan` = kalan
+  sn) | `tamam` | `yok`. Kalibrasyon sürerken `hareket` daima 0'dır.
+- `yontem`: `csi` (bu sürümde tek yöntem; adım 0 denemesinde CSI çalıştı: `results/tanik_csi_deneme.txt`).
+- `paket`: pencerede işlenen CSI paketi (ağ geçidine 50 Hz ping → ~50). 10'dan az paketli
+  pencere yayınlanmaz.
+- Mesaj `sensor_gecmis`'e yazılmaz (saniyede bir); backend son 120 sn'yi bellekte tutar (§4.4).
+- Eski firmware (1.4.0) bu konuyu yayınlamaz; backend o düğümde tanık kurallarını kapatır.
 
 ### Ağ olayı — `kampus/guvenlik/ag/olay`
 ```json

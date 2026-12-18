@@ -1,0 +1,26 @@
+// Ağ Tanıklığı (firmware 1.5.0): kartın kendi Wi-Fi bağlantısının CSI'sinden hareket skoru.
+// PIR'dan bağımsız ikinci hareket tanığı. Ayrıntı: docs/SOZLESMELER.md §3.2, docs/GUVENLIK.md.
+#pragma once
+#include <Arduino.h>
+
+enum RfKalibrasyon : uint8_t { RF_KAL_YOK = 0, RF_KAL_SURUYOR, RF_KAL_TAMAM };
+
+struct RfDurum {
+  bool hazir;            // CSI açık ve en az bir pencere hesaplandı
+  float skor;            // 0–1, son 1 sn penceresi
+  float ham;             // ölçekten önceki dalgalanma (seri çıktı/ölçüm için)
+  float esik;            // 0–1, kalibrasyondan
+  bool hareket;          // skor >= esik (kalibrasyon bitmişse)
+  RfKalibrasyon kal;
+  uint16_t kalKalanSn;   // kalibrasyonun bitmesine kalan geçerli saniye
+  uint16_t paket;        // son pencerede işlenen CSI paketi
+  uint16_t atilan;       // aykırı değer filtresinin attığı paket
+  uint32_t kalNo;        // kaçıncı kalibrasyon (açılış = 1)
+};
+
+void rfBaslat();                 // Wi-Fi bağlanınca: CSI + ağ geçidine ping
+void rfDurdur();                 // Wi-Fi kopunca: ping durur (CSI kendiliğinden susar)
+void rfKalibrasyonBaslat();      // "0" butonu 3 sn ya da açılış
+bool rfDongu();                  // ana döngüden; yeni pencere hesaplandıysa true
+const RfDurum &rfDurum();
+const char *rfKalMetni(RfKalibrasyon k);
