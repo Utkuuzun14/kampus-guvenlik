@@ -5,6 +5,7 @@ import DurumIlerlet from "./DurumIlerlet";
 import KuralRozeti from "./KuralRozeti";
 import AttackRozeti from "./AttackRozeti";
 import BilesikEtiket from "./BilesikEtiket";
+import BosDurum from "./BosDurum";
 
 // "Duman/gaz eşiği aşıldı (deger=2140)" → "Duman/gaz eşiği aşıldı"
 const baslikYap = (mesaj) => cumleDuzeni(String(mesaj ?? "").replace(/\s*\([^)]*\)\s*$/, ""));
@@ -29,9 +30,9 @@ export default function OlayAkisi({ olaylar, konumlar, onGuncellendi, onDetay })
     <div className="kart panel-kart akis-kart">
       <span className="bolum-baslik">Son olaylar</span>
       <div className="akis-liste">
-        {son.length === 0 && <span className="bolum-alt">Henüz olay yok.</span>}
+        {son.length === 0 && <BosDurum baslik="Henüz olay yok" alt="Yeni olaylar burada görünür." kucuk />}
         {son.map((o, i) => {
-          const renk = SEVIYE_RENK[seviyeAnahtari(o.seviye)] ?? "#94a3b8";
+          const renk = SEVIYE_RENK[seviyeAnahtari(o.seviye)] ?? "var(--bilinmeyen)";
           const teyit = Boolean(BILESIK_ETIKET[o.sensor]);
           return (
             <div key={o.id ?? i} className={teyit ? "akis-satir akis-teyit" : "akis-satir"}>

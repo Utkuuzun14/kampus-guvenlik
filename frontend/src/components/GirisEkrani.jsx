@@ -1,5 +1,4 @@
 import { useState, useEffect, useId } from "react";
-import { KURUM } from "../sabitler";
 
 const hataMetni = (h, kalan) => {
   if (h.durum === 429) {
@@ -75,16 +74,23 @@ export default function GirisEkrani({ onGiris }) {
         <div className="giris-ust">
           <div className="logo giris-logo">
             <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none"
-              stroke="#04202a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              stroke="var(--metin-ters)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
               <path d="M9 12l2 2 4-4" />
             </svg>
           </div>
           <div className="giris-baslik">
-            <span className="ust-etiket">{KURUM}</span>
-            <h1 id={baslikId}>Kampüs Güvenlik · Komuta Merkezi</h1>
+            <span className="giris-kurum">Samsun Üniversitesi</span>
+            <h1 id={baslikId}>IoT Tabanlı Kampüs Güvenlik Sistemi</h1>
           </div>
         </div>
+        <div className="giris-slogan">
+          <span className="giris-slogan-nokta" aria-hidden="true" />
+          Siber-Fiziksel Güvenlik Nöbetçisi
+        </div>
+        <p className="giris-aciklama">
+          Komuta merkezine giriş · sensör düğümleri, ağ nöbetçisi ve imzalı mesajlar tek panelde
+        </p>
 
         <label className="durum-alan">
           <span>Kullanıcı adı</span>

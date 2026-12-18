@@ -11,10 +11,10 @@ import AttackRozeti from "./AttackRozeti";
 import BilesikEtiket from "./BilesikEtiket";
 
 const ADIM_RENK = {
-  olustu: "var(--metin-soluk)",
-  goruldu: "var(--uyari)",
+  olustu: "var(--metin-3)",
+  goruldu: "var(--durum-uyari)",
   mudahale: "var(--vurgu)",
-  cozuldu: "var(--ok)",
+  cozuldu: "var(--basarili)",
 };
 
 // Zaman çizelgesi: oluştu → görüldü → müdahale → çözüldü.
@@ -155,7 +155,7 @@ export default function OlayDetay({ olay, konumlar, onKapat, onGuncellendi, onIl
               <li key={a.anahtar} className={`akis-satir zc-${a.durum}`}>
                 <div className="akis-ray">
                   <span className="akis-nokta"
-                    style={{ "--renk": a.durum === "bekliyor" ? "var(--kenar-belirgin)" : ADIM_RENK[a.anahtar] }} />
+                    style={{ "--renk": a.durum === "bekliyor" ? "var(--kenar-3)" : ADIM_RENK[a.anahtar] }} />
                   {i < satirlar.length - 1 && <span className="akis-cizgi" />}
                 </div>
                 <div className="akis-icerik">

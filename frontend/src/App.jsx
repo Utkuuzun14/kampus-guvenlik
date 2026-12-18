@@ -1,9 +1,17 @@
 import { useState, useEffect, useRef } from "react";
 import "./App.css";
-import SolMenu from "./components/SolMenu";
+import "./styles/kabuk.css";
+import "./styles/genel.css";
+import Ray from "./components/Ray";
 import UstBar from "./components/UstBar";
 import AlarmBandi from "./components/AlarmBandi";
 import OzetKartlari from "./components/OzetKartlari";
+import KpiKartlari from "./components/KpiKartlari";
+import CanliAkis from "./components/CanliAkis";
+import SiberSerit from "./components/SiberSerit";
+import BaglantiSeridi from "./components/BaglantiSeridi";
+import { Iskelet } from "./components/Iskelet";
+import KampusIkizi from "./components/KampusIkizi";
 import VeriHatti from "./components/VeriHatti";
 import KampusHaritasi from "./components/KampusHaritasi";
 import DumanGostergesi from "./components/DumanGostergesi";
@@ -24,8 +32,12 @@ import useAg from "./hooks/useAg";
 import useButunluk from "./hooks/useButunluk";
 import useGuvenlikModu from "./hooks/useGuvenlikModu";
 import useOturum from "./hooks/useOturum";
+import useSayfa from "./hooks/useSayfa";
+import useSunum from "./hooks/useSunum";
 import { apiFetch, oturumDusur, wsAdresi, WS_YETKISIZ } from "./api";
-import { ESIK_DUMAN_VARSAYILAN, TEHDIT_PENCERE_SN, haritadaMi } from "./sabitler";
+import {
+  ESIK_DUMAN_VARSAYILAN, TEHDIT_PENCERE_SN, SIBER_KATEGORI, FIZIKSEL_SIZMA, haritadaMi,
+} from "./sabitler";
 import {
   seviyeAnahtari, tehditHesapla, pencereIcinde, acikMi, bantOlayi, olayGuncelle, tehditteMi,
 } from "./hesaplar";
@@ -36,13 +48,16 @@ const ACIK_LIMIT = 200;
 // Oturum yoksa giriş ekranı, varsa panel. Kullanıcı değişince panel sıfırdan kurulur.
 function App() {
   const { oturum, giris, cikis } = useOturum();
+  const [sunum, sunumDegistir] = useSunum(); // giriş ekranında da geçerli (P tuşu)
   if (oturum === undefined) return <div className="oturum-bekle">Sunucuya bağlanılıyor…</div>;
   if (!oturum) return <GirisEkrani onGiris={giris} />;
-  return <Panel key={oturum.kullanici.kullanici_adi} kullanici={oturum.kullanici} onCikis={cikis} />;
+  return <Panel key={oturum.kullanici.kullanici_adi} kullanici={oturum.kullanici} onCikis={cikis}
+    sunum={sunum} onSunum={sunumDegistir} />;
 }
 
-function Panel({ kullanici, onCikis }) {
+function Panel({ kullanici, onCikis, sunum, onSunum }) {
   const admin = kullanici.rol === "admin";
+  const sayfa = useSayfa();
   const [kullanicilarAcik, setKullanicilarAcik] = useState(false);
   const [olaylar, setOlaylar] = useState([]);
   const [analitik, setAnalitik] = useState([]); // ısı haritası, özet kartları vb. için geniş liste
@@ -56,6 +71,7 @@ function Panel({ kullanici, onCikis }) {
   const [acikAlarmlar, setAcikAlarmlar] = useState([]); // çözülmemiş olaylar, zaman penceresiz
   const [seciliOlay, setSeciliOlay] = useState(null); // detay penceresindeki olay
   const [seciliDugum, setSeciliDugum] = useState(null);
+  const [ikizAci, setIkizAci] = useState("gd"); // dijital ikiz kamera açısı: gd | dogu
   const [simdi, setSimdi] = useState(() => new Date());
   const wsRef = useRef(null);
   const yenidenBaglanRef = useRef(null);
@@ -269,10 +285,21 @@ function Panel({ kullanici, onCikis }) {
   const dumanSon60 = dumanSeri.filter((o) => simdiSn - o.zaman <= 60);
 
   const tehdit = tehditHesapla(kaynak, simdiSn);
+  const yukleniyor = dbDurum === "bekliyor"; // ilk olay listesi henüz gelmedi
   // Siber-fiziksel çizelge: canlı liste (WS) + geniş liste birleşik, yeni → eski
   const siberOlaylar = [...new Map([...analitik, ...olaylar].map((o) => [o.id, o])).values()]
     .sort((a, b) => b.zaman - a.zaman || b.id - a.id);
   const bant = bantOlayi(acikAlarmlar);
+
+  // Dijital ikizde saldırı izi: son 5 dk'da çözülmemiş fiziksel sızma → hedef düğüm ve
+  // ilişkili "yeni cihaz" olayındaki maskeli MAC (backend aa:bb:cc:xx:xx:xx biçiminde yazar)
+  const sizmaAktif = pencereIcinde(kaynak, simdiSn, TEHDIT_PENCERE_SN)
+    .find((o) => o.sensor === FIZIKSEL_SIZMA && tehditteMi(o));
+  const macBul = (o) => String(o?.mesaj ?? "").match(/MAC ([0-9a-fx?]{2}(?::[0-9a-fx?]{2}){5})/i)?.[1];
+  const yabanci = sizmaAktif
+    ? { mac: macBul(sizmaAktif) ?? macBul(siberOlaylar.find((o) => o.sensor === "yeni_cihaz"
+        && sizmaAktif.iliskili?.includes(o.id))) ?? "bilinmiyor" }
+    : null;
 
   // Broker ışığı: backend'in MQTT bağlantısı (/api/saglik); tek düğümün kopması etkilemez
   const brokerDurum = mqttDurum;
@@ -295,13 +322,42 @@ function Panel({ kullanici, onCikis }) {
     panel: baglanti === "canli" ? "ok" : baglanti === "kopuk" ? "hata" : "uyari",
   };
 
+  const rozetler = {
+    genel: acikAlarmlar.length,
+    siber: acikAlarmlar.filter((o) => SIBER_KATEGORI[o.sensor]).length,
+  };
+  const BASLIK = {
+    genel: "Komuta Merkezi", kampus: "Kampüs Haritası", siber: "Siber-Fiziksel",
+    olaylar: "Olaylar", cihazlar: "Cihaz Sağlığı", analitik: "Analitik",
+  };
+
+  const haritaSatiri = (
+    <section id="harita" className="harita-satiri">
+      <KampusHaritasi
+        dugumler={dugumListesi}
+        alarmdakiler={alarmdakiler}
+        secili={gosterilenDugum}
+        onSec={setSeciliDugum}
+        simdiSn={simdiSn}
+      />
+      <div className="sag-sutun">
+        <DumanGostergesi son={sonDuman?.deger ?? null} veri={dumanSon60} esik={esik} dugum={gosterilenDugum} />
+        <OlayAkisi olaylar={olaylar} konumlar={konumlar}
+          onGuncellendi={guncellemeUygula} onDetay={setSeciliOlay} />
+      </div>
+    </section>
+  );
+
   return (
     <div className="kabuk">
-      <SolMenu admin={admin} onKullanicilar={() => setKullanicilarAcik(true)} />
+      <Ray sayfa={sayfa} rozetler={rozetler} admin={admin} onKullanicilar={() => setKullanicilarAcik(true)} />
 
       <div className="icerik">
         <UstBar simdi={simdi} tehdit={tehdit} isiklar={isiklar} baglanti={baglanti} mod={mod}
-          kullanici={kullanici} onCikis={onCikis} />
+          kullanici={kullanici} onCikis={onCikis} baslik={BASLIK[sayfa]}
+          sunum={sunum} onSunum={onSunum} />
+
+        {baglanti === "kopuk" && <BaglantiSeridi simdi={simdi} />}
 
         {bant.olay && (
           <AlarmBandi
@@ -319,49 +375,84 @@ function Panel({ kullanici, onCikis }) {
           </div>
         )}
 
-        <OzetKartlari
-          olaylar={kaynak}
-          simdi={simdi}
-          esik={esik}
-          dugumOzet={dugumOzet}
-          cevrimiciGecmis={cevrimiciGecmis}
-          acikAlarmlar={acikAlarmlar}
-          istatistik={istatistik}
-        />
+        <main className="sayfa" aria-label={BASLIK[sayfa]}>
+          {sayfa === "genel" && (
+            <>
+              <KpiKartlari olaylar={kaynak} simdiSn={simdiSn} acikAlarmlar={acikAlarmlar}
+                istatistik={istatistik} dugumOzet={dugumOzet} cevrimiciGecmis={cevrimiciGecmis}
+                ag={agDurumu.ag} butunluk={butunluk.liste} yukleniyor={yukleniyor} />
+              <section className="genel-izgara">
+                <article className="kart ikiz-kart" aria-label="Kampüs dijital ikizi">
+                  <div className="ikiz-ust">
+                    <div className="baslik-grup">
+                      <span className="bolum-baslik">Kampüs dijital ikizi</span>
+                      <span className="bolum-alt">Düğümler, MQTT hatları ve saldırı izi canlı</span>
+                    </div>
+                    <div className="aci-sec" role="group" aria-label="Kamera açısı">
+                      {[["gd", "Güneydoğu"], ["dogu", "Doğu"]].map(([id, ad]) => (
+                        <button key={id} type="button" aria-pressed={ikizAci === id}
+                          className={ikizAci === id ? "aci-btn secili" : "aci-btn"}
+                          onClick={() => setIkizAci(id)}>{ad}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="ikiz-alan">
+                    {yukleniyor && dugumListesi.length === 0 ? (
+                      <Iskelet className="ikiz-iskelet" genislik="100%" yukseklik="auto" />
+                    ) : <KampusIkizi aci={ikizAci} dugumler={dugumListesi} alarmdakiler={alarmdakiler}
+                      esik={esik} yabanci={yabanci} saldiriHedefi={sizmaAktif?.dugum ?? null}
+                      onSec={(id) => { setSeciliDugum(id); window.location.hash = "kampus"; }} />}
+                  </div>
+                </article>
+                <CanliAkis olaylar={olaylar} konumlar={konumlar} onDetay={setSeciliOlay} yukleniyor={yukleniyor} />
+              </section>
+              <SiberSerit olaylar={siberOlaylar} konumlar={konumlar} ag={agDurumu.ag} simdiSn={simdiSn} />
+              <div className="sunum-gizle">
+                <VeriHatti durumlar={hatDurumlari} />
+              </div>
+            </>
+          )}
 
-        <VeriHatti durumlar={hatDurumlari} />
+          {sayfa === "kampus" && haritaSatiri}
 
-        <section id="harita" className="harita-satiri">
-          <KampusHaritasi
-            dugumler={dugumListesi}
-            alarmdakiler={alarmdakiler}
-            secili={gosterilenDugum}
-            onSec={setSeciliDugum}
-            simdiSn={simdiSn}
-          />
-          <div className="sag-sutun">
-            <DumanGostergesi son={sonDuman?.deger ?? null} veri={dumanSon60} esik={esik} dugum={gosterilenDugum} />
-            <OlayAkisi olaylar={olaylar} konumlar={konumlar}
+          {sayfa === "siber" && (
+            <>
+              <SiberFiziksel olaylar={siberOlaylar} butunluk={butunluk.liste} konumlar={konumlar}
+                admin={admin} simdi={simdi} onDetay={setSeciliOlay}
+                onButunlukYenile={butunluk.yenile} />
+              <AgKarti ag={agDurumu.ag} simdiSn={simdiSn} />
+            </>
+          )}
+
+          {sayfa === "olaylar" && (
+            <OlayTablosu olaylar={olaylar} filtre={filtre} onFiltre={setFiltre} simdi={simdi}
+              yukleniyor={yukleniyor}
               onGuncellendi={guncellemeUygula} onDetay={setSeciliOlay} />
-          </div>
-        </section>
+          )}
 
-        <CihazSagligi saglik={saglik.liste} gecmis={saglik.gecmis} dugumler={dugumListesi}
-          simdiSn={simdiSn} />
+          {sayfa === "cihazlar" && (
+            <CihazSagligi saglik={saglik.liste} gecmis={saglik.gecmis} dugumler={dugumListesi}
+              simdiSn={simdiSn} />
+          )}
 
-        <AgKarti ag={agDurumu.ag} simdiSn={simdiSn} />
-
-        <SiberFiziksel olaylar={siberOlaylar} butunluk={butunluk.liste} konumlar={konumlar}
-          admin={admin} simdi={simdi} onDetay={setSeciliOlay}
-          onButunlukYenile={butunluk.yenile} />
-
-        <section id="analitik" className="satir-2">
-          <IsiHaritasi olaylar={analitik} simdiSn={simdiSn} limit={ANALITIK_LIMIT} />
-          <SeviyeDagilimi olaylar={analitik} simdiSn={simdiSn} />
-        </section>
-
-        <OlayTablosu olaylar={olaylar} filtre={filtre} onFiltre={setFiltre} simdi={simdi}
-          onGuncellendi={guncellemeUygula} onDetay={setSeciliOlay} />
+          {sayfa === "analitik" && (
+            <>
+            <OzetKartlari
+              olaylar={kaynak}
+              simdi={simdi}
+              esik={esik}
+              dugumOzet={dugumOzet}
+              cevrimiciGecmis={cevrimiciGecmis}
+              acikAlarmlar={acikAlarmlar}
+              istatistik={istatistik}
+            />
+            <section id="analitik" className="satir-2">
+              <IsiHaritasi olaylar={analitik} simdiSn={simdiSn} limit={ANALITIK_LIMIT} />
+              <SeviyeDagilimi olaylar={analitik} simdiSn={simdiSn} />
+            </section>
+            </>
+          )}
+        </main>
 
         {seciliOlay && (
           <OlayDetay
@@ -378,8 +469,8 @@ function Panel({ kullanici, onCikis }) {
           <Kullanicilar ben={kullanici} onKapat={() => setKullanicilarAcik(false)} />
         )}
 
-        <footer className="altbilgi">
-          <span>ESP32-S2 → MQTT (QoS 1, LWT) → Mosquitto → FastAPI → SQLite → React</span>
+        <footer className="altbilgi sunum-gizle">
+          <span>ESP32-S2 → MQTT/TLS → Mosquitto → FastAPI → SQLite → React</span>
           <span className="mono">kampus/guvenlik/#</span>
         </footer>
       </div>

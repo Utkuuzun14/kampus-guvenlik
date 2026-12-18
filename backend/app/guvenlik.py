@@ -12,8 +12,8 @@ from app import config
 CSP = "; ".join((
     "default-src 'none'",
     "script-src 'self'",
-    "style-src 'self' https://fonts.googleapis.com",
-    "font-src https://fonts.gstatic.com",
+    "style-src 'self'",
+    "font-src 'self'",  # yazı tipleri panelle birlikte yerel sunulur (Google'a istek yok)
     "img-src 'self' data:",
     "connect-src 'self'",
     "base-uri 'none'",

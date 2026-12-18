@@ -39,6 +39,30 @@ Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri
 | 14.12.2026 | **Mesaj bütünlüğü ve sahte veri tespiti:** firmware 1.4.0 (HMAC-SHA256 imza + NVS'de monoton sayaç), backend doğrulama ve tekrar oynatma reddi (ATT&CK for ICS T0856/T0830), gerçek veriden türetilen fiziksel tutarlılık kuralları ("şüpheli veri"), `scripts/saldiri_demo.py`, panelde "Siber-Fiziksel" bölümü, T24–T26 |
 | 13.12.2026 | **Siber-fiziksel katman:** ağ nöbetçisi (yeni cihaz, ARP zehirleme, ağ taraması), fiziksel sızma korelasyonu, MITRE ATT&CK eşlemesi, panelde "Ağ" kartı; gerçek denemeler (fiziksel sızma alarmı 38–48 ms) ve 60 dk kararlılık izlemesi |
 
+## 18 Aralık 2026: Arayüz v2 (dal arayuz-v2)
+
+Davranış, backend ve mevcut hook'lar değişmedi; CSP `script-src 'self'` korundu.
+
+- **Tasarım token'ları:** App.css ve bileşenlerdeki sabit renk/px değerleri `styles/tokens.css`'e
+  taşındı (yazı ölçeği 12–48, boşluk, köşe, süre). 1920x1080 ve 1366x768'de 12 px altı yazı yok
+  (harita etiketleri ekran ölçeğine göre en az 13 px).
+- **Genel Bakış:** 5 KPI (aktif alarm, kritik, düğüm sağlığı, ağ durumu, imza bütünlüğü) + trend;
+  ortada kampüs dijital ikizi (iki açı, aktif sızmada saldırı izi); sağda canlı olay akışı
+  (tür simgesi, önem rengi, ATT&CK rozeti, kayarak giriş); "Siber-Fiziksel Durum" şeridi.
+  Eski özet kartları Analitik sayfasında.
+- **Alarm bandı:** önem rengine göre (kritik kırmızı + nabız, yüksek turuncu); azaltılmış
+  harekette nabız yok; Görüldü/Çöz 56 px.
+- **Sunum modu:** üst bar düğmesi + P; yazılar %25 büyük, ikincil paneller gizli; localStorage.
+- **Durumlar:** yükleniyor iskeletleri, boş durumlar, WebSocket koptu şeridi, 3 px odak halkası,
+  KPI sayı geçişleri.
+- **Giriş ekranı:** proje adı, Samsun Üniversitesi, "Siber-Fiziksel Güvenlik Nöbetçisi".
+- **Kontrol:** `npm run build` ve `npm run lint` hatasız (lint: 8 eski uyarı, yeni yok).
+  `python scripts/test_arayuz.py` 14/14. Ekran görüntüleri `results/arayuz/` (2 boyut × 7 ekran
+  × normal/sunum = 28; `python scripts/arayuz_goruntu.py`).
+- **Paket boyutu (main → arayuz-v2):** JS 688.85 kB (gzip 202.01) → 717.79 kB (gzip 211.44);
+  CSS 34.64 kB (gzip 7.49) → 61.57 kB (gzip 11.76); dist 1.2 MB → 2.0 MB (fark çoğunlukla artık
+  yerel sunulan yazı tipleri).
+
 ## 14 Aralık 2026 oturumu: sonuçlar
 
 - **İmza:** her mesaj (LWT dahil) `HMAC-SHA256(düğüm anahtarı, konu + "

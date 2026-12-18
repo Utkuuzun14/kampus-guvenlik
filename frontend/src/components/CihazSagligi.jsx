@@ -16,14 +16,14 @@ const yKonum = (dbm) => {
 function SinyalCubuklari({ rssi, soluk }) {
   const { cubuk, ad } = sinyalSeviyesi(rssi);
   const zayif = rssi != null && rssi < SINYAL_ZAYIF_DBM;
-  const renk = soluk ? "var(--bekliyor)"
-    : zayif ? "var(--hata)" : cubuk <= 2 ? "var(--uyari)" : "var(--ok)";
+  const renk = soluk ? "var(--cevrimdisi-nokta)"
+    : zayif ? "var(--kritik)" : cubuk <= 2 ? "var(--durum-uyari)" : "var(--basarili)";
   return (
     <svg className="sinyal-cubuk" role="img" width="26" height="20" viewBox="0 0 26 20"
       aria-label={`Sinyal: ${ad}${rssi != null ? `, ${rssi} dBm` : ""}`}>
       {[0, 1, 2, 3].map((i) => (
         <rect key={i} x={i * 7} y={14 - i * 4.5} width="5" height={6 + i * 4.5} rx="1.5"
-          fill={i < cubuk ? renk : "var(--kenar-belirgin)"} />
+          fill={i < cubuk ? renk : "var(--kenar-3)"} />
       ))}
     </svg>
   );
@@ -53,7 +53,7 @@ function SinyalGrafigi({ veri, dugum }) {
     <div className="sinyal-grafik">
       <svg role="img" viewBox={`0 0 ${GENISLIK} ${YUKSEKLIK}`} preserveAspectRatio="none"
         aria-label={`${dugum} sinyal geçmişi: en düşük ${Math.min(...degerler)}, en yüksek ${Math.max(...degerler)} dBm`}>
-        <line x1="0" x2={GENISLIK} y1={esikY} y2={esikY} stroke="var(--hata)"
+        <line x1="0" x2={GENISLIK} y1={esikY} y2={esikY} stroke="var(--kritik)"
           strokeOpacity="0.5" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
         {parcalar.map((p) => (
           <polyline key={p[0]} points={p.length > 1 ? p.join(" ") : `${p[0]} ${p[0]}`} fill="none"

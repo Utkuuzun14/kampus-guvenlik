@@ -16,11 +16,11 @@ export const TEHDIT_PENCERE_SN = 5 * 60;
 export const SEVIYELER = ["bilgi", "uyari", "orta", "yuksek", "kritik"];
 
 export const SEVIYE_RENK = {
-  bilgi: "#60a5fa",
-  uyari: "#2dd4bf",
-  orta: "#facc15",
-  yuksek: "#fb923c",
-  kritik: "#fb7185",
+  bilgi: "var(--bilgi)",
+  uyari: "var(--uyari)",
+  orta: "var(--orta)",
+  yuksek: "var(--yuksek)",
+  kritik: "var(--kritik)",
 };
 
 export const SEVIYE_AD = {

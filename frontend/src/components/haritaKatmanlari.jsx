@@ -259,7 +259,7 @@ export const PERSP_KROKI = (
       <text x="1310" y="768" textAnchor="middle" fill="#c9d4e8" fontSize="24">Ana giriş</text>
       <text x="640" y="1068" textAnchor="middle" fill="#fed7aa" fontSize="26">Spor kompleksi</text>
       <text x="250" y="365" textAnchor="middle" fill="#a7f3d0" fontSize="26">Halı sahalar</text>
-      <text x="660" y="660" textAnchor="middle" fill="#c9d4e8" fontSize="22">Kapalı yol</text>
+      <text x="660" y="660" textAnchor="middle" fill="#c9d4e8" fontSize="24">Kapalı yol</text>
       <text x="1380" y="1010" textAnchor="middle" fill="#c9d4e8" fontSize="26">Otopark</text>
       <text x="1100" y="130" textAnchor="middle" fill="#8b9bb8" fontSize="24">Sanayi bölgesi · kampüs dışı</text>
       <text x="1975" y="950" textAnchor="end" fill="#e6edf7" fontSize="22">Yurt → kadraj dışı</text>
@@ -297,7 +297,7 @@ export const PERSP_FOTO = (
       <text x="1310" y="768" textAnchor="middle" fill="#c9d4e8" fontSize="24">Ana giriş</text>
       <text x="640" y="1068" textAnchor="middle" fill="#fed7aa" fontSize="26">Spor kompleksi</text>
       <text x="250" y="365" textAnchor="middle" fill="#a7f3d0" fontSize="26">Halı sahalar</text>
-      <text x="660" y="660" textAnchor="middle" fill="#c9d4e8" fontSize="22">Kapalı yol</text>
+      <text x="660" y="660" textAnchor="middle" fill="#c9d4e8" fontSize="24">Kapalı yol</text>
       <text x="1380" y="1010" textAnchor="middle" fill="#c9d4e8" fontSize="26">Otopark</text>
       <text x="1100" y="130" textAnchor="middle" fill="#8b9bb8" fontSize="24">Sanayi bölgesi · kampüs dışı</text>
       <text x="1975" y="950" textAnchor="end" fill="#e6edf7" fontSize="22">Yurt → kadraj dışı</text>

@@ -1,3 +1,5 @@
+import BosDurum from "./BosDurum";
+import { IskeletSatirlar } from "./Iskelet";
 import { SEVIYE_AD, SENSOR_KISA, BILESIK_ETIKET } from "../sabitler";
 import { seviyeAnahtari, tarihSaatBicim, akistaMi } from "../hesaplar";
 import DurumRozeti from "./DurumRozeti";
@@ -17,7 +19,7 @@ const FILTRELER = [
 
 // Bugünkü olaylar yalnızca saatle, eskiler gün.ay ile gösterilir (tarihSaatBicim).
 // Orta+ olaylarda Durum kolonunda rozet ve sıradaki adımın butonu; açıklama detayı açar.
-export default function OlayTablosu({ olaylar, filtre, onFiltre, simdi, onGuncellendi, onDetay }) {
+export default function OlayTablosu({ olaylar, filtre, onFiltre, simdi, onGuncellendi, onDetay, yukleniyor }) {
   // Filtre mantığı öncekiyle aynı: seviye birebir eşleşmeli
   const satirlar = olaylar.filter((o) => filtre === "hepsi" || o.seviye === filtre);
 
@@ -60,7 +62,10 @@ export default function OlayTablosu({ olaylar, filtre, onFiltre, simdi, onGuncel
             {satirlar.length === 0 && (
               <tr>
                 <td colSpan="7" className="bos">
-                  {olaylar.length === 0 ? "Henüz olay yok." : "Bu seviyede olay yok."}
+                  {yukleniyor ? <IskeletSatirlar adet={6} etiket="Olaylar yükleniyor" />
+                    : olaylar.length === 0
+                      ? <BosDurum baslik="Henüz olay yok" alt="Düğümlerden olay geldikçe burada listelenir." />
+                      : <BosDurum ton="notr" baslik="Bu seviyede olay yok" alt="Başka bir seviye filtresi seçin." kucuk />}
                 </td>
               </tr>
             )}

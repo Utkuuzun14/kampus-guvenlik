@@ -1,0 +1,139 @@
+/* ==========================================================================
+   Tasarım sistemi — Kampüs Güvenlik Merkezi (arayüz v2)
+   Tüm renk, yazı, boşluk, köşe, gölge ve süre değerleri buradan gelir.
+   Bileşen stillerinde sabit değer yerine bu tokenlar kullanılır.
+   Kontrast: metin tokenları --zemin-1 üzerinde WCAG AA (≥ 4.5:1);
+   ölçümler docs/ILERLEME.md "Arayüz v2" notunda.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* ---- Zemin katmanları (koyu → açık) ---- */
+  --zemin-0: #060a12;   /* sayfa */
+  --zemin-1: #0c1320;   /* kart / panel yüzeyi */
+  --zemin-2: #121b2c;   /* yükseltilmiş: hover, iç kutu */
+  --zemin-3: #19243a;   /* girdi, seçili, aktif */
+  --zemin-cam: rgba(12, 19, 32, 0.86);   /* harita üstü yüzen kutular */
+  --perde: rgba(3, 6, 12, 0.72);         /* pencere arkası */
+
+  /* ---- Metin ---- */
+  --metin-1: #e8eef8;   /* birincil       ~15.9:1 */
+  --metin-2: #aeb9cc;   /* ikincil         ~9.3:1 */
+  --metin-3: #8592a8;   /* sessiz          ~5.8:1 (en küçük metin için alt sınır) */
+  --metin-ters: #061018; /* açık zeminli rozet/düğme üstü */
+
+  /* ---- Kenarlık ---- */
+  --kenar-1: #1c2639;   /* ince ayraç */
+  --kenar-2: #26334c;   /* kart kenarı */
+  --kenar-3: #36466a;   /* hover / odak dışı belirgin */
+
+  /* ---- Vurgu (az ve anlamlı: canlı veri, seçim, odak) ---- */
+  --vurgu: #22d3ee;
+  --vurgu-acik: #67e8f9;
+  --vurgu-koyu: #0e7490;
+
+  /* ---- Anlam renkleri ---- */
+  --kritik: #fb7185;
+  --kritik-dolu: #e11d48;   /* bant ve dolu düğme zemini */
+  --yuksek: #fb923c;
+  --orta: #facc15;
+  --uyari: #2dd4bf;         /* seviye "uyarı" (eski kayıtlar) */
+  --bilgi: #60a5fa;
+  --basarili: #34d399;
+  --cevrimdisi: #8a97ad;    /* metin olarak da okunur (~6:1) */
+  --cevrimdisi-nokta: #5b6880;
+  --bilinmeyen: #94a3b8;
+  --durum-uyari: #fbbf24;   /* durum ışığı / şerit "uyarı" (seviye değil) */
+
+  /* Koyu kırmızı / turuncu / yeşil zemin üstü açık metin */
+  --kritik-uzeri: #ffe4e6;
+  --kritik-soluk: #fecdd3;
+  --yuksek-soluk: #fed7aa;
+  --basarili-soluk: #a7f3d0;
+
+  /* ---- Siber-fiziksel türleri ---- */
+  --sf-ag: #a78bfa;         /* ağ nöbetçisi: yeni cihaz, ARP, tarama */
+  --sf-sizma: #f472b6;      /* fiziksel sızma (korelasyon) */
+  --sf-imza: #38bdf8;       /* imza / tekrar oynatma reddi */
+  --sf-supheli: #fbbf24;    /* şüpheli veri (fiziksel tutarlılık) */
+
+  /* ---- Yazı tipleri ---- */
+  --font-genel: "IBM Plex Sans", system-ui, sans-serif;
+  --font-baslik: "Space Grotesk", "IBM Plex Sans", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+
+  /* ---- Yazı ölçeği: 12 / 13 / 14 / 16 / 20 / 24 / 32 / 48 px ----
+     Sunum modunda --olcek 1.25 olur; tüm ölçek birlikte büyür. 12 px altı yoktur. */
+  --olcek: 1;
+  --yazi-12: calc(12px * var(--olcek));
+  --yazi-13: calc(13px * var(--olcek));
+  --yazi-14: calc(14px * var(--olcek));
+  --yazi-16: calc(16px * var(--olcek));
+  --yazi-20: calc(20px * var(--olcek));
+  --yazi-24: calc(24px * var(--olcek));
+  --yazi-32: calc(32px * var(--olcek));
+  --yazi-48: calc(48px * var(--olcek));
+  --satir-sik: 1.25;
+  --satir-normal: 1.5;
+  --harf-etiket: 0.06em;    /* büyük harfli küçük etiketler */
+
+  /* ---- Boşluk (4'ün katları) ---- */
+  --b-1: 4px;
+  --b-2: 8px;
+  --b-3: 12px;
+  --b-4: 16px;
+  --b-5: 20px;
+  --b-6: 24px;
+  --b-8: 32px;
+  --b-10: 40px;
+  --b-12: 48px;
+  --b-16: 64px;
+
+  /* ---- Köşe yarıçapı ---- */
+  --r-1: 4px;
+  --r-2: 8px;
+  --r-3: 12px;
+  --r-4: 16px;
+  --r-tam: 999px;
+
+  /* ---- Gölge ve ışıma (ışıma yalnızca canlı/alarm durumunda) ---- */
+  --golge-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --golge-2: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --golge-3: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --isima-vurgu: 0 0 0 1px color-mix(in srgb, var(--vurgu) 35%, transparent),
+    0 0 18px color-mix(in srgb, var(--vurgu) 18%, transparent);
+  --isima-kritik: 0 0 0 1px color-mix(in srgb, var(--kritik) 45%, transparent),
+    0 0 24px color-mix(in srgb, var(--kritik) 25%, transparent);
+  --odak-halkasi: 0 0 0 2px var(--zemin-0), 0 0 0 4px var(--vurgu);
+
+  /* ---- Geçiş süreleri ---- */
+  --sure-hizli: 120ms;
+  --sure-orta: 200ms;
+  --sure-yavas: 400ms;
+  --sure-nabiz: 1.6s;
+  --egri: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* ---- Yerleşim ---- */
+  --menu-genislik: 232px;
+  --menu-dar: 72px;
+  --ustbar-yukseklik: 72px;
+  --icerik-azami: 1840px;
+  --katman-ust: 20;
+  --katman-bant: 30;
+  --katman-pencere: 50;
+  --katman-bildirim: 60;
+}
+
+/* Sunum modu: yazılar ~%25 büyür (html.sunum, App.jsx). */
+:root.sunum {
+  --olcek: 1.25;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --sure-hizli: 0ms;
+    --sure-orta: 0ms;
+    --sure-yavas: 0ms;
+  }
+}

@@ -4,6 +4,8 @@ import DurumRozeti from "./DurumRozeti";
 import DurumIlerlet from "./DurumIlerlet";
 
 // Çözülmemiş en ağır kritik/yüksek olay için alarm bandı; olay çözülünce kaybolur.
+// Renk önem derecesinden gelir (onem-kritik / onem-yuksek); kritikte bant nabız atar
+// (azaltılmış harekette kapalı). Görüldü/Çöz butonları büyük dokunma hedefidir.
 // adet: bant kapsamındaki açık alarm sayısı. konumlar: { dugum: konum adı } (/api/dugumler)
 export default function AlarmBandi({ olay, adet, konumlar, onGuncellendi, onDetay }) {
   const konum = konumlar[olay.dugum];
@@ -17,11 +19,11 @@ export default function AlarmBandi({ olay, adet, konumlar, onGuncellendi, onDeta
     : olay.sensor === FIZIKSEL_SIZMA ? "hareket + ağda yeni cihaz" : `değer ${olay.deger}`;
 
   return (
-    <div role="alert" className={teyit ? "alarm-bandi alarm-teyit" : "alarm-bandi"}>
+    <div role="alert" className={`alarm-bandi onem-${kritik ? "kritik" : "yuksek"}${teyit ? " alarm-teyit" : ""}`}>
       <div className="tarama" />
       <div className="alarm-ikon">
         <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
-          stroke="#1a0508" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          stroke="var(--metin-ters)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14 0-5.5 3-7 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
         </svg>
       </div>

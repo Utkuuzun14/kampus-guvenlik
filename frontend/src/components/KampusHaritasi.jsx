@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { DUGUM_KONUMLARI } from "../sabitler";
 import { KUS_KROKI, KUS_FOTO, PERSP_KROKI, PERSP_FOTO } from "./haritaKatmanlari";
 
@@ -46,10 +46,10 @@ const ACILAR = {
 const ZEMINLER = { kroki: "Kroki", foto: "Fotoğraf" };
 
 const TIP = {
-  alarm: { renk: "#f43f5e", durum: "Alarm", nokta: "n-kirmizi" },
-  ok: { renk: "#34d399", durum: "Çevrimiçi", nokta: "n-yesil" },
-  off: { renk: "#64748b", durum: "Çevrimdışı", nokta: "" },
-  yok: { renk: "#64748b", durum: "Veri yok", nokta: "" },
+  alarm: { renk: "var(--kritik)", durum: "Alarm", nokta: "n-kirmizi" },
+  ok: { renk: "var(--basarili)", durum: "Çevrimiçi", nokta: "n-yesil" },
+  off: { renk: "var(--cevrimdisi-nokta)", durum: "Çevrimdışı", nokta: "" },
+  yok: { renk: "var(--cevrimdisi-nokta)", durum: "Veri yok", nokta: "" },
 };
 
 // Görünüm tercihi tarayıcıda hatırlanır (gizli pencere vb. durumda varsayılana döner)
@@ -113,12 +113,12 @@ function CanliKatman({ noktalar, hub, haleR, haleSaydam }) {
 
       <circle className="hub2-halka" cx={hub.x} cy={hub.y} r="46" fill="none"
         stroke="rgba(34,211,238,.45)" strokeWidth="4" />
-      <circle cx={hub.x} cy={hub.y} r="32" fill="#0b1730" stroke="#22d3ee" strokeWidth="4" />
+      <circle cx={hub.x} cy={hub.y} r="32" fill="var(--zemin-1)" stroke="var(--vurgu)" strokeWidth="4" />
       <path d={`M${hub.x - 14} ${hub.y - 10}h28v9h-28zM${hub.x - 14} ${hub.y + 4}h28v9h-28z`}
-        fill="none" stroke="#22d3ee" strokeWidth="3" />
+        fill="none" stroke="var(--vurgu)" strokeWidth="3" />
       <rect x={hub.x - 77} y={hub.y + 46} width="154" height="36" rx="10" fill="rgba(6,11,22,.92)"
-        stroke="#24345a" strokeWidth="2" />
-      <text x={hub.x} y={hub.etiketY} textAnchor="middle" fill="#a9b6cf" fontSize="21"
+        stroke="var(--kenar-3)" strokeWidth="2" />
+      <text x={hub.x} y={hub.etiketY} textAnchor="middle" fill="var(--metin-2)" fontSize="21"
         fontFamily="JetBrains Mono, monospace">Mosquitto</text>
     </>
   );
@@ -140,6 +140,21 @@ export default function KampusHaritasi({ dugumler, alarmdakiler, secili, onSec, 
   const { vb } = gorunum;
   const yuzdeX = (px) => ((px - vb.x) / vb.gen) * 100;
   const yuzdeY = (py) => ((py - vb.y) / vb.yuk) * 100;
+
+  // SVG'nin ekrandaki ölçeği (ekran px / viewBox birimi). Etiketler CSS'te bununla en az
+  // 13 px tutulur; harita dar sütunda küçülünce yazılar okunmaz hale gelmesin.
+  const svgRef = useRef(null);
+  const [olcek, setOlcek] = useState(1);
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const gozlem = new ResizeObserver(([g]) => {
+      const { width, height } = g.contentRect;
+      if (width > 0 && height > 0) setOlcek(Math.min(width / vb.gen, height / vb.yuk));
+    });
+    gozlem.observe(el);
+    return () => gozlem.disconnect();
+  }, [vb.gen, vb.yuk]);
 
   // Yalnızca bu açıda koordinatı tanımlı düğümler çizilir (konum adı backend'den)
   const noktalar = dugumler
@@ -178,8 +193,8 @@ export default function KampusHaritasi({ dugumler, alarmdakiler, secili, onSec, 
             <img key={katman.foto} className="harita-foto" src={katman.foto} alt=""
               onError={() => setBozukFotolar((s) => new Set(s).add(katman.foto))} />
           )}
-          <svg role="img" viewBox={`${vb.x} ${vb.y} ${vb.gen} ${vb.yuk}`} width="100%" height="100%"
-            aria-label={katman.aria}>
+          <svg ref={svgRef} role="img" viewBox={`${vb.x} ${vb.y} ${vb.gen} ${vb.yuk}`} width="100%" height="100%"
+            aria-label={katman.aria} className="harita-svg" style={{ "--harita-olcek": olcek }}>
             {katman.katman}
             <CanliKatman noktalar={noktalar} hub={gorunum.hub} haleR={gorunum.haleR}
               haleSaydam={katman.haleSaydam} />
