@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { DUGUM_KONUMLARI } from "../sabitler";
 import { KUS_KROKI, KUS_FOTO, PERSP_KROKI, PERSP_FOTO } from "./haritaKatmanlari";
 
@@ -141,6 +141,21 @@ export default function KampusHaritasi({ dugumler, alarmdakiler, secili, onSec, 
   const yuzdeX = (px) => ((px - vb.x) / vb.gen) * 100;
   const yuzdeY = (py) => ((py - vb.y) / vb.yuk) * 100;
 
+  // SVG'nin ekrandaki ölçeği (ekran px / viewBox birimi). Etiketler CSS'te bununla en az
+  // 13 px tutulur; harita dar sütunda küçülünce yazılar okunmaz hale gelmesin.
+  const svgRef = useRef(null);
+  const [olcek, setOlcek] = useState(1);
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const gozlem = new ResizeObserver(([g]) => {
+      const { width, height } = g.contentRect;
+      if (width > 0 && height > 0) setOlcek(Math.min(width / vb.gen, height / vb.yuk));
+    });
+    gozlem.observe(el);
+    return () => gozlem.disconnect();
+  }, [vb.gen, vb.yuk]);
+
   // Yalnızca bu açıda koordinatı tanımlı düğümler çizilir (konum adı backend'den)
   const noktalar = dugumler
     .filter((d) => gorunum.konumlar[d.id])
@@ -178,8 +193,8 @@ export default function KampusHaritasi({ dugumler, alarmdakiler, secili, onSec, 
             <img key={katman.foto} className="harita-foto" src={katman.foto} alt=""
               onError={() => setBozukFotolar((s) => new Set(s).add(katman.foto))} />
           )}
-          <svg role="img" viewBox={`${vb.x} ${vb.y} ${vb.gen} ${vb.yuk}`} width="100%" height="100%"
-            aria-label={katman.aria}>
+          <svg ref={svgRef} role="img" viewBox={`${vb.x} ${vb.y} ${vb.gen} ${vb.yuk}`} width="100%" height="100%"
+            aria-label={katman.aria} className="harita-svg" style={{ "--harita-olcek": olcek }}>
             {katman.katman}
             <CanliKatman noktalar={noktalar} hub={gorunum.hub} haleR={gorunum.haleR}
               haleSaydam={katman.haleSaydam} />

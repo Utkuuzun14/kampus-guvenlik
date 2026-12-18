@@ -956,6 +956,9 @@ a:focus-visible {
 
 .harita-yazi { font-family: var(--font-genel); }
 
+/* Harita etiketleri ekranda en az 13 px (KampusHaritasi --harita-olcek) */
+.harita-svg text { font-size: max(1em, calc(13px / var(--harita-olcek, 1))); }
+
 .harita-bos {
   position: absolute;
   inset: 0;
