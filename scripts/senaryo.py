@@ -11,6 +11,11 @@ karışmaz. Üreteç çalışmıyorsa yangın ve hareket senaryoları yine çal�
     python scripts/senaryo.py hareket dugum2   # izinsiz giriş: art arda hareket (seviye moda göre)
     python scripts/senaryo.py hareket dugum2 --mod gece   # modu gece yapar (yüksek), sonra geri alır
     python scripts/senaryo.py kopma dugum3     # LWT ile düşer, 30 sn sonra geri gelir
+    python scripts/senaryo.py hayalet dugum2   # SİMÜLASYON: PIR hareket der, RF sessiz → hayalet hareket
+    python scripts/senaryo.py korleme dugum2   # SİMÜLASYON: RF 12 sn hareket, PIR hep 0 → körleme
+
+hayalet/korleme Ağ Tanıklığı (firmware 1.5.0) senaryolarıdır ve SİMÜLASYONDUR: PIR ve RF
+mesajları bu betikten gelir. Gerçek kartta hayalet hareket için lazer KULLANILMAZ.
 
 --mod API'ye giriş yapar: backend/.env'de SENARYO_KULLANICI ve SENARYO_PAROLA
 (admin rolünde bir kullanıcı) tanımlı olmalı. MQTT senaryoları giriş istemez.
@@ -117,6 +122,52 @@ def olcum(client, dugum, duman, hareket=0, alev=0):
     time.sleep(ADIM)
 
 
+def rf(client, dugum, skor, hareket):
+    """Tek Ağ Tanıklığı örneği (kalibre)."""
+    sv.rf_yayinla(client, dugum, skor, hareket)
+
+
+def tanik_turu(client, dugum, hareket, rf_skor, rf_hareket, etiket=""):
+    """Bir PIR turu (3 sn): ölçüm, sonra 1 sn arayla 3 RF örneği."""
+    for sensor, deger in (("duman", random.randint(150, 400)), ("hareket", hareket), ("alev", 0)):
+        sv.olcum_yayinla(client, dugum, sensor, deger)
+    for _ in range(ADIM):
+        skor = random.uniform(*rf_skor)
+        rf(client, dugum, skor, rf_hareket)
+        time.sleep(1)
+    print(f"  {time.strftime('%H:%M:%S')}  PIR={hareket}  RF skor≈{skor:.2f} "
+          f"hareket={rf_hareket}{etiket}", flush=True)
+
+
+def hayalet(client, dugum):
+    print(f"[hayalet] SİMÜLASYON (lazer kullanılmaz): {dugum} PIR'ı hareket bildirecek, Ağ Tanığı "
+          f"(RF) sessiz kalacak → ~{config.TANIK_PENCERE_SN + config.TANIK_GECIKME_SN:.0f} sn sonra "
+          "'hayalet_hareket' olayı ve hareket olayında 'tanık: doğrulanmadı'.")
+    kontrol(client, dugum, "duraklat", sure=60)
+    try:
+        for _ in range(3):   # pencere için sessiz RF kapsaması (9 sn)
+            tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
+        tanik_turu(client, dugum, 1, sv.RF_SAKIN, 0, "  ← PIR'a enjekte hareket (simüle)")
+        for _ in range(3):
+            tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
+    finally:
+        kontrol(client, dugum, "devam")
+
+
+def korleme(client, dugum, sure=12):
+    print(f"[körleme] SİMÜLASYON: {dugum} Ağ Tanığı {sure} sn belirgin hareket görecek, PIR hep 0 "
+          f"kalacak (cam/kavanozla körlenmiş gibi) → {config.KORLEME_SURE_SN} sn sonra "
+          "'sensor_korleme' olayı.")
+    kontrol(client, dugum, "duraklat", sure=sure + 30)
+    try:
+        tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
+        for _ in range(-(-sure // ADIM)):
+            tanik_turu(client, dugum, 0, sv.RF_HAREKET, 1, "  ← PIR körlenmiş (simüle)")
+        tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
+    finally:
+        kontrol(client, dugum, "devam")
+
+
 def yangin(client, dugum):
     print(f"[yangın] {dugum}: duman 30 sn'de yükselip eşiği ({config.ESIK_DUMAN}) aşacak, "
           f"{ADIM} sn sonra alev (korelasyon penceresi {config.KORELASYON_PENCERE_SN} sn → "
@@ -149,9 +200,14 @@ def hareket(client, dugum):
           f"(seviye güvenlik moduna göre: mesai bilgi, mesai dışı orta, gece yüksek).")
     kontrol(client, dugum, "duraklat", sure=60)
     try:
-        for _ in range(8):
-            olcum(client, dugum, random.randint(150, 400), hareket=1)
-        olcum(client, dugum, random.randint(150, 400), hareket=0)
+        if dugum in sv.RF_DUGUMLER:   # Ağ Tanığı da hareketi görür: "tanık: doğrulandı"
+            for _ in range(8):
+                tanik_turu(client, dugum, 1, sv.RF_HAREKET, 1)
+            tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
+        else:
+            for _ in range(8):
+                olcum(client, dugum, random.randint(150, 400), hareket=1)
+            olcum(client, dugum, random.randint(150, 400), hareket=0)
     finally:
         kontrol(client, dugum, "devam")
 
@@ -184,7 +240,7 @@ def kopma(client, dugum, sure=30):
 
 def main():
     ap = argparse.ArgumentParser(description="Demo senaryoları")
-    ap.add_argument("senaryo", choices=["yangin", "hareket", "kopma"])
+    ap.add_argument("senaryo", choices=["yangin", "hareket", "kopma", "hayalet", "korleme"])
     ap.add_argument("dugum", help="ör. dugum1")
     ap.add_argument("--sure", type=int, default=30, help="kopma süresi (sn, varsayılan 30)")
     ap.add_argument("--mod", choices=MODLAR,
@@ -221,6 +277,12 @@ def main():
             sonuc = 0
         elif arg.senaryo == "hareket":
             hareket(client, arg.dugum)
+            sonuc = 0
+        elif arg.senaryo == "hayalet":
+            hayalet(client, arg.dugum)
+            sonuc = 0
+        elif arg.senaryo == "korleme":
+            korleme(client, arg.dugum)
             sonuc = 0
         else:
             sonuc = kopma(client, arg.dugum, arg.sure)

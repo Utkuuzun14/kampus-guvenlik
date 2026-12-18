@@ -9,6 +9,11 @@ için kimlik boş kalır, uydurma eşleme yapılmaz.
 Mesaj bütünlüğü olayları ATT&CK for ICS'e eşlenir (sensör verisi bir süreç ölçümüdür):
 T0830 sayfası 14.12.2026'da okundu (v20.1, taktik Collection); T0856 adı T0830 sayfasındaki
 bağlantıdan doğrulandı (gerekçe docs/SOZLESMELER.md §4.2).
+
+Ağ Tanıklığı olayları (19.12.2026, ICS teknik sayfaları okundu): T0832 Manipulation of View
+(v1.0, Impact) ve T0815 Denial of View (v1.1, Impact). İkisi de etki düzeyinde eşleşir; sayfalar
+fiziksel sensör aldatmayı/körlemeyi anmaz (gerekçe docs/SOZLESMELER.md §4.4). T0856 sayfası o gün
+de boş döndü, bu yüzden hayalet harekete o kullanılmadı.
 """
 
 # kimlik -> (ad, taktik)
@@ -20,6 +25,8 @@ TEKNIKLER = {
     # ICS
     "T0856": ("Spoof Reporting Message", "ICS"),
     "T0830": ("Adversary-in-the-Middle", "ICS: Collection"),
+    "T0832": ("Manipulation of View", "ICS: Impact"),
+    "T0815": ("Denial of View", "ICS: Impact"),
 }
 
 # olaylar.sensor -> kimlik
@@ -32,6 +39,8 @@ OLAY_TEKNIK = {
     "imza_gecersiz": "T0856",     # yanlış anahtarla imzalı / değiştirilmiş mesaj
     "tekrar_oynatma": "T0830",    # yakalanmış gerçek mesajın yeniden gönderilmesi
     "supheli_veri": "T0856",      # fiziksel olarak tutarsız ölçüm (olası sahte rapor)
+    "hayalet_hareket": "T0832",   # PIR'a enjekte hareket: operatöre gerçekte olmayan durum
+    "sensor_korleme": "T0815",    # PIR körlendi: gerçek hareket operatöre hiç raporlanmaz
 }
 
 

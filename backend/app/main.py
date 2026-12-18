@@ -28,7 +28,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field, StringConstraints
 
 from app import (ag, butunluk, config, guvenlik, kimlik, kurallar, saglik as cihaz_sagligi,
-                 veritabani, mqtt_dinleyici)
+                 tanik, veritabani, mqtt_dinleyici)
 from app.kimlik import admin_gerekli, aktif_kullanici
 
 # Otomatik modda etkin mod (mesai/gece) saat ilerledikçe değişir; bu aralıkla
@@ -103,6 +103,20 @@ def _ag_geldi(ozet: dict):
     asyncio.run_coroutine_threadsafe(yonetici.yayinla({"tip": "ag", "veri": ozet}), _ana_dongu)
 
 
+def _tanik_geldi(ozet: dict):
+    if _ana_dongu is None:
+        return
+    asyncio.run_coroutine_threadsafe(yonetici.yayinla({"tip": "tanik", "veri": ozet}), _ana_dongu)
+
+
+def _olay_guncellendi(olay: dict):
+    """Tanık kararı var olan olayı güncelledi (durum geçişiyle aynı WS mesajı)."""
+    if _ana_dongu is None:
+        return
+    asyncio.run_coroutine_threadsafe(
+        yonetici.yayinla({"tip": "olay_guncelleme", "veri": olay}), _ana_dongu)
+
+
 def _mod_yaniti(bilgi):
     """kurallar.mod_bilgisi() + modu en son kimin, ne zaman değiştirdiği."""
     zaman = veritabani.ayar_getir(MOD_ZAMAN_ANAHTAR)
@@ -136,6 +150,8 @@ async def lifespan(app: FastAPI):
     mqtt_dinleyici.olay_geri_cagirma = _olay_geldi
     mqtt_dinleyici.saglik_geri_cagirma = _saglik_geldi
     mqtt_dinleyici.ag_geri_cagirma = _ag_geldi
+    mqtt_dinleyici.tanik_geri_cagirma = _tanik_geldi
+    mqtt_dinleyici.olay_guncelleme_geri_cagirma = _olay_guncellendi
     client = mqtt_dinleyici.baslat_arka_planda()
     izleyici = asyncio.create_task(_mod_izle())
     if veritabani.kullanici_sayisi() == 0:
@@ -442,6 +458,13 @@ def cihaz_sagligi_gecmisi(dugum: str, limit: Annotated[int, Query(ge=1, le=2880)
 def ag_durumu():
     """Ağ nöbetçisi durumu ve görülen cihazlar (MAC'in son yarısı maskeli)."""
     return ag.ozet()
+
+
+@korumali.get("/api/tanik")
+def tanik_durumu():
+    """Ağ Tanıklığı: düğüm başına tanık durumu, son karar, son 60 sn RF skoru ve PIR."""
+    idler = list(config.DUGUM_KONUMLARI) + sorted(set(tanik.dugumler()) - set(config.DUGUM_KONUMLARI))
+    return [tanik.ozet(d) for d in idler]
 
 
 @korumali.get("/api/butunluk")

@@ -9,7 +9,7 @@ import time
 import threading
 import paho.mqtt.client as mqtt
 
-from app import ag, bildirim, butunluk, config, kurallar, saglik, tutarlilik, veritabani
+from app import ag, bildirim, butunluk, config, kurallar, saglik, tanik, tutarlilik, veritabani
 
 # Yeni bir olay oluştuğunda haber verilecek dış fonksiyon (main.py bağlayacak).
 # WebSocket ile React'e canlı iletim için kullanılacak. Şimdilik None.
@@ -18,6 +18,10 @@ olay_geri_cagirma = None
 saglik_geri_cagirma = None
 # Ağ envanteri ya da nöbetçi durumu değişince çağrılır (main.py → WebSocket "ag")
 ag_geri_cagirma = None
+# Ağ Tanıklığı: her rf mesajında düğüm özeti (main.py → WebSocket "tanik")
+tanik_geri_cagirma = None
+# Var olan olay güncellenince (tanık kararı) (main.py → WebSocket "olay_guncelleme")
+olay_guncelleme_geri_cagirma = None
 
 # Backend'in broker bağlantısı (/api/saglik bunu döndürür)
 bagli = False
@@ -88,6 +92,10 @@ def _on_message(client, userdata, msg):
         saglik.mesaj_geldi(dugum)
         _saglik_isle(client, dugum, veri)
         return
+    if sensor == "rf":
+        saglik.mesaj_geldi(dugum)
+        _rf_isle(client, dugum, veri)
+        return
     # durum mesajlarında alan adı 'durum', diğerlerinde 'deger'
     if sensor == "durum":
         durum_metin = veri.get("durum", "online")
@@ -122,10 +130,15 @@ def _on_message(client, userdata, msg):
     print(f"[OLAY] {dugum}/{sensor} deger={deger} -> {seviye}: {mesaj}")
 
     if not alarm_var:
+        if sensor == "hareket":
+            _tanik_pir(client, dugum, deger, None)
         return
     olay = _olay_isle(client, dugum, sensor, deger, seviye, mesaj, zaman, kural)
-    if olay is not None and sensor == "hareket":
-        _sizma_kontrol(client, "hareket", olay, dugum, zaman)
+    if sensor == "hareket":
+        # Önce tanık kaydı: sızma olayı oluşurken hareketin tanık durumu bilinsin
+        _tanik_pir(client, dugum, deger, olay["id"] if olay else None)
+        if olay is not None:
+            _sizma_kontrol(client, "hareket", olay, dugum, zaman)
     if olay is None or sensor not in ("duman", "alev"):
         return
 
@@ -207,9 +220,119 @@ def _sizma_kontrol(client, tur, olay, dugum, zaman, kaynak=None):
         return
     hareket_dugumu, iliskili = sonuc
     kural, mesaj = kurallar.sizma_olayi(hareket_dugumu)
-    print(f"[KORELASYON] {hareket_dugumu}: fiziksel sızma, ilişkili olaylar {iliskili}")
-    _olay_isle(client, hareket_dugumu, "fiziksel_sizma", 1, "kritik", mesaj, zaman,
-               kural, iliskili)
+    # Ağ Tanıklığı: hareket tanıkla doğrulanmadıysa alarm bastırılmaz, güven düşük gösterilir
+    hareket_id, karar = None, None
+    for i in iliskili:
+        hareket_mi, k = tanik.hareket_karari(i)
+        if hareket_mi:
+            hareket_id, karar = i, k
+    durum_tanik = tanik.OLAY_TANIK.get(karar) if karar else None
+    if karar == "hayalet":
+        mesaj += SIZMA_DOGRULANMADI
+    print(f"[KORELASYON] {hareket_dugumu}: fiziksel sızma, ilişkili olaylar {iliskili}"
+          f"{f', tanık: {durum_tanik}' if durum_tanik else ''}")
+    olay = _olay_isle(client, hareket_dugumu, "fiziksel_sizma", 1, "kritik", mesaj, zaman,
+                      kural, iliskili, tanik=durum_tanik)
+    if olay is not None and hareket_id is not None and karar is None:
+        tanik.sizma_bagla(hareket_id, olay["id"])   # karar gelince sızma olayı güncellenir
+
+
+# ---------------- Ağ Tanıklığı (docs/SOZLESMELER.md §4.4) ----------------
+
+SIZMA_DOGRULANMADI = " · hareket Ağ Tanığıyla DOĞRULANMADI (düşük güven)"
+
+
+def _rf_isle(client, dugum, veri):
+    """.../rf: tanık durumunu ilerletir; kapanan PIR kararlarını ve körlemeyi işler."""
+    kayit = tanik.ayikla(veri)
+    if kayit is None:
+        print(f"[TANIK] {dugum}: geçersiz rf mesajı yok sayıldı")
+        return
+    kararlar, korleme = tanik.rf_geldi(dugum, kayit)
+    _tanik_kararlari(client, dugum, kararlar)
+    if korleme:
+        _korleme_olayi(client, dugum, korleme)
+    if tanik_geri_cagirma:
+        try:
+            tanik_geri_cagirma(tanik.ozet(dugum, seri=False))
+        except Exception as e:
+            print(f"[TANIK] geri çağırma hatası: {e}")
+
+
+def _tanik_pir(client, dugum, deger, olay_id):
+    """PIR ölçümü tanığa: 0 → 1 kenarında pencere kapanınca karar verilir."""
+    bekle = tanik.pir_geldi(dugum, deger, olay_id)
+    if bekle is None:
+        return
+    zamanlayici = threading.Timer(bekle + 0.3, _tanik_zaman_asimi, (client, dugum))
+    zamanlayici.daemon = True
+    zamanlayici.start()
+
+
+def _tanik_zaman_asimi(client, dugum):
+    """RF gelmese de pencere kapanır (RF kesildiyse karar "yok")."""
+    try:
+        _tanik_kararlari(client, dugum, tanik.zaman_asimi(dugum))
+    except Exception as e:
+        print(f"[TANIK] {dugum}: karar hatası: {e}")
+
+
+def _olay_guncellendi(olay):
+    if olay is not None and olay_guncelleme_geri_cagirma:
+        try:
+            olay_guncelleme_geri_cagirma(olay)
+        except Exception as e:
+            print(f"[WS] geri çağırma hatası: {e}")
+
+
+def _tanik_kararlari(client, dugum, kararlar):
+    for _, olay_id, karar, en_cok, n in kararlar:
+        skor = "yok" if en_cok is None else f"{en_cok:.2f}"
+        print(f"[TANIK] {dugum}: PIR 0 -> 1, karar {karar} (RF en yüksek skor {skor}, {n} örnek)")
+        if olay_id is not None:
+            durum_tanik = tanik.OLAY_TANIK[karar]
+            try:
+                _olay_guncellendi(veritabani.olay_tanik_yaz(olay_id, durum_tanik))
+                sizma_id = tanik.sizma_olayi(olay_id)
+                if sizma_id is not None:
+                    ek = SIZMA_DOGRULANMADI if karar == "hayalet" else None
+                    _olay_guncellendi(veritabani.olay_tanik_yaz(sizma_id, durum_tanik, ek))
+            except Exception as e:
+                print(f"[DB] tanık kaydı hatası: {e}")
+        if karar == "hayalet":
+            _hayalet_olayi(client, dugum, olay_id, en_cok)
+
+
+def _hayalet_olayi(client, dugum, olay_id, en_cok):
+    izin, bastirilan = butunluk.olay_izni(dugum, "hayalet_hareket",
+                                              bekleme=config.TANIK_OLAY_BEKLEME_SN)
+    if not izin:
+        return
+    esik = (tanik.ozet(dugum, seri=False)["son"] or {}).get("esik")
+    mesaj = ("Hayalet hareket: PIR hareket bildirdi, Ağ Tanığı (RF) sessiz "
+             f"(en yüksek skor {en_cok:.2f}, eşik {esik:.2f}) · PIR'a sahte hareket "
+             "enjeksiyonu şüphesi" if esik is not None else
+             "Hayalet hareket: PIR hareket bildirdi, Ağ Tanığı (RF) sessiz · PIR'a sahte "
+             "hareket enjeksiyonu şüphesi")
+    if bastirilan:
+        mesaj += f" (+{bastirilan} benzer, son olaydan beri)"
+    _olay_isle(client, dugum, "hayalet_hareket", round((en_cok or 0) * 1000), "orta", mesaj,
+               int(time.time()), "tanik_hayalet", [olay_id] if olay_id else None)
+
+
+def _korleme_olayi(client, dugum, korleme):
+    print(f"[TANIK] {dugum}: körleme şüphesi ({korleme['sure']} sn RF hareket, PIR 0)")
+    izin, bastirilan = butunluk.olay_izni(dugum, "sensor_korleme",
+                                              bekleme=config.TANIK_OLAY_BEKLEME_SN)
+    if not izin:
+        return
+    mesaj = (f"PIR körleme şüphesi: Ağ Tanığı {korleme['sure']} sn belirgin hareket gördü "
+             f"(ort. skor {korleme['ort_skor']:.2f}, eşik {korleme['esik']:.2f}), PIR hep 0 "
+             f"({korleme['pir_ornek']} ölçüm) · sensör önü kapatılmış olabilir")
+    if bastirilan:
+        mesaj += f" (+{bastirilan} benzer, son olaydan beri)"
+    _olay_isle(client, dugum, "sensor_korleme", korleme["sure"], "orta", mesaj,
+               int(time.time()), "tanik_korleme")
 
 
 def _saglik_isle(client, dugum, veri):
@@ -286,11 +409,13 @@ def _son_duman(dugum):
         return None
 
 
-def _olay_isle(client, dugum, sensor, deger, seviye, mesaj, zaman, kural, iliskili=None):
+def _olay_isle(client, dugum, sensor, deger, seviye, mesaj, zaman, kural, iliskili=None,
+               tanik=None):
     """Olayı yazar, /alarm konusuna yayınlar, WS'ye iletir, gerekirse mail atar."""
     try:
+        ek = {"tanik": tanik} if tanik else {}   # yalnızca doluysa: eski çağrı imzası aynen
         olay = veritabani.olay_ekle(dugum, sensor, deger, seviye, mesaj, zaman,
-                                    kural=kural, iliskili=iliskili)
+                                    kural=kural, iliskili=iliskili, **ek)
     except Exception as e:
         print(f"[DB] olay_ekle hatası: {e}")
         return None

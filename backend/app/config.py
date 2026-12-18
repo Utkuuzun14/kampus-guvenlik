@@ -43,6 +43,7 @@ MQTT_KONULAR = [
     ("kampus/guvenlik/+/alev", 1),
     ("kampus/guvenlik/+/durum", 1),
     ("kampus/guvenlik/+/saglik", 1),
+    ("kampus/guvenlik/+/rf", 1),       # Ağ Tanıklığı (firmware 1.5.0)
     # Ağ nöbetçisi (scripts/ag_nobetcisi.py); ag/durum yukarıdaki +/durum ile gelir
     ("kampus/guvenlik/ag/olay", 1),
     ("kampus/guvenlik/ag/envanter", 1),
@@ -126,6 +127,24 @@ KORELASYON_PENCERE_SN = int(os.getenv("KORELASYON_PENCERE_SN", "10"))
 # Fiziksel sızma: bir düğümde hareket olayı ve ağda yeni cihaz olayı bu kadar saniye
 # içinde (sıra fark etmeksizin) gelirse bileşik kritik "fiziksel_sizma" olayı.
 SIZMA_PENCERE_SN = float(os.getenv("SIZMA_PENCERE_SN", "120"))
+# ---------------- Ağ Tanıklığı (firmware 1.5.0, docs/SOZLESMELER.md §4.4) ----------------
+# Ön değerler: gerekçe SOZLESMELER §4.4; ölçümle güncellenecek (results/tanik_olcum.md).
+# PIR 0 → 1 mesajının çevresinde RF hareketi aranan pencere: [t - TUR - PENCERE, t + PENCERE].
+# PIR mesajı 3 sn'lik turun herhangi bir anındaki hareketi bildirir (firmware YAYIN_ARALIGI_MS).
+TANIK_PENCERE_SN = float(os.getenv("TANIK_PENCERE_SN", "3"))
+TANIK_TUR_SN = float(os.getenv("TANIK_TUR_SN", "3"))
+# Pencere kapandıktan sonra son RF mesajı için beklenen ek pay (MQTT gecikmesi)
+TANIK_GECIKME_SN = float(os.getenv("TANIK_GECIKME_SN", "1.5"))
+# Bu süre RF mesajı gelmezse düğümde "tanık yok" (RF her 1 sn gelir)
+TANIK_RF_ZAMAN_ASIMI_SN = float(os.getenv("TANIK_RF_ZAMAN_ASIMI_SN", "5"))
+# "Hayalet" demek için penceredeki saniyelerin en az bu oranında kalibre RF ölçümü olmalı
+TANIK_KAPSAMA_ORAN = float(os.getenv("TANIK_KAPSAMA_ORAN", "0.6"))
+# Körleme: RF en az bu kadar ardışık saniye belirgin hareket (skor >= KAT × eşik), PIR hep 0
+KORLEME_SURE_SN = int(os.getenv("KORLEME_SURE_SN", "5"))
+KORLEME_SKOR_KAT = float(os.getenv("KORLEME_SKOR_KAT", "1.3"))
+# Hayalet / körleme olayı düğüm başına bu kadar sn'de bir (aradakiler sayılır)
+TANIK_OLAY_BEKLEME_SN = float(os.getenv("TANIK_OLAY_BEKLEME_SN", "60"))
+
 # Ağ nöbetçisinden bu süre haber gelmezse panelde "çevrimdışı" (envanter 30 sn'de bir gelir)
 AG_CEVRIMDISI_SN = float(os.getenv("AG_CEVRIMDISI_SN", "90"))
 

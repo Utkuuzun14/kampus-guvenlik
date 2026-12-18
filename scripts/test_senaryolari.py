@@ -1,5 +1,5 @@
 """
-Test senaryoları scripti (rapor Tablo 6, T1-T12, T17-T18, T20-T26; T13-T16 elle donanım testi).
+Test senaryoları scripti (rapor Tablo 6, T1-T12, T17-T18, T20-T31; T13-T16 elle donanım testi).
 Her senaryo için broker'a kontrollü mesaj gönderir, backend'in olayı doğru
 işleyip işlemediğini API üzerinden doğrular. T6 (e-posta) gerçek mail
 göndermez: SMTP taklit edilir, MQTT işleyicisi süreç içinde çağrılır.
@@ -24,7 +24,8 @@ oturum güvenliğini doğrular. T22/T23 (test_ag_canli.py) ağ nöbetçisi olayl
 fiziksel sızma korelasyonunu simüle olaylarla doğrular (ağa paket gönderilmez).
 T24-T26 (test_butunluk.py) mesaj imzasını ve tekrar oynatma reddini, fiziksel tutarlılığı
 (şüpheli veri) ve scripts/saldiri_demo.py'yi uçtan uca doğrular. Test yayınları firmware
-1.4.0 gibi imzalıdır (ortak.imzali).
+1.4.0 gibi imzalıdır (ortak.imzali). T27-T31 (test_tanik.py) Ağ Tanıklığını (firmware 1.5.0
+.../rf: imza, hayalet hareket, körleme, tanık yok, eski firmware uyumu) doğrular.
 API korumalı olduğundan script başta veritabani modülüyle rastgele adlı ve
 parolalı geçici bir admin ve operatör oluşturup giriş yapar; istekler varsayılan
 olarak admin token'ıyla, T9/T12'deki durum geçişleri operatör token'ıyla yapılır.
@@ -1325,13 +1326,17 @@ def testleri_calistir(client, baslangic, oturum):
     sonuclar.append(("T24", "İmza + tekrar oynatma", test_butunluk.test_imza(client, oturum)))
     sonuclar.append(("T25", "Fiziksel tutarlılık", test_butunluk.test_tutarlilik(client)))
     sonuclar.append(("T26", "Saldırı demosu uçtan uca", test_butunluk.test_saldiri_demo()))
+    # Ağ Tanıklığı (scripts/test_tanik.py, firmware 1.5.0)
+    import test_tanik
+    sonuclar.extend(test_tanik.testleri_calistir(client))
 
     # Özet
     print("\n" + "=" * 60)
     print("ÖZET")
     print("=" * 60)
     sira = ["T1", "T2", "T2b", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12",
-            "T17", "T18", "T20", "T21", "T22", "T23", "T24", "T25", "T26"]
+            "T17", "T18", "T20", "T21", "T22", "T23", "T24", "T25", "T26",
+            "T27", "T28", "T29", "T30", "T31"]
     for no, ad, sonuc in sorted(sonuclar, key=lambda x: sira.index(x[0])):
         if sonuc is True:
             durum = "BAŞARILI"

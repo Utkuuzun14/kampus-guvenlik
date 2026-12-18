@@ -190,17 +190,19 @@ def _red(ist, tur, neden, sayac=None):
     return Sonuc(tur, sayac=sayac, neden=neden)
 
 
-def olay_izni(dugum, tur, simdi=None):
+def olay_izni(dugum, tur, simdi=None, bekleme=None):
     """
     Bu red/şüphe için yeni güvenlik olayı yazılsın mı? (izin, bastırılan): aynı düğüm + tür
     için BUTUNLUK_OLAY_BEKLEME_SN içinde ikinci olay yazılmaz, yalnızca sayılır.
     bastırılan: izin verildiğinde, önceki olaydan beri olay üretmeden geçen ret sayısı.
+    bekleme: varsayılandan farklı süre (Ağ Tanıklığı olayları TANIK_OLAY_BEKLEME_SN).
     """
     simdi = _saat() if simdi is None else simdi
+    bekleme = config.BUTUNLUK_OLAY_BEKLEME_SN if bekleme is None else bekleme
     anahtar_ = (dugum, tur)
     with _kilit:
         son = _son_olay.get(anahtar_)
-        if son is not None and simdi - son < config.BUTUNLUK_OLAY_BEKLEME_SN:
+        if son is not None and simdi - son < bekleme:
             _bastirilan[anahtar_] = _bastirilan.get(anahtar_, 0) + 1
             return False, 0
         _son_olay[anahtar_] = simdi
