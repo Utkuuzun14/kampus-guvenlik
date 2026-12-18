@@ -39,6 +39,24 @@ Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri
 | 14.12.2026 | **Mesaj bütünlüğü ve sahte veri tespiti:** firmware 1.4.0 (HMAC-SHA256 imza + NVS'de monoton sayaç), backend doğrulama ve tekrar oynatma reddi (ATT&CK for ICS T0856/T0830), gerçek veriden türetilen fiziksel tutarlılık kuralları ("şüpheli veri"), `scripts/saldiri_demo.py`, panelde "Siber-Fiziksel" bölümü, T24–T26 |
 | 13.12.2026 | **Siber-fiziksel katman:** ağ nöbetçisi (yeni cihaz, ARP zehirleme, ağ taraması), fiziksel sızma korelasyonu, MITRE ATT&CK eşlemesi, panelde "Ağ" kartı; gerçek denemeler (fiziksel sızma alarmı 38–48 ms) ve 60 dk kararlılık izlemesi |
 
+## 18 Aralık 2026: Arayüz v2, diğer sayfalar (dal arayuz-sayfalar)
+
+Genel Bakış'taki tasarım dili sol raydaki öbür sayfalara da uygulandı. Davranış, backend ve hook'lar değişmedi.
+
+- **Ortak KPI şeridi:** `KpiKart.jsx` (KpiKart + KpiSeridi). Genel Bakış ve aşağıdaki sayfalar aynı kartları kullanıyor. Hesaplar `SayfaKpi.js`'te, paneldeki mevcut veriden; yeni istek yok.
+- **Kampüs:** Düğümler (çevrimiçi), alarmdaki bölge, seçili düğümün dumanı, son 1 saatteki hareket.
+- **Siber-Fiziksel:** İmzalı mesaj, reddedilen, fiziksel sızma, bilinmeyen cihaz. Üst bardaki başlığı tekrar eden iç başlık kaldırıldı; zaman çizelgesine başlık ve sağda filtreler eklendi.
+- **Olaylar:** Bugün, açık alarm, görülmedi, kritik + yüksek. Tabloya arama kutusu (düğüm, sensör, açıklama), kayan gövde ve sabit başlık, satırın solunda önem rengi çizgisi eklendi.
+- **Cihaz Sağlığı:** Çevrimiçi, ortalama sinyal (en zayıf düğüm), 24 saatte kopma, toplam mesaj hızı. Sinyal grafiği yalnızca son 1 saati çiziyor; önceden eski kayıtlar grafiği ezip noktalara çeviriyordu.
+- **Analitik:** "Düğüme göre" ve "Sensöre göre" dağılım kartları (son 7 gün).
+- **Test:** `test_arayuz.py` A10 artık yakalanmamış sayfa hatalarını (`pageerror`) ve boş kalan sayfayı da yakalıyor. Geliştirme sırasında Kampüs sayfası bir React hatasıyla boş kalmıştı; eski A10 bunu kaçırıyordu, yenisi yakaladı.
+
+**Sonuçlar:**
+- `npm run build` ve `npm run lint`: hatasız; lint'teki 8 uyarı önceden vardı.
+- `test_arayuz.py`: 14/14.
+- Ekran görüntüleri yeniden alındı (`results/arayuz/`, 28 dosya), 12 px altı yazı yok.
+- JS 725.16 kB (gzip 213.55).
+
 ## 18 Aralık 2026: Arayüz v2 (dal arayuz-v2)
 
 Davranış, backend ve mevcut hook'lar değişmedi; CSP `script-src 'self'` korundu.
