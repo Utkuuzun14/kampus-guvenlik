@@ -1,5 +1,4 @@
 import { useState, useEffect, useId } from "react";
-import { KURUM } from "../sabitler";
 
 const hataMetni = (h, kalan) => {
   if (h.durum === 429) {
@@ -81,10 +80,17 @@ export default function GirisEkrani({ onGiris }) {
             </svg>
           </div>
           <div className="giris-baslik">
-            <span className="ust-etiket">{KURUM}</span>
-            <h1 id={baslikId}>Kampüs Güvenlik · Komuta Merkezi</h1>
+            <span className="giris-kurum">Samsun Üniversitesi</span>
+            <h1 id={baslikId}>IoT Tabanlı Kampüs Güvenlik Sistemi</h1>
           </div>
         </div>
+        <div className="giris-slogan">
+          <span className="giris-slogan-nokta" aria-hidden="true" />
+          Siber-Fiziksel Güvenlik Nöbetçisi
+        </div>
+        <p className="giris-aciklama">
+          Komuta merkezine giriş · sensör düğümleri, ağ nöbetçisi ve imzalı mesajlar tek panelde
+        </p>
 
         <label className="durum-alan">
           <span>Kullanıcı adı</span>

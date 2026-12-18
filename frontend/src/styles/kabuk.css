@@ -191,8 +191,7 @@
 :root.sunum .sunum-gizle,
 :root.sunum .mod-degistiren,
 :root.sunum .kpi-trend-etiket,
-:root.sunum .tarih,
-:root.sunum .ust-etiket { display: none; }
+:root.sunum .tarih { display: none; }
 
 :root.sunum .sunum-btn {
   border-color: var(--vurgu);
