@@ -181,8 +181,8 @@ static void ledGuncelle(bool bagli) {
 // ============================================================
 // Sayaç her yayında bir artar ve hiç geri gitmez; backend son gördüğünden büyük olmayanı
 // "tekrar oynatma" sayıp reddeder. Her yayında flash'a yazmak NVS sayfalarını yıpratır
-// (dakikada ~62 yayın), bu yüzden NVS'de sayacın kendisi değil bir ÜST SINIR tutulur:
-// sayaç sınıra ulaşınca sınır SAYAC_BLOK ileri yazılır (~16 dk'da bir yazma). Açılışta sayaç
+// (dakikada ~62 yayın; 1.5.0'da RF ile ~122), bu yüzden NVS'de sayacın kendisi değil bir ÜST SINIR tutulur:
+// sayaç sınıra ulaşınca sınır SAYAC_BLOK ileri yazılır (1.5.0'da ~8 dk'da bir yazma). Açılışta sayaç
 // saklanan sınırdan başlar: önceki çalışmada kullanılmış her değer o sınırın altındadır, yani
 // elektrik aniden kesilse bile sayaç geri gitmez; en çok SAYAC_BLOK değer atlanır.
 #define SAYAC_BLOK 1000ULL

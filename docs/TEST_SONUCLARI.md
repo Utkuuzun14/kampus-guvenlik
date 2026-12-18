@@ -47,8 +47,19 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
 | T24 | Mesaj imzası ve tekrar oynatma — 17 Aralık 2026 (ilk: 14 Aralık) | birim: doğru/değiştirilmiş/başka konu/başka anahtar/imzasız/sayaçsız/eski zaman/LWT/DUP/zorunlu değil; canlı (`test_dugum`): imzalı ölçüm, imzasız ve yanlış anahtarlı değer, aynı mesajın tekrarı, 3 imzasız mesaj seli, kalıcı sayaç, operatör/admin sayaç sıfırlama | imzalı kabul; imzasız → `imza_yok`, yanlış → `imza_gecersiz` (yüksek, T0856), tekrar → `tekrar_oynatma` (yüksek, T0830); reddedilen değer kurala ve geçmişe girmez; selde 30 sn'de tek olay, retler sayılır; sıfırlama yalnızca admin | 24/24 kontrol geçti | BAŞARILI |
 | T25 | Fiziksel tutarlılık (şüpheli veri) — 17 Aralık 2026, düşüş eşiği 3000 (ilk: 14 Aralık, 1650) | gerçek veri (60 dk temiz hava 1192 + bütan testi 752 + 15.12 çakmak testi 525 + 17.12 çakmak testi 184 okuma); 5000, −1, "abc", NaN, hareket=2; 3300 → 120 (−3180) düşüş; **gerçek 3098 → 1112 (−1986, 15.12'de eski eşikte yanlış pozitif)** ve **3716 → 1380 (−2336, 17.12, en büyük gerçek düşüş)**; gerçek 3087 → 1500; sınır −3000 / −3001; 242 → 3087 artış, 20 sn aralı düşüş; 21 örnek donma, 4095 doyma | gerçek veride şüpheli 0; 3098 → 1112 ve 3716 → 1380 şüpheli DEĞİL; −3000 tutarlı, −3001 şüpheli; aralık dışı/olanaksız düşüş/donma → `supheli_veri` (orta, T0856); alarm bastırılmaz (eşik ve normale dönüş olayları da oluşur) | 20/20 kontrol geçti (17.12 20:27; önce 18/18) | BAŞARILI |
 | T26 | Saldırı demosu uçtan uca — 17 Aralık 2026 (ilk: 14 Aralık) | `scripts/saldiri_demo.py`: dış adresler (8.8.8.8, test.mosquitto.org, 192.168.1.1); (a) imzasız duman=0, (b) yanlış anahtar, (c) tekrar oynatma, (d1) 3300 → 120, (d2) 5000 | dış adres reddedilir; her senaryoda beklenen olay < 1 sn | 8/8 kontrol; panele (WS) tepki: a 12, b 8, c 9, d1 22, d2 6 ms (14 Aralık: 22, 10, 12, 18, 36 ms) | BAŞARILI |
+| T27 | Ağ Tanıklığı: rf mesajı — 19 Aralık 2026 | birim: rf imzası (kabul, tekrar, değiştirilmiş skor, imzasız), `ayikla` (aralık dışı / NaN skor, bool hareket, bilinmeyen kalibrasyon, kalibrasyon sürerken hareket=1 → 0), abonelik ve ACL; canlı: `test_dugum` imzalı ve imzasız `.../rf` | imzalı rf kabul, `/api/tanik` ve WS "tanik" güncel; tekrar/değiştirilmiş/imzasız reddedilir | beklenen | BAŞARILI |
+| T28 | Hayalet hareket — 19 Aralık 2026 (simüle) | RF kalibre ve sessizken PIR 0 → 1 | `hayalet_hareket` (orta, T0832), hareket olayı `tanik=dogrulanmamis`, alarm bastırılmaz | beklenen | BAŞARILI |
+| T29 | PIR körleme — 19 Aralık 2026 (simüle) | RF ≥ 5 sn belirgin hareket, PIR hep 0; ayrıca PIR'ın gördüğü koşu | `sensor_korleme` (orta, T0815) bir kez; PIR görünce körleme yok | beklenen | BAŞARILI |
+| T30 | Tanık yok / doğrulandı — 19 Aralık 2026 (simüle) | RF kesik, kalibrasyon sürüyor, RF hareketli PIR kenarı | kesik/kalibrasyonda karar "yok" (hayalet denmez); RF hareketinde `tanik=dogrulandi` | beklenen | BAŞARILI |
+| T31 | Eski firmware uyumluluğu — 19 Aralık 2026 | rf yayınlamayan düğümde PIR 0 → 1 | tanık kuralı sessiz, olayda `tanik` NULL, hayalet/körleme olayı yok | beklenen | BAŞARILI |
 
 ## Notlar
+- **19 Aralık 2026, 01:02 — tam çalıştırma (T1–T31, Ağ Tanıklığı dalı `ag-tanikligi`):** tümü
+  BAŞARILI. İlk çalıştırmada T6 başarısız oldu: testin sahte `olay_ekle`'si yeni `tanik`
+  argümanını tanımıyordu; backend tanık değerini yalnızca dolu olduğunda geçirecek biçimde
+  düzeltildi (eski çağrılar aynen çalışır). Panel testleri (`scripts/test_arayuz.py`) A1–A10
+  13/13 (A8 açık kritik alarm olmadığı için atlandı). Gerçek kartta Ağ Tanıklığı ölçümleri:
+  `results/tanik_olcum.md` (kullanıcı denemeleri bekleniyor).
 - **17 Aralık 2026, 20:16–20:26 — gerçek kartla çakmak gazı denemesi (eşik 3000) ve T24–T26
   (20:27):** `dugum1` (firmware 1.4.0, TLS, telefon erişim noktası), üç deneme, 184 okuma, tepe
   3794. En büyük tek örnek düşüşü **3716 → 1380 (−2336)**: 15.12'deki −1986'yı geçen yeni gerçek

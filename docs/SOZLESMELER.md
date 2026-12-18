@@ -227,6 +227,8 @@ aşamasında güncellenebilir (yapılandırma dosyasından okunur).
 | ARP zehirleme | ağ nöbetçisi | IP'nin MAC'i değişti (özellikle ağ geçidi), aynı MAC çok IP, gratuitous ARP seli | kritik | Olay kaydı + e-posta |
 | Ağ taraması | ağ nöbetçisi | bir cihazdan kısa sürede çok farklı hedefe ARP isteği | yuksek | Olay kaydı + e-posta |
 | Fiziksel sızma | korelasyon | bir düğümde hareket olayı + ağda yeni cihaz, `SIZMA_PENCERE_SN` (120) içinde, sıra fark etmez | kritik | Bileşik olay + alarm konusu + e-posta ("FİZİKSEL SIZMA") |
+| Hayalet hareket | Ağ Tanığı | PIR `0 → 1` ama RF penceresi sessiz (§4.4) | orta | Olay kaydı; hareket olayı "doğrulanmamış" (bastırılmaz) |
+| PIR körleme | Ağ Tanığı | RF ≥ 5 sn belirgin hareket, PIR hep 0 (§4.4) | orta | Olay kaydı |
 
 Alarm seviyeleri: `bilgi < uyari < orta < yuksek < kritik`
 
@@ -249,6 +251,8 @@ bunu rozet olarak gösterir. Kod: `backend/app/kurallar.py`.
 | ag_taramasi | §4.1 | — | yuksek | `ag_tarama` |
 | fiziksel_sizma | hareket + yeni cihaz, 120 sn | mesai | kritik | `korelasyon` |
 | fiziksel_sizma | hareket + yeni cihaz, 120 sn | mesai_disi / gece | kritik | `korelasyon_mesai_disi` |
+| hayalet_hareket | PIR 0 → 1, RF sessiz (§4.4) | — | orta | `tanik_hayalet` |
+| sensor_korleme | RF ≥ 5 sn hareket, PIR 0 (§4.4) | — | orta | `tanik_korleme` |
 
 Eski kayıtlarda `kural` boştur (NULL); panel rozet göstermez.
 Hareket mesajı uygulanan kuralı da yazar: `Hareket algılandı · gece modu`,
@@ -333,6 +337,58 @@ ATT&CK T0856 (olası). Aynı düğüm + tür için 30 sn içinde ikinci olay yaz
 
 Artış için sınır yoktur: gerçek gaz tek örnekte +2845 yaptı. Türetme ve veri:
 `results/tutarlilik_esikleri.md`, `results/tutarlilik_ham.csv` (`scripts/tutarlilik_esik.py`).
+
+### 4.4 Ağ Tanıklığı (PIR ↔ Wi-Fi CSI, firmware 1.5.0)
+
+Kod: `backend/app/tanik.py` (saf fonksiyonlar + kilitli durum), `backend/app/mqtt_dinleyici.py`
+(`_rf_isle`, `_tanik_pir`, `_tanik_kararlari`). Kart PIR'dan bağımsız ikinci bir hareket tanığı
+yayınlar (§3.2). Amaç: PIR'a dışarıdan sahte hareket enjeksiyonu (ör. PhantomMotion, NDSS 2026)
+ve PIR'ın önünün kapatılması (körleme). **Tanık alarmı bastırmaz**: hareket ve sızma olayları
+yine oluşur, yalnızca güven etiketi alır.
+
+| Karar | Koşul | Sonuç |
+|---|---|---|
+| Doğrulandı | PIR `0 → 1` (sunucuya varış `t`) ve `[t − TUR − PENCERE, t + PENCERE]` içinde kalibre RF `hareket=1` | hareket olayına `tanik="dogrulandi"` (panel: "Tanık: doğrulandı") |
+| Hayalet | aynı pencerede RF kalibre ve hep `hareket=0`, pencere saniyelerinin en az `KAPSAMA` oranında RF örneği var | hareket olayına `tanik="dogrulanmamis"`; ayrı `hayalet_hareket` olayı (orta, `kural="tanik_hayalet"`, `deger` = penceredeki en yüksek skor × 1000, `iliskili=[hareket_id]`); bağlı `fiziksel_sizma` olayının mesajına ` · hareket Ağ Tanığıyla DOĞRULANMADI (düşük güven)` eklenir |
+| Yok | penceredeki RF örneği az (kesinti) ya da kalibrasyon sürüyor | `tanik="yok"`; olay üretilmez |
+| Körleme | RF en az `KORLEME_SURE_SN` ardışık saniye **belirgin** hareket (`hareket=1` ve `skor ≥ KORLEME_SKOR_KAT × esik`; ≤ 2 sn boşluk sayılır), PIR o koşu boyunca (bir tur önceden itibaren) en az bir ölçüm göndermiş ve hep 0 | `sensor_korleme` olayı (orta, `kural="tanik_korleme"`, `deger` = süre sn); koşu başına bir kez |
+| Tanık yok | düğüm son 120 sn içinde hiç RF yayınlamadı (eski firmware) | kurallar sessizce kapalı, olaya `tanik` yazılmaz; panel "Tanık yok" |
+
+Karar pencere kapanınca verilir (`t + PENCERE + GECİKME`; RF gelmese de zamanlayıcı kapatır).
+Hayalet ve körleme olayı düğüm başına `TANIK_OLAY_BEKLEME_SN` (60) içinde bir kez yazılır;
+aradakiler sayılıp sonraki mesaja `(+N benzer)` olarak eklenir. Zamanlar sunucuya varıştır;
+durum bellektedir (backend yeniden başlarsa ilk 120 sn eski firmware gibi davranır).
+
+**Eşikler (ön değer, `.env` ile değişir; ölçümle güncellenecek: `results/tanik_olcum.md`,
+`scripts/tanik_deneme.py`)**
+
+| Ayar | Değer | Gerekçe |
+|---|---|---|
+| `TANIK_PENCERE_SN` | 3 | İstenen ±3 sn eşleşme. RF 1 Hz yayınlanır; 1 sn'lik pencere + MQTT gecikmesi (ms düzeyi, `docs/RAPOR_VERILERI.md`) bu payın içinde kalır |
+| `TANIK_TUR_SN` | 3 | PIR mesajı 3 sn'lik turun herhangi bir anındaki hareketi bildirir (firmware `YAYIN_ARALIGI_MS`); pencere geriye bir tur daha uzanır |
+| `TANIK_GECIKME_SN` | 1,5 | Pencerenin son RF mesajının gelmesi için bir RF periyodu + pay |
+| `TANIK_RF_ZAMAN_ASIMI_SN` | 5 | Art arda 5 RF mesajı gelmezse tanık "yok" (tek kayıp mesaj tanığı düşürmez) |
+| `TANIK_KAPSAMA_ORAN` | 0,6 | 9 sn'lik pencerede en az 6 kalibre örnek: kesinti "hayalet" sanılmasın |
+| `KORLEME_SURE_SN` | 5 | İstenen "≥ 5 sn RF hareket, PIR 0"; geriye bir tur ile en az 2 PIR ölçümü kapsanır |
+| `KORLEME_SKOR_KAT` | 1,3 | Eşiğin hemen üstündeki gürültü körleme saydırmasın; yalnızca belirgin hareket |
+| `TANIK_OLAY_BEKLEME_SN` | 60 | Saldırı sürerken olay seli olmasın (imza olaylarıyla aynı yaklaşım) |
+
+Kart tarafı (firmware `pinler.h`): kalibrasyon 30 sn; eşik = medyan + 4 × 1,4826 × MAD (en az
+medyan × 1,5), skora çevrilip [0,10; 0,95] aralığına sıkıştırılır. Kalibrasyon sırasında oda boş
+ve erişim noktası (telefon) yerinde olmalı; erişim noktası hareket ederse RF de değişir.
+
+**ATT&CK for ICS eşlemesi** (19.12.2026'da teknik sayfalarından okundu: T0832 v1.0, T0815 v1.1).
+İki teknik de operatörün süreç görüntüsünü hedefler; sayfalarda fiziksel sensör geçmez. Eşleme
+**etki düzeyindedir** (operatörün gördüğü hareket durumu sahte/eksik), birebir değildir.
+
+| Olay | Teknik | Taktik | Gerekçe |
+|---|---|---|---|
+| `hayalet_hareket` | [T0832 Manipulation of View](https://attack.mitre.org/techniques/T0832/) | Impact | Sahte PIR girdisiyle operatöre olmayan hareket gösterilir |
+| `sensor_korleme` | [T0815 Denial of View](https://attack.mitre.org/techniques/T0815/) | Impact | PIR körleştirilince operatör gerçek hareketi göremez (zayıf eşleme) |
+
+**Kalan risk:** RF tanığı da hedef alınabilir (Wi-Fi algılama sahteciliği / CSI enjeksiyonu,
+erişim noktasını oynatma, kanalı karıştırma). İki tanığı aynı anda kandırmak tek sensörü
+kandırmaktan zordur ama imkânsız değildir (`docs/GUVENLIK.md`).
 
 ### Güvenlik modu
 - Değerler (ASCII): `otomatik` | `mesai` | `mesai_disi` | `gece`. Varsayılan `otomatik`.
@@ -429,12 +485,14 @@ Her anlamlı olay (alarm dahil) buraya bir satır olarak yazılır.
 | `kural` | TEXT NULL | olayı üreten kural (§4 kural tablosu): `histerezis`, `mesai`, `mesai_disi`, `gece_modu`, `korelasyon`, `baglanti`, `sinyal` |
 | `iliskili` | TEXT NULL | bileşik olayı tetikleyen olay id'leri, JSON liste (ör. `"[412, 413]"`); API'de dizi olarak döner |
 | `attack` | TEXT NULL | MITRE ATT&CK teknik kimliği (§4.1), ör. `T1557.002`; karşılığı yoksa NULL. API ayrıca `attack_ad` (teknik adı) döndürür |
+| `tanik` | TEXT NULL | Ağ Tanıklığı kararı (§4.4): `dogrulandi` / `dogrulanmamis` / `yok`; hareket ve bağlı fiziksel sızma olaylarında. Eski firmware ve diğer olaylarda NULL |
 
 `sensor` alanı bileşik olayda `yangin_teyit` ya da `fiziksel_sizma` olur (§4). Ağ olaylarının
 `dugum`'u `ag`'dır. `kural` ayrıca `ag_yeni_cihaz`, `ag_arp`, `ag_tarama`, `korelasyon_mesai_disi`
-değerlerini alır.
+değerlerini alır. Ağ Tanıklığı: `sensor` = `hayalet_hareket` / `sensor_korleme`, `kural` =
+`tanik_hayalet` / `tanik_korleme` (§4.4).
 
-Durum, `kural`, `iliskili` ve `attack` kolonları kayıpsız göçle eklenir: backend açılışta `PRAGMA table_info`
+Durum, `kural`, `iliskili`, `attack` ve `tanik` kolonları kayıpsız göçle eklenir: backend açılışta `PRAGMA table_info`
 ile eksik kolonları bulur ve yalnızca onları `ALTER TABLE ADD COLUMN` ile ekler
 (tablo silinmez, idempotent). Kolonlar ilk kez eklendiğinde mevcut kayıtlar bir
 kez kapatılır: `bilgi`/`uyari` → `cozuldu` (`onaylayan='sistem'`), `orta+` →
@@ -549,6 +607,9 @@ ister; yoksa/bozuksa/süresi dolmuşsa 401, rol yetmiyorsa 403 (§9).
 - `GET /api/gecmis?sensor=duman&dugum=dugum1&limit=50` → bir sensörün son ham okumaları (eski → yeni)
 - `GET /api/cihaz-sagligi`, `GET /api/cihaz-sagligi/{dugum}/gecmis` → cihaz sağlığı (§6.3)
 - `GET /api/ag` → ağ nöbetçisi ve görülen cihazlar (§6.4)
+- `GET /api/tanik` → düğüm başına Ağ Tanıklığı durumu (§4.4): `tanik` (`var` / `kalibrasyon` / `yok`),
+  `rf_var` (son 120 sn'de RF geldi mi), `karar` (son 60 sn; `dogrulandi` / `hayalet` / `yok` / `korleme`),
+  `son` (son RF örneği), `pir`, son 60 sn'lik `rf_seri` `[[zaman, skor, hareket], …]` ve `pir_seri`
 - `GET /api/saglik` (token istemez) → `{"durum": "calisiyor", "mqtt": "bagli" | "kopuk"}`.
   `mqtt`, backend'in broker bağlantısıdır; paneldeki "Broker" ışığı buna bakar.
   Tek bir düğümün kopması bu değeri etkilemez.
@@ -609,6 +670,13 @@ Her sağlık mesajında (§6.3'teki özet nesnesi, `konum` ve `cevrimici` hariç
 ```json
 { "tip": "saglik", "veri": { "dugum": "dugum1", "son": { ... }, ... } }
 ```
+
+Her RF mesajında (Ağ Tanıklığı, §4.4; `GET /api/tanik` öğesiyle aynı, seriler hariç):
+```json
+{ "tip": "tanik", "veri": { "dugum": "dugum1", "tanik": "var", "rf_var": true, "karar": "dogrulandi",
+                           "son": { "skor": 0.41, "esik": 0.29, "hareket": 1, "kalibrasyon": "tamam", ... }, "pir": 1 } }
+```
+Tanık kararı bir olayı güncellediğinde `olay_guncelleme` gönderilir (`tanik` alanı dolar).
 
 Ağ envanteri ya da nöbetçi durumu değişince (§6.4 ile aynı nesne):
 ```json

@@ -19,6 +19,8 @@ Bu bölümde, proje kapsamında geliştirilen sensör tabanlı izleme sistemine 
 2. Sensör düğümlerinden gelen mesajların **bütünlüğünü ve tazeliğini** doğrulayarak sahte ya da
    yeniden oynatılmış ölçümlerin karar mekanizmasına girmesini engellemek.
 3. İmzası geçerli olsa bile **fiziksel olarak olanaksız** ölçümleri işaretlemek.
+4. Hareket sensörünün **gördüğünü** bağımsız bir ikinci tanıkla (Wi-Fi CSI) doğrulayarak
+   sensöre yönelik fiziksel saldırıları (sahte hareket enjeksiyonu, körleme) tespit etmek.
 
 Tüm tespitler MITRE ATT&CK teknik kimlikleriyle etiketlenir: ağ olayları için Enterprise
 matrisi, süreç verisine yönelik saldırılar için ATT&CK for ICS.
@@ -206,18 +208,86 @@ değerin %68'idir; ölçeğin tavanından başlayan bir düşüş bile bu oranla
 payı 1,5'ten 1,28'e inmiştir. Daha hızlı bir gerçek düşüş görülürse mutlak eşik yerine oransal
 bir kurala (bir örnekte değerin belirli bir yüzdesinden fazla düşüş) geçilmesi gerekir.
 
-## X.6 Kullanıcı arayüzü
+## X.6 Ağ Tanıklığı: hareket sensörünün bağımsız doğrulanması
+
+### X.6.1 Problem
+
+İmza katmanı (X.4) mesajın kaynağını, tutarlılık denetimi (X.5) ölçümün fiziksel olarak mümkün
+olup olmadığını denetler. İkisi de sensörün **gördüğü şeyin gerçek olup olmadığını** bilemez:
+pasif kızılötesi (PIR) hareket sensörü uzaktan modüle ışık/ısıyla olmayan bir hareketi
+"görmeye" zorlanabilir (PhantomMotion, NDSS 2026) ya da önü uzak kızılötesini geçirmeyen bir
+cam veya şeffaf plastikle kapatılarak körleştirilebilir. Her iki durumda da kart doğru imzalı,
+fiziksel olarak makul bir mesaj gönderir.
+
+### X.6.2 Yöntem
+
+Ek donanım kullanılmadan kartın kendi Wi-Fi alıcısı ikinci bir hareket tanığına dönüştürülmüştür.
+ESP32-S2 her alınan pakette kanal durum bilgisini (CSI) verir: 64 alt taşıyıcının karmaşık
+kazancı. İnsan vücudu odadaki radyo yayılımını değiştirdiğinden alt taşıyıcı genlikleri
+dalgalanır; ışık ve cam ise radyo yayılımını belirgin biçimde değiştirmez. Kart ağ geçidine
+50 Hz ping göndererek saniyede ~50 CSI örneği toplar (Adım 0 denemesi: 50 paket/sn, 0 kayıp).
+
+Her 1 saniyelik pencerede genlikler paket ortalamasına bölünerek normalize edilir, ortanca
+uzaklığın 3 katından uzak paketler atılır, her alt taşıyıcının standart sapması hesaplanır ve
+51 alt taşıyıcının ortancası `skor = 1 − e^(−ham/0,10)` ile 0–1 aralığına taşınır. Açılışta (ya da
+butonla) 30 saniyelik boş oda kalibrasyonu eşiği belirler: ortanca + 4 × 1,4826 × MAD (sağlam
+istatistik; tek bir sıçrama eşiği bozmaz). Skor, eşik ve kalibrasyon durumu imzalı bir mesajla
+saniyede bir sunucuya gönderilir.
+
+Sunucu iki tanığı şöyle karşılaştırır (Tablo X.8):
+
+**Tablo X.8** Ağ Tanıklığı kararları
+
+| Durum | Koşul | Tepki |
+|---|---|---|
+| Doğrulandı | PIR 0 → 1 ve ±3 sn (PIR'ın 3 sn turu dahil) içinde RF hareketi | Hareket olayı "tanık: doğrulandı" |
+| Hayalet hareket | PIR 0 → 1, RF kalibre ve sessiz | Ayrı "hayalet hareket" olayı (ATT&CK for ICS T0832); hareket ve fiziksel sızma alarmı bastırılmaz, "doğrulanmamış / düşük güven" işaretlenir |
+| PIR körleme | RF ≥ 5 sn belirgin hareket, PIR hep 0 | "PIR körleme" olayı (T0815) |
+| Tanık yok | Kart eski sürüm ya da RF kesik | Kural devre dışı; hiçbir karar verilmez |
+
+ATT&CK for ICS eşlemesi etki düzeyindedir: T0832 (Manipulation of View) ve T0815 (Denial of
+View) operatörün süreç görüntüsünü hedefler; teknik sayfalarında fiziksel sensör geçmez. Tanık
+bilinçli olarak **alarmı bastırmaz**: yanlış bir "hayalet" kararı gerçek bir girişi
+susturmamalıdır.
+
+### X.6.3 Değerlendirme
+
+Otomatik testler (T27–T31) imzalı RF mesajı ve sayaç, hayalet, körleme, tanık yok ve eski
+firmware durumlarını kapsar; tamamı başarılıdır. Gerçek kartta ölçüm `scripts/tanik_deneme.py`
+ile etiketli 20 saniyelik denemelerle yapılır (normal yürüyüş, yavaş yürüyüş, cam/kavanoz
+körleme, boş oda, hayalet vekili). Hayalet denemesi için lazer kullanılmamış, PIR'ın önüne kısa
+süre ılık bir nesne yaklaştırılarak zararsız bir vekil kullanılmıştır.
+
+**Tablo X.9** Ağ Tanıklığı ölçümleri (`results/tanik_olcum.md`)
+
+| Gösterge | Sonuç |
+|---|---|
+| Gerçek harekette doğrulama oranı (yürüyüş / yavaş yürüyüş) | *ölçüm bekleniyor* |
+| Gerçek harekette yanlış "hayalet" oranı | *ölçüm bekleniyor* |
+| Körleme tespit oranı (cam / kavanoz) | *ölçüm bekleniyor* |
+| Hayalet vekili tespit oranı | *ölçüm bekleniyor* |
+| Boş odada RF yanlış hareket (saniye başına, dakikada) | *ölçüm bekleniyor* |
+| RF gecikmesi (ilk PIR → ilk RF hareketi) | *ölçüm bekleniyor* |
+
+Maliyet: firmware 1.5.0 RAM %26,1, flash %69,2 (derleme çıktısı); CSI işleme ana döngüde
+saniyede bir yapılır, geri çağırma yalnızca 128 baytlık kopya yapar. Kart saniyede bir ek imzalı
+mesaj gönderir; imza sayacının kalıcı belleğe yazılma aralığı bu yüzden ~16 dakikadan ~8 dakikaya
+iner.
+
+## X.7 Kullanıcı arayüzü
 
 Komuta paneline "Siber-Fiziksel" bölümü eklenmiştir. Bölümde ağ olayları, fiziksel sızmalar,
 imza ve tekrar oynatma retleri ile şüpheli veri olayları tek bir zaman çizelgesinde ve ATT&CK
 rozetleriyle gösterilir; rozetler ilgili teknik sayfasına bağlanır. Ayrıca düğüm başına
 bütünlük sayaçları (imzalı kabul, imzasız kabul, imza reddi, tekrar oynatma) ve görülen ATT&CK
 teknikleri listelenir. Yönetici rolündeki kullanıcı, bellek içeriği silinen bir kartın imza
-sayacını panelden sıfırlayabilir.
+sayacını panelden sıfırlayabilir. Ağ Tanıklığı için düğüm başına "Tanıklar" kartı PIR ile RF
+skorunu son 60 saniyelik mini grafikte eşik çizgisiyle gösterir; rozet (Doğrulandı / Hayalet /
+Körleme / Tanık yok) dijital ikizdeki düğüm etiketlerinde de görünür.
 
-## X.7 Değerlendirme
+## X.8 Değerlendirme
 
-### X.7.1 Saldırı senaryoları
+### X.8.1 Saldırı senaryoları
 
 Katmanın etkinliği, yalnızca yerel broker'a bağlanan ve bir test hesabı kullanan bir saldırı
 betiğiyle ölçülmüştür. Süre, saldırgan mesajının yayınlanmasından olayın panele (WebSocket)
@@ -237,7 +307,7 @@ Beş senaryonun tamamında beklenen tepki 40 ms'nin altında oluşmuş, reddedil
 mekanizmasına girmemiş ve şüpheli veri alarmları bastırmamıştır. Saldırı betiği bu bilgisayar
 dışındaki adreslere bağlanmayı reddeder.
 
-### X.7.2 Otomatik testler
+### X.8.2 Otomatik testler
 
 **Tablo X.6** Siber-fiziksel katmanın testleri
 
@@ -248,13 +318,14 @@ dışındaki adreslere bağlanmayı reddeder.
 | T24 | İmza ve tekrar oynatma (birim + canlı) | 24/24 |
 | T25 | Fiziksel tutarlılık (gerçek veri + canlı; 17.12.2026, eşik 3000, 3098 → 1112 ve 3716 → 1380 şüpheli değil vakaları dahil) | 20/20 (ilk sürüm 15/15) |
 | T26 | Saldırı demosu uçtan uca | 8/8 |
+| T27–T31 | Ağ Tanıklığı: RF imza/sayaç, hayalet, körleme, tanık yok, eski firmware (birim + canlı) | 5/5 |
 
 Tüm otomatik test seti (T1–T12, T17–T18, T20–T26) yeni katmanla birlikte çalıştırılmış ve
 **22/22** başarılı olmuştur. İlk çalıştırmada bir test (T6) başarısız olmuştur: test, iç işleyiciye
 imzasız mesaj gönderiyordu ve yeni katman bu mesajı doğru biçimde reddetti. Test, imzalı mesaj
 kullanacak biçimde güncellendikten sonra başarılı olmuştur.
 
-### X.7.3 Gerçek donanımda doğrulama ve maliyet
+### X.8.3 Gerçek donanımda doğrulama ve maliyet
 
 Firmware 1.4.0 gerçek karta yüklenmiş ve 10 dakika boyunca izlenmiştir. Kart her örnekte
 çevrimiçi kalmış, hiç kopmamış ve ölçüm turlarının tamamı (200/200) ulaşmıştır. Karttan gelen
@@ -278,7 +349,7 @@ Her 3 saniyelik turda üç mesaj imzalandığından imza işlemi işlemci zaman�
 Sunucudaki doğrulama süresi, sistemin daha önce ölçülen kapasite sınırının (~70 mesaj/sn) çok
 altındadır.
 
-## X.8 Sınırlılıklar ve gelecek çalışmalar
+## X.9 Sınırlılıklar ve gelecek çalışmalar
 
 - **Fiziksel olarak ele geçirilen düğüm.** Kartı ele geçirip flash bellekten imza anahtarını da
   okuyan bir saldırgan, fiziksel olarak *makul* sahte değerler (örneğin sürekli temiz hava)
@@ -294,10 +365,14 @@ altındadır.
 - **Sayaç kalıcılığı.** Sunucu, kabul ettiği son sayacı en fazla 1 saniye gecikmeyle diske yazar;
   sunucu tam o anda çökerse son 1 saniyelik mesajlar bir kez tekrar oynatılabilir (zaman
   damgası penceresiyle sınırlı).
+- **Ağ Tanığı da hedef alınabilir.** Wi-Fi algılamayı yanıltan çalışmalar (CSI'ye sahte desen
+  enjeksiyonu, yansıtıcı yüzeylerle kanal oynatma) RF tanığını da kandırabilir; erişim noktasının
+  yeri değişirse skor değişir. İki bağımsız tanığı aynı anda kandırmak daha zordur ama olanaksız
+  değildir. Ölçümler tek oda, tek kart ve telefon erişim noktasıyla yapılmıştır.
 - **Yük testi.** Ölçeklenebilirlik testi (T19) imzalı sürümle yeniden çalıştırılmamıştır;
   ölçülen doğrulama maliyeti nedeniyle sonucun belirgin değişmesi beklenmemektedir.
 
-## X.9 Sonuç
+## X.10 Sonuç
 
 Siber-fiziksel katman, fiziksel sensör olaylarını ağ olaylarıyla ilişkilendirerek tek başına
 belirsiz olan iki olaydan kritik bir sızma alarmı üretmekte, sensör mesajlarının kaynağını ve

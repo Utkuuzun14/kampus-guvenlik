@@ -1,6 +1,6 @@
 # Proje İlerleme Notu
 
-Son güncelleme: 14 Aralık 2026
+Son güncelleme: 19 Aralık 2026
 
 Proje yönü (danışman onayı, Aralık 2026): **Sistem Odaları için Siber-Fiziksel Güvenlik
 Nöbetçisi.** Fiziksel sensör olayları (hareket, duman, alev) ağ olaylarıyla ilişkilendirilir;
@@ -37,6 +37,7 @@ Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri
 | 11.12.2026 | Ölçeklenebilirlik yük testi (T19) |
 | 12.12.2026 | Güvenlik sertleştirmesi: MQTT TLS, düğüm başına hesap + ACL, HTTPS, HttpOnly oturum; firmware 1.3.0 gerçek kartta doğrulandı |
 | 14.12.2026 | **Mesaj bütünlüğü ve sahte veri tespiti:** firmware 1.4.0 (HMAC-SHA256 imza + NVS'de monoton sayaç), backend doğrulama ve tekrar oynatma reddi (ATT&CK for ICS T0856/T0830), gerçek veriden türetilen fiziksel tutarlılık kuralları ("şüpheli veri"), `scripts/saldiri_demo.py`, panelde "Siber-Fiziksel" bölümü, T24–T26 |
+| 19.12.2026 | **Ağ Tanıklığı (dal `ag-tanikligi`, main'e birleştirilmedi):** CSI uygulanabilirlik denemesi (50 paket/sn); firmware 1.5.0 (Wi-Fi CSI hareket skoru, 30 sn kalibrasyon, "0" butonu ile yeniden kalibrasyon, imzalı `.../rf`); backend PIR ↔ RF karşılaştırma (doğrulandı / hayalet hareket T0832 / PIR körleme T0815 / tanık yok); panelde Tanıklar kartı ve rozetler; T27–T31; `scripts/tanik_deneme.py` |
 | 13.12.2026 | **Siber-fiziksel katman:** ağ nöbetçisi (yeni cihaz, ARP zehirleme, ağ taraması), fiziksel sızma korelasyonu, MITRE ATT&CK eşlemesi, panelde "Ağ" kartı; gerçek denemeler (fiziksel sızma alarmı 38–48 ms) ve 60 dk kararlılık izlemesi |
 
 ## 18 Aralık 2026: Arayüz v2, diğer sayfalar (dal arayuz-sayfalar)
@@ -113,6 +114,12 @@ Davranış, backend ve mevcut hook'lar değişmedi; CSP `script-src 'self'` koru
 
 ## Sıradaki adımlar
 
+- [ ] **Ağ Tanıklığı (19.12.2026):** firmware 1.5.0'ı karta yüklemek (onay bekliyor; yedek
+      `firmware/yedek/firmware-1.4.0.bin`), ardından `scripts/tanik_deneme.py` ile denemeler
+      (her etiketten en az 3: yuruyus, yavas, cam, bos, hayalet) → `results/tanik_olcum.md`;
+      sonuçla `TANIK_*` / `KORLEME_*` eşiklerini ve rapor Tablo X.9'u güncellemek; hoca onayından
+      sonra `ag-tanikligi` dalını main'e birleştirmek.
+
 - [x] **Firmware 1.4.0 karta yüklendi** (14.12.2026): 10 dk kopma 0, 777/777 imza doğrulandı,
       yeniden başlatmada sayaç geri gitmedi, imza ~380 µs/mesaj.
 
@@ -134,6 +141,8 @@ Davranış, backend ve mevcut hook'lar değişmedi; CSP `script-src 'self'` koru
   başka iki cihaz arasındaki tek-hedefli ARP zehirlemesi görünmez.
 - Telefon MAC'ini ağa göre rastgeleleştirebilir; aynı telefon başka bir ağda "yeni cihaz" sayılır.
 - Bekleyen korelasyon ve histerezis durumu bellektedir; backend yeniden başlarsa sıfırlanır.
+- Ağ Tanığı erişim noktasının yerine duyarlıdır (telefon hareket ederse RF değişir); tanığın
+  kendisi de Wi-Fi algılama sahteciliğiyle hedef alınabilir (docs/GUVENLIK.md §7).
 
 ## Sistemi başlatma (her oturum başında)
 

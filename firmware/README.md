@@ -18,7 +18,8 @@ biçimde yayınlar (`docs/SOZLESMELER.md` §2–§3); backend ve panel değişme
 | Ölçüm yükü | `{"dugum":"dugum1","sensor":"hareket","deger":1,"zaman":1730000000,"sayac":4021,"imza":"<64 hex>"}` |
 | İmza (1.4.0) | `HMAC-SHA256(düğüm anahtarı, konu + "
 " + gövde)`; gövde = `"imza"` alanından önceki JSON (sayaç ve zaman içinde). LWT dahil her yayın imzalı (`docs/SOZLESMELER.md` §3.1) |
-| Sayaç | her yayında +1, NVS'de saklanan üst sınırla yeniden başlatmada geri gitmez; flash'a 1000 yayında bir (~16 dk) yazılır |
+| Sayaç | her yayında +1, NVS'de saklanan üst sınırla yeniden başlatmada geri gitmez; flash'a 1000 yayında bir yazılır (1.4.0: ~16 dk; 1.5.0'da RF ile ~8 dk) |
+| Ağ Tanıklığı (1.5.0) | `.../rf` her 1 sn: `{"dugum","skor","esik","hareket","kalibrasyon","yontem":"csi","paket","zaman","sayac","imza"}` (`docs/SOZLESMELER.md` §3.2, §4.4) |
 | Yayın kuralı | her 3 sn'de bir tur, sıra: duman → hareket → alev; QoS 1, retain yok |
 | Online | her bağlanışta `.../durum` ← `{"dugum":"dugum1","durum":"online","zaman":<epoch>,"lwt":<LWT sayacı>,...}` (QoS 1) |
 | LWT | `.../durum` ← `{"dugum":"dugum1","durum":"offline","zaman":0,"sayac":<L>,"imza":...}` (QoS 1, retain yok); her bağlanışta yeni sayaçla imzalanır |
@@ -36,6 +37,22 @@ biçimde yayınlar (`docs/SOZLESMELER.md` §2–§3); backend ve panel değişme
 - Sahte üretecin demo kontrol konusu (`kampus/demo/...`) gerçek kartta yoktur (sözleşme §2).
 - Fark: sahte üreteç MQTT 5 ile bağlanır, kart MQTT 3.1.1 ile; JSON'da boşluk yoktur
   (Python `json.dumps` boşluklu yazar). Backend her ikisini aynı işler.
+
+## Ağ Tanıklığı (firmware 1.5.0)
+
+Kart kendi Wi-Fi bağlantısının CSI'sinden PIR'dan bağımsız bir hareket skoru üretir
+(`src/rf_tanik.cpp`, ayarlar `include/pinler.h` `RF_*`). Ek donanım yok.
+
+- Wi-Fi'ye bağlanınca ağ geçidine 50 Hz ping başlar (~50 CSI paketi/sn); skor her 1 sn imzalı
+  `.../rf` ile yayınlanır. Seri çıktıda ayrı satır yoktur; 3 sn'lik PIR satırına
+  `RF skor/eşik/hareket/kalibrasyon/paket` eklenir.
+- **Kalibrasyon:** açılışta ilk bağlantıda 30 sn. Bu sürede **oda boş, erişim noktası (telefon)
+  yerinde** olmalı. Yeniden kalibrasyon: kartın **"0" butonunu 3 sn basılı tut** (seri çıktı ve
+  durum mesajı gösterir). Bağlantı kopup gelince eşik korunur.
+- Eski firmware (1.4.0) `rf` yayınlamaz; backend o düğümde tanık kurallarını kapatır.
+- Geri dönüş: yüklemeden önce alınan yedek `firmware/yedek/firmware-1.4.0.bin` (gitignore):
+  `python ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s2 --port COM8 write_flash 0x10000 firmware/yedek/firmware-1.4.0.bin`
+  (yalnızca uygulama bölümü yazılır, NVS ve imza sayacı korunur).
 
 ## Bağlantı şeması
 
