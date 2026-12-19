@@ -2208,6 +2208,11 @@ a:focus-visible {
 .tanik-pir { fill: var(--basarili); }
 .tanik-alt { display: flex; gap: var(--b-3); flex-wrap: wrap; font-size: var(--yazi-12); color: var(--metin-2); }
 .tanik-aciklama { font-size: var(--yazi-12); color: var(--metin-3); }
+.tanik-gecersiz { fill: var(--metin-3); opacity: 0.6; }
+.tanik-kalite { display: flex; gap: var(--b-2); flex-wrap: wrap; align-items: baseline; font-size: var(--yazi-12); color: var(--metin-2); }
+.tanik-kalite-durum { font-weight: 600; color: var(--basarili); }
+.kalite-zayif .tanik-kalite-durum, .tanik-kalite-zayif { color: var(--orta); font-weight: 600; }
+.tanik-kalite-neden { color: var(--orta); }
 .tanik-kart.kompakt .tanik-liste { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .sf-tanik { --sf-renk: var(--sf-tanik); }
 .canli-ikon.tur-tanik { --tur: var(--sf-tanik); }

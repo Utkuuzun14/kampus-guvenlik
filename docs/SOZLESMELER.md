@@ -155,17 +155,32 @@ Kart, kendi Wi-Fi bağlantısının kanal durum bilgisinden (CSI) PIR'dan bağı
 skoru üretir ve her 1 sn yayınlar (QoS 1, retain yok, §3.1 imza + sayaç):
 
 ```json
-{"dugum":"dugum1","skor":0.412,"esik":0.287,"hareket":1,"kalibrasyon":"tamam","yontem":"csi","paket":50,"zaman":1797247205,"sayac":40213,"imza":"…"}
+{"dugum":"dugum1","skor":0.412,"esik":0.287,"hareket":1,"kalibrasyon":"tamam","kalibrasyon_id":"3fa1-1","yontem":"csi","paket":50,"gecerli_ornek":49,"beklenen_ornek":50,"rssi_medyan":-54,"zaman":1797247205,"sayac":40213,"imza":"…"}
 ```
 
 - `skor` (0–1): son 1 sn penceresinde alt taşıyıcı genliklerinin dalgalanması (yöntem:
   `firmware/src/rf_tanik.cpp` başlığı). `esik` (0–1): sabit oda kalibrasyonundan; kalibrasyon
   bitmeden `0`. `hareket`: `skor >= esik` ve kalibrasyon `tamam` ise 1.
 - `kalibrasyon`: `suruyor` (açılışta 30 sn ya da "0" butonu 3 sn basılınca; `kal_kalan` = kalan
-  sn) | `tamam` | `yok`. Kalibrasyon sürerken `hareket` daima 0'dır.
-- `yontem`: `csi` (bu sürümde tek yöntem; adım 0 denemesinde CSI çalıştı: `results/tanik_csi_deneme.txt`).
-- `paket`: pencerede işlenen CSI paketi (ağ geçidine 50 Hz ping → ~50). 10'dan az paketli
-  pencere yayınlanmaz.
+  sn) | `tamam` | `gecersiz` (120 sn'de 30 temiz pencere toplanamadı, §4.4) | `yok`. `tamam`
+  dışında `hareket` daima 0'dır.
+- **İmzalı tanık kalitesi** (1.5.0, hepsi §3.1 HMAC kapsamında; değiştirilirse `imza_gecersiz`):
+  - `kalibrasyon_id` (metin ≤ 24): `<açılışta rastgele 4 hex>-<kalibrasyon no>`; eşiğin hangi
+    kalibrasyondan geldiğini söyler. Değişirse backend yeni referans sayar (ısınma, §4.4).
+  - `yontem`: `csi` (bu sürümde tek yöntem; adım 0 denemesinde CSI çalıştı:
+    `results/tanik_csi_deneme.txt`). Bilinmeyen yöntem geçersiz örnektir.
+  - `paket`: pencerede alınan CSI paketi; `gecerli_ornek`: aykırı paket filtresinden geçen paket
+    (10'dan azsa 0 ve skor güncellenmez); `beklenen_ornek`: yayın aralığı / ping aralığı (50).
+    Yetersiz pencere de yayınlanır (`skor` 0, `hareket` 0): backend onu sessiz kesintiden
+    ("kanıt yok") ayırıp "tanık zayıf" sayar.
+  - `rssi_medyan` (dBm): penceredeki CSI paketlerinin RSSI medyanı.
+  - Backend bir örneği yalnızca `kalibrasyon=tamam`, `yontem` biliniyor, alanlar geçerli tamsayı,
+    `kalibrasyon_id` var, `gecerli_ornek ≥ TANIK_ORNEK_ORAN (0,6) × beklenen_ornek` ve
+    `rssi_medyan ≥ TANIK_RSSI_EN_AZ (−85)` ise **geçerli** sayar. Geçersiz örnek ne hareketi
+    doğrular ne de "hareket yok" kanıtıdır; nedeni panelde gösterilir. Kalite alanı olmayan
+    mesaj biçim olarak kabul edilir ama örneği geçersizdir. Eşik gerekçesi: adım 0'da sabit
+    odada 49–51/50 paket ve −52…−64 dBm görüldü; %60 ve −85 dBm normal çalışmayı geçersiz
+    saymayacak, belirgin bozulmayı yakalayacak kadar geniş tutuldu.
 - Mesaj `sensor_gecmis`'e yazılmaz (saniyede bir); backend son 120 sn'yi bellekte tutar (§4.4).
 - Eski firmware (1.4.0) bu konuyu yayınlamaz; backend o düğümde tanık kurallarını kapatır.
 

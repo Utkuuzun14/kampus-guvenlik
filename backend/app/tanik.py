@@ -34,6 +34,7 @@ from collections import deque
 from app import config
 
 KALIBRASYON = ("suruyor", "tamam", "yok", "gecersiz")
+YONTEMLER = ("csi",)    # bilinen ölçüm yöntemleri; başka yöntem geçersiz örnek
 SAKLA_SN = 120          # bellekte tutulan RF/PIR geçmişi
 SERI_SN = 60            # panele dönen seri
 KARAR_GOSTER_SN = 60    # son karar panelde bu kadar "güncel" sayılır
@@ -63,6 +64,8 @@ def ayar():
         "zaman_asimi": config.TANIK_RF_ZAMAN_ASIMI_SN,
         "kapsama": config.TANIK_KAPSAMA_ORAN,
         "isinma": config.TANIK_ISINMA_SN,
+        "ornek_oran": config.TANIK_ORNEK_ORAN,
+        "rssi_en_az": config.TANIK_RSSI_EN_AZ,
         "korleme_sure": config.KORLEME_SURE_SN,
         "korleme_kat": config.KORLEME_SKOR_KAT,
         "tekrar_pencere": config.TANIK_TEKRAR_PENCERE_SN,
@@ -72,7 +75,7 @@ def ayar():
 
 def yeni_durum():
     return {"rf": deque(), "pir": deque(), "pir_son": 0, "bekleyen": [], "kosu": None,
-            "son_karar": None, "baglanti_bas": None,
+            "son_karar": None, "baglanti_bas": None, "isinma_neden": None, "kal_id": None,
             "uyusmazlik": {"pir_uyusmazligi": deque(), "rf_uyusmazligi": deque()}}
 
 
@@ -83,22 +86,54 @@ def _oran(v):
             and 0 <= v <= 1)
 
 
-def ayikla(veri):
-    """rf mesajı -> kayıt sözlüğü; biçimi geçersizse None (yok sayılır)."""
+def _tam(v, alt, ust):
+    return isinstance(v, int) and not isinstance(v, bool) and alt <= v <= ust
+
+
+def ayikla(veri, a=None):
+    """
+    rf mesajı -> kayıt sözlüğü; biçimi geçersizse None (yok sayılır). İmza backend'de
+    (butunluk) doğrulandıktan sonra çağrılır: kalite alanları da HMAC kapsamındadır.
+    Kayıt "gecerli" değilse "neden" ölçüm kalitesinin neden yetersiz olduğunu söyler; geçersiz
+    örnek ne hareketi doğrular ne de "hareket yok" kanıtı sayılır (§4.4).
+    """
     if not isinstance(veri, dict):
         return None
+    a = a or ayar()
     skor, esik, hareket, kal = (veri.get("skor"), veri.get("esik"), veri.get("hareket"),
                                 veri.get("kalibrasyon"))
     if not (_oran(skor) and _oran(esik) and hareket in (0, 1) and not isinstance(hareket, bool)
             and kal in KALIBRASYON):
         return None
-    yontem = veri.get("yontem") if isinstance(veri.get("yontem"), str) else "?"
-    paket = veri.get("paket") if isinstance(veri.get("paket"), int) else None
-    gecerli = kal == "tamam"
+    yontem = veri.get("yontem") if isinstance(veri.get("yontem"), str) else None
+    paket = veri.get("paket") if _tam(veri.get("paket"), 0, 1000) else None
+    gecerli_n, beklenen = veri.get("gecerli_ornek"), veri.get("beklenen_ornek")
+    rssi, kal_id = veri.get("rssi_medyan"), veri.get("kalibrasyon_id")
+    kalite_var = (_tam(beklenen, 1, 1000) and _tam(gecerli_n, 0, 1000)
+                  and (rssi is None or _tam(rssi, -127, 0)))
+    if not kalite_var:
+        gecerli_n = beklenen = rssi = None
+    if not (isinstance(kal_id, str) and 0 < len(kal_id) <= 24):
+        kal_id = None
+    neden = None
+    if kal != "tamam":
+        neden = f"kalibrasyon {kal}"
+    elif yontem not in YONTEMLER:
+        neden = f"bilinmeyen yöntem ({str(yontem)[:12]})"
+    elif not kalite_var:
+        neden = "kalite alanları yok/geçersiz"
+    elif kal_id is None:
+        neden = "kalibrasyon kimliği yok"
+    elif gecerli_n < a["ornek_oran"] * beklenen:
+        neden = f"CSI örneği az ({gecerli_n}/{beklenen})"
+    elif rssi is not None and rssi < a["rssi_en_az"]:
+        neden = f"sinyal zayıf ({rssi} dBm)"
+    gecerli = neden is None
     return {"skor": float(skor), "esik": float(esik),
             "hareket": 1 if (hareket == 1 and gecerli) else 0,
-            "kal": kal, "yontem": yontem[:12], "paket": paket,
-            "gecerli": gecerli, "neden": None if gecerli else f"kalibrasyon {kal}"}
+            "kal": kal, "yontem": (yontem or "?")[:12], "paket": paket,
+            "gecerli_ornek": gecerli_n, "beklenen_ornek": beklenen, "rssi": rssi,
+            "kal_id": kal_id, "gecerli": gecerli, "neden": neden}
 
 
 # ---------------- Saf adımlar ----------------
@@ -130,7 +165,7 @@ def zayiflik_nedeni(durum, ornek, bas, bit, a):
     gecerli = [k for k in ornek if k["gecerli"]]
     beklenen = bit - bas
     if durum["baglanti_bas"] is not None and bas < durum["baglanti_bas"] + a["isinma"]:
-        return "bağlantı yeni kuruldu"
+        return durum["isinma_neden"] or "bağlantı yeni kuruldu"
     gecersiz = [k for k in ornek if not k["gecerli"]]
     if gecersiz and len(gecerli) < a["kapsama"] * beklenen:
         return gecersiz[-1]["neden"] or "geçersiz örnek"
@@ -224,6 +259,13 @@ def rf_ekle(durum, kayit, simdi, a):
     """RF örneği: kaydet, penceresi kapanan PIR kararlarını ve RF uyuşmazlığını döndür."""
     if not durum["rf"] or simdi - durum["rf"][-1][0] > a["zaman_asimi"]:
         durum["baglanti_bas"] = simdi        # ilk örnek ya da kesintiden sonra: ısınma başlar
+        durum["isinma_neden"] = "bağlantı yeni kuruldu"
+    elif (kayit["kal"] == "tamam" and kayit["kal_id"] and durum["kal_id"]
+          and kayit["kal_id"] != durum["kal_id"]):
+        durum["baglanti_bas"] = simdi        # kart yeniden kalibre edildi: yeni referans
+        durum["isinma_neden"] = "kalibrasyon yenilendi"
+    if kayit["kal"] == "tamam" and kayit["kal_id"]:
+        durum["kal_id"] = kayit["kal_id"]
     durum["rf"].append((simdi, kayit))
     _budama(durum, simdi)
     kararlar = kararlari_coz(durum, simdi, a)
@@ -320,11 +362,14 @@ def _kalite(durum, simdi, a):
         neden = "kalibrasyon sürüyor"
     elif td == "zayif":
         k = durum["rf"][-1][1]
-        neden = k["neden"] if not k["gecerli"] else "bağlantı yeni kuruldu"
+        neden = k["neden"] if not k["gecerli"] else (durum["isinma_neden"] or "bağlantı yeni kuruldu")
     elif gecerli < a["kapsama"] * 10:
         neden = f"son 10 sn'de geçerli örnek az ({gecerli}/10)"
+    k = durum["rf"][-1][1]
     return {"durum": "iyi" if neden is None else "zayif", "neden": neden,
-            "gecerli_oran": round(gecerli / 10, 2)}
+            "gecerli_oran": round(gecerli / 10, 2),
+            "gecerli_ornek": k["gecerli_ornek"], "beklenen_ornek": k["beklenen_ornek"],
+            "rssi": k["rssi"], "kalibrasyon_id": k["kal_id"], "yontem": k["yontem"]}
 
 
 def ozet(dugum, seri=True):
@@ -348,7 +393,10 @@ def ozet(dugum, seri=True):
                 "zaman": son[0], "skor": son[1]["skor"], "esik": son[1]["esik"],
                 "hareket": son[1]["hareket"], "kalibrasyon": son[1]["kal"],
                 "yontem": son[1]["yontem"], "paket": son[1]["paket"],
-                "gecerli": son[1]["gecerli"]},
+                "gecerli": son[1]["gecerli"], "neden": son[1]["neden"],
+                "gecerli_ornek": son[1]["gecerli_ornek"],
+                "beklenen_ornek": son[1]["beklenen_ornek"], "rssi": son[1]["rssi"],
+                "kalibrasyon_id": son[1]["kal_id"]},
             "pir": durum["pir_son"],
             "zaman": simdi,
         }

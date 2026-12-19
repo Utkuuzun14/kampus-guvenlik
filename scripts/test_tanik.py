@@ -6,6 +6,7 @@ Ağ Tanıklığı testleri (firmware 1.5.0, docs/SOZLESMELER.md §3.2, §4.4):
   T30 tanık zayıf / kanıt yok / doğrulandı (zayıf tanıkta "hareket yok" denmez)
   T31 eski firmware uyumluluğu (rf yayınlamayan düğümde kurallar sessiz)
   T32 karar modeli: tırmanma ve kritik "fiziksel sızma şüphesi" (uyuşmazlık + yeni cihaz + mesai dışı)
+  T33 imzalı tanık kalitesi: gecerli_ornek / beklenen_ornek / rssi_medyan / kalibrasyon_id (HMAC)
 Her testin birim kısmı saf fonksiyonları sahte saatle, canlı kısmı test_dugum hesabıyla yerel
 broker üzerinden backend'i dener. scripts/test_senaryolari.py içinden çalışır; tek başına da:
     python scripts/test_tanik.py
@@ -29,22 +30,26 @@ from test_butunluk import Kontrol  # noqa: E402
 DUGUM = ts.DUGUM
 RF_KONU = f"kampus/guvenlik/{DUGUM}/rf"
 A = {"pencere": 3.0, "tur": 3.0, "gecikme": 1.5, "zaman_asimi": 5.0, "kapsama": 0.6,
-     "isinma": 10.0, "korleme_sure": 5, "korleme_kat": 1.3, "tekrar_pencere": 600.0,
+     "isinma": 10.0, "ornek_oran": 0.6, "rssi_en_az": -85, "korleme_sure": 5, "korleme_kat": 1.3, "tekrar_pencere": 600.0,
      "tekrar_esik": 3}
 
 
-def rf_veri(skor, hareket, kal="tamam", esik=0.3):
-    return {"dugum": DUGUM, "skor": skor, "esik": esik if kal == "tamam" else 0.0,
-            "hareket": hareket if kal == "tamam" else 0, "kalibrasyon": kal, "yontem": "csi",
-            "paket": 50, "zaman": int(time.time())}
+def rf_veri(skor, hareket, kal="tamam", esik=0.3, **kalite):
+    v = {"dugum": DUGUM, "skor": skor, "esik": esik if kal == "tamam" else 0.0,
+         "hareket": hareket if kal == "tamam" else 0, "kalibrasyon": kal,
+         "kalibrasyon_id": "7e57-1", "yontem": "csi", "paket": 50, "gecerli_ornek": 49,
+         "beklenen_ornek": 50, "rssi_medyan": -55, "zaman": int(time.time())}
+    v.update(kalite)
+    return v
 
 
-def rf_yayinla(client, skor, hareket, kal="tamam"):
-    client.publish(RF_KONU, ortak.imzali(DUGUM, RF_KONU, rf_veri(skor, hareket, kal)), qos=1)
+def rf_yayinla(client, skor, hareket, kal="tamam", **kalite):
+    client.publish(RF_KONU, ortak.imzali(DUGUM, RF_KONU, rf_veri(skor, hareket, kal, **kalite)),
+                   qos=1)
 
 
-def k_rf(skor, hareket, kal="tamam", esik=0.3):
-    return tanik.ayikla(rf_veri(skor, hareket, kal, esik))
+def k_rf(skor, hareket, kal="tamam", esik=0.3, **kalite):
+    return tanik.ayikla(rf_veri(skor, hareket, kal, esik, **kalite), A)
 
 
 def sessiz(d, bas, bit, kal="tamam"):
@@ -515,13 +520,100 @@ def test_sizma_suphesi(client):
     return k.bitir()
 
 
+# ---------------- T33 ----------------
+
+def test_kalite(client):
+    k = Kontrol("T33", "İmzalı tanık kalitesi (gecerli_ornek, beklenen_ornek, rssi, kalibrasyon_id)")
+    try:
+        k("tam kaliteli örnek geçerli", k_rf(0.4, 1)["gecerli"] and k_rf(0.4, 1)["hareket"] == 1)
+        az = k_rf(0.7, 1, gecerli_ornek=12)
+        k("CSI örneği az (12/50 < 0,6) → geçersiz, hareket 0, neden yazılı",
+          not az["gecerli"] and az["hareket"] == 0 and "12/50" in az["neden"])
+        k("zayıf sinyal (−90 dBm) → geçersiz", not k_rf(0.4, 0, rssi_medyan=-90)["gecerli"])
+        k("bilinmeyen yöntem → geçersiz", "yöntem" in k_rf(0.4, 0, yontem="radar")["neden"])
+        v = rf_veri(0.4, 0)
+        for alan in ("gecerli_ornek", "beklenen_ornek", "kalibrasyon_id"):
+            eksik = {x: y for x, y in v.items() if x != alan}
+            k(f"{alan} yok → geçersiz örnek (biçim kabul, kalite yok)",
+              tanik.ayikla(eksik, A) is not None and not tanik.ayikla(eksik, A)["gecerli"])
+        k("tutarsız kalite alanı (beklenen 0, bool, metin) → kalite yok",
+          not k_rf(0.4, 0, beklenen_ornek=0)["gecerli"]
+          and not k_rf(0.4, 0, gecerli_ornek=True)["gecerli"]
+          and not k_rf(0.4, 0, rssi_medyan="x")["gecerli"])
+
+        # Kalite alanları HMAC kapsamında
+        d = f"birim_{secrets.token_hex(3)}"
+        konu = f"kampus/guvenlik/{d}/rf"
+        ak = imza.dugum_anahtari(bytes.fromhex(config.IMZA_ANA_ANAHTAR), d)
+        try:
+            m = imza.imzala(ak, konu, {**rf_veri(0.4, 0, gecerli_ornek=12), "dugum": d}, 200)
+            for eski, yeni_ in ((b'"gecerli_ornek":12', b'"gecerli_ornek":50'),
+                                (b'"rssi_medyan":-55', b'"rssi_medyan":-40'),
+                                (b'"kalibrasyon_id":"7e57-1"', b'"kalibrasyon_id":"7e57-9"')):
+                k(f"imzalı mesajda {eski.decode().split(':')[0]} değiştirilirse imza_gecersiz",
+                  eski in m and butunluk.dogrula(konu, d, m.replace(eski, yeni_)).durum
+                  == "imza_gecersiz")
+        finally:
+            butunluk.sayac_sifirla(d)
+            butunluk._istatistik.pop(d, None)
+
+        # Pencere: düşük kaliteli örnekler uyuşmazlık değil "tanik_zayif"
+        dd = tanik.yeni_durum()
+        for t in range(0, 30):
+            tanik.rf_ekle(dd, k_rf(0.1, 0, gecerli_ornek=8), float(t), A)
+        tanik.pir_ekle(dd, 1, 30.0, None, A)
+        for t in range(30, 35):
+            tanik.rf_ekle(dd, k_rf(0.1, 0, gecerli_ornek=8), float(t), A)
+        z = tanik.kararlari_coz(dd, 35.0, A)
+        k("kalitesiz RF penceresinde PIR → tanik_zayif ('CSI örneği az'), uyuşmazlık değil",
+          kararlar_(z) == ["tanik_zayif"] and "CSI örneği az" in z[0]["neden"])
+        dd = tanik.yeni_durum()
+        tanik.pir_ekle(dd, 0, 0.0, None, A)
+        r = []
+        for t in range(1, 10):
+            if t % 3 == 0:
+                tanik.pir_ekle(dd, 0, float(t), None, A)
+            r.append(tanik.rf_ekle(dd, k_rf(0.7, 1, gecerli_ornek=8), float(t), A)[1])
+        k("kalitesiz RF 'hareket' koşusu RF uyuşmazlığı üretmez", not any(r))
+        dd = tanik.yeni_durum()
+        for t in range(0, 20):
+            tanik.rf_ekle(dd, k_rf(0.1, 0), float(t), A)
+        tanik.rf_ekle(dd, k_rf(0.1, 0, kalibrasyon_id="7e57-2"), 20.0, A)
+        tanik.pir_ekle(dd, 1, 21.0, None, A)
+        for t in range(21, 26):
+            tanik.rf_ekle(dd, k_rf(0.1, 0, kalibrasyon_id="7e57-2"), float(t), A)
+        z = tanik.kararlari_coz(dd, 26.0, A)
+        k("kalibrasyon kimliği değişti → ısınma, 'tanik_zayif (kalibrasyon yenilendi)'",
+          [(x["karar"], x["neden"]) for x in z] == [("tanik_zayif", "kalibrasyon yenilendi")])
+
+        # Canlı: kalitesiz rf → /api/tanik kalite zayıf ve alanlar
+        for _ in range(3):
+            rf_yayinla(client, 0.1, 0, gecerli_ornek=9, rssi_medyan=-71)
+            time.sleep(1)
+        oz = tanik_ozeti()
+        q = oz["kalite"]
+        k("canlı: /api/tanik kalite 'zayif', neden 'CSI örneği az', alanlar döner",
+          oz["tanik"] == "zayif" and q["durum"] == "zayif" and "CSI örneği az" in q["neden"]
+          and q["gecerli_ornek"] == 9 and q["beklenen_ornek"] == 50 and q["rssi"] == -71
+          and q["kalibrasyon_id"] == "7e57-1" and q["yontem"] == "csi")
+        for _ in range(12):
+            rf_yayinla(client, 0.1, 0)
+            time.sleep(1)
+        q = tanik_ozeti()["kalite"]
+        k("canlı: iyi örneklerle kalite 'iyi'", q["durum"] == "iyi" and q["neden"] is None)
+    except Exception as e:
+        k(f"hata: {e!r}", False)
+    return k.bitir()
+
+
 def testleri_calistir(client):
     return [("T27", "Ağ Tanıklığı: rf mesajı", test_rf(client)),
             ("T28", "PIR uyuşmazlığı + tırmanma", test_pir_uyusmazligi(client)),
             ("T29", "RF uyuşmazlığı + tırmanma", test_rf_uyusmazligi(client)),
             ("T30", "Tanık zayıf / kanıt yok", test_tanik_zayif(client)),
             ("T31", "Eski firmware uyumluluğu", test_eski_firmware(client)),
-            ("T32", "Sızma şüphesi (kritik)", test_sizma_suphesi(client))]
+            ("T32", "Sızma şüphesi (kritik)", test_sizma_suphesi(client)),
+            ("T33", "İmzalı tanık kalitesi", test_kalite(client))]
 
 
 if __name__ == "__main__":
@@ -537,5 +629,5 @@ if __name__ == "__main__":
             import test_ag_canli
             test_ag_canli.temizle(baslangic)
             ts.test_verisini_temizle(baslangic)
-    print(f"\nT27–T32: {sum(s for _, _, s in sonuc)}/{len(sonuc)}")
+    print(f"\nT27–T33: {sum(s for _, _, s in sonuc)}/{len(sonuc)}")
     sys.exit(0 if all(s for _, _, s in sonuc) else 1)

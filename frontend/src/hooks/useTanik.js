@@ -35,7 +35,7 @@ export default function useTanik() {
       const eski = l.find((d) => d.dugum === veri.dugum);
       const seri = [...(eski?.rf_seri ?? [])];
       if (veri.son && (!seri.length || seri[seri.length - 1][0] < veri.son.zaman)) {
-        seri.push([veri.son.zaman, veri.son.skor, veri.son.hareket]);
+        seri.push([veri.son.zaman, veri.son.skor, veri.son.hareket, veri.son.gecerli ? 1 : 0]);
       }
       const pirSeri = [...(eski?.pir_seri ?? [])];
       if (!pirSeri.length || pirSeri[pirSeri.length - 1][1] !== veri.pir) {

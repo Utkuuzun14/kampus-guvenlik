@@ -13,7 +13,11 @@ struct RfDurum {
   bool hareket;          // skor >= esik (kalibrasyon bitmişse)
   RfKalibrasyon kal;
   uint16_t kalKalanSn;   // kalibrasyonun bitmesine kalan geçerli saniye
+  bool pencereGecerli;   // son pencerede en az EN_AZ_PAKET temiz paket vardı (skor güncel)
   uint16_t paket;        // son pencerede işlenen CSI paketi
+  uint16_t gecerli;      // aykırı filtreden geçen paket (yetersiz pencerede 0)
+  uint16_t beklenen;     // pencerede beklenen paket (yayın aralığı / ping aralığı)
+  int8_t rssiMedyan;     // pencere paketlerinin RSSI medyanı (dBm), paket yoksa 0
   uint16_t atilan;       // aykırı değer filtresinin attığı paket
   uint32_t kalNo;        // kaçıncı kalibrasyon (açılış = 1)
   uint16_t kalAtlanan;   // kalibrasyonda PIR hareketi yüzünden alınmayan pencere
@@ -25,3 +29,4 @@ void rfKalibrasyonBaslat();      // "0" butonu 3 sn ya da açılış
 bool rfDongu();                  // ana döngüden; yeni pencere hesaplandıysa true
 const RfDurum &rfDurum();
 const char *rfKalMetni(RfKalibrasyon k);
+const char *rfKalKimligi();      // "<açılış rastgele 4 hex>-<kalibrasyon no>", ör. "3fa1-2"

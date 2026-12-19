@@ -37,6 +37,7 @@
 
 static portMUX_TYPE halkaKilit = portMUX_INITIALIZER_UNLOCKED;
 static int8_t halka[HALKA][CSI_BAYT];
+static int8_t halkaRssi[HALKA];
 static uint16_t halkaYaz = 0;          // toplam yazılan (taşma serbest)
 static uint16_t halkaOku = 0;          // ana döngünün en son aldığı
 static uint8_t apMac[6];
@@ -57,6 +58,9 @@ static bool pirGoruldu = false;
 
 // Pencere çalışma alanı (statik: yığına binmesin)
 static int8_t kopya[HALKA][CSI_BAYT];
+static int8_t kopyaRssi[HALKA];
+static uint16_t acilisNo = 0;          // kalibrasyon kimliği öneki (açılışta rastgele)
+static char kalKimlik[16] = "";
 static float norm[HALKA][ALT_TASIYICI];
 static float uzak[HALKA];
 static float gecici[HALKA > ALT_TASIYICI ? HALKA : ALT_TASIYICI];
@@ -68,6 +72,7 @@ static void IRAM_ATTR csiGeri(void *, wifi_csi_info_t *d) {
   if (memcmp(d->mac, apMac, 6) != 0) { digerKaynak++; return; }
   portENTER_CRITICAL(&halkaKilit);
   memcpy(halka[halkaYaz % HALKA], d->buf, CSI_BAYT);
+  halkaRssi[halkaYaz % HALKA] = d->rx_ctrl.rssi;
   halkaYaz++;
   portEXIT_CRITICAL(&halkaKilit);
 }
@@ -85,14 +90,18 @@ const char *rfKalMetni(RfKalibrasyon k) {
 
 const RfDurum &rfDurum() { return durum; }
 
+const char *rfKalKimligi() { return kalKimlik; }
+
 void rfKalibrasyonBaslat() {
   kalSay = 0;
   kalBasMs = millis();
   durum.kalAtlanan = 0;
+  if (acilisNo == 0) acilisNo = (uint16_t)(esp_random() | 1);   // yeniden başlatmada kimlik çakışmasın
   durum.kal = RF_KAL_SURUYOR;
   durum.kalKalanSn = RF_KALIBRASYON_SN;
   durum.hareket = false;
   durum.kalNo++;
+  snprintf(kalKimlik, sizeof(kalKimlik), "%04x-%lu", acilisNo, (unsigned long)durum.kalNo);
   Serial.printf("[RF] Kalibrasyon %lu başladı: %d sn odada hareket olmasın.\n",
                 (unsigned long)durum.kalNo, RF_KALIBRASYON_SN);
 }
@@ -249,7 +258,9 @@ bool rfDongu() {
   uint16_t yeni = halkaYaz - halkaOku;
   if (yeni > HALKA) yeni = HALKA;      // taşma: en yeni HALKA paket
   for (uint16_t i = 0; i < yeni; i++) {
-    memcpy(kopya[i], halka[(uint16_t)(halkaYaz - yeni + i) % HALKA], CSI_BAYT);
+    uint16_t j = (uint16_t)(halkaYaz - yeni + i) % HALKA;
+    memcpy(kopya[i], halka[j], CSI_BAYT);
+    kopyaRssi[i] = halkaRssi[j];
   }
   halkaOku = halkaYaz;
   portEXIT_CRITICAL(&halkaKilit);
@@ -258,7 +269,19 @@ bool rfDongu() {
   float ham = pencereHesapla(yeni, atilan);
   durum.paket = yeni;
   durum.atilan = atilan;
-  if (ham < 0) return false;           // az paket: skor güncellenmez, yayın yapılmaz
+  durum.beklenen = RF_YAYIN_ARALIGI_MS / RF_PING_ARALIGI_MS;
+  for (uint16_t i = 0; i < yeni; i++) gecici[i] = kopyaRssi[i];
+  durum.rssiMedyan = yeni ? (int8_t)lroundf(medyan(gecici, yeni)) : 0;
+  if (ham < 0) {
+    // Yetersiz pencere de yayınlanır (gecerli_ornek düşük): backend bunu "tanık zayıf" sayar,
+    // sessiz kesintiyle ("kanıt yok") karıştırmaz. Skor güncellenmez, hareket 0.
+    durum.pencereGecerli = false;
+    durum.gecerli = yeni < EN_AZ_PAKET ? 0 : yeni - atilan;
+    durum.hareket = false;
+    return true;
+  }
+  durum.pencereGecerli = true;
+  durum.gecerli = yeni - atilan;
   durum.hazir = true;
   durum.ham = ham;
   durum.skor = skoraCevir(ham);

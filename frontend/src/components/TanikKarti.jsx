@@ -11,7 +11,10 @@ const SERI_SN = 60;
 function MiniGrafik({ d, simdi }) {
   const x = (t) => (G * (1 - (simdi - t) / SERI_SN)).toFixed(1);
   const y = (v) => (Y - v * (Y - 4) - 2).toFixed(1);
-  const rf = (d.rf_seri ?? []).filter((o) => simdi - o[0] <= SERI_SN);
+  // Geçersiz (kalitesiz) RF örnekleri çizgiye girmez, altta gri işaretle gösterilir
+  const tum = (d.rf_seri ?? []).filter((o) => simdi - o[0] <= SERI_SN);
+  const rf = tum.filter((o) => o[3] !== 0);
+  const gecersiz = tum.filter((o) => o[3] === 0);
   const esik = d.son?.kalibrasyon === "tamam" ? d.son.esik : null;
   // PIR: değişim noktalarından basamak; son değer şimdiye uzar
   const pir = (d.pir_seri ?? []).filter((o) => simdi - o[0] <= SERI_SN);
@@ -33,6 +36,9 @@ function MiniGrafik({ d, simdi }) {
       )}
       {rf.filter((o) => o[2] === 1).map((o) => (
         <circle key={o[0]} cx={x(o[0])} cy={y(o[1])} r="1.8" className="tanik-rf-nokta" />
+      ))}
+      {gecersiz.map((o) => (
+        <rect key={`g${o[0]}`} x={x(o[0])} y={Y - 3} width="2" height="3" className="tanik-gecersiz" />
       ))}
       <rect x="0" y={Y + 4} width={G} height={P} className="tanik-pir-zemin" />
       {pirBloklar.map(([b, s]) => (
@@ -58,6 +64,24 @@ function aciklama(d, rozet) {
   if (rozet === "pir_uyusmazligi") return "PIR hareket dedi, RF görmedi: tek başına teşhis değil (kapsama farkı, arıza ya da sahte PIR girdisi)";
   if (rozet === "rf_uyusmazligi") return "RF sürekli hareket gördü, PIR görmedi: tek başına teşhis değil (PIR kapsaması dışı ya da körleme)";
   return "PIR ve RF izleniyor";
+}
+
+// İmzalı tanık kalitesi (rf mesajının gecerli_ornek / beklenen_ornek / rssi_medyan / kalibrasyon_id
+// alanları, HMAC kapsamında; backend denetler): iyi / zayıf + neden
+function KaliteSatiri({ k }) {
+  if (!k || k.durum === "yok") return null;
+  const ornek = k.beklenen_ornek ? `${k.gecerli_ornek}/${k.beklenen_ornek} örnek` : "örnek bilgisi yok";
+  return (
+    <div className={`tanik-kalite kalite-${k.durum}`}
+      title="Ölçüm kalitesi: pencerede geçerli CSI paketi, sinyal gücü ve kalibrasyon kimliği (imzalı)">
+      <span className="tanik-kalite-durum">Kalite: {k.durum === "iyi" ? "iyi" : "zayıf"}</span>
+      <span className="mono">{ornek}</span>
+      {k.rssi != null && <span className="mono">{k.rssi} dBm</span>}
+      {k.kalibrasyon_id && <span className="mono soluk">kal {k.kalibrasyon_id}</span>}
+      {k.yontem && <span className="mono soluk">{k.yontem}</span>}
+      {k.neden && <span className="tanik-kalite-neden">{k.neden}</span>}
+    </div>
+  );
 }
 
 // liste: /api/tanik; kompakt: Genel Bakış'ta yalnızca grafik + rozet
@@ -91,8 +115,9 @@ export default function TanikKarti({ liste, konumlar, simdiSn, kompakt = false }
                   <span>PIR {d.pir ? "1" : "0"}</span>
                   <span>RF {son ? son.skor.toFixed(2) : "–"}</span>
                   <span>eşik {son?.kalibrasyon === "tamam" ? son.esik.toFixed(2) : "–"}</span>
-                  {!kompakt && son && <span className="soluk">{son.yontem} · {son.paket ?? "?"} pkt/sn</span>}
+                  {kompakt && d.kalite?.durum === "zayif" && <span className="tanik-kalite-zayif">kalite zayıf</span>}
                 </div>
+                {!kompakt && <KaliteSatiri k={d.kalite} />}
                 {!kompakt && <span className="tanik-aciklama">{aciklama(d, rozet)}</span>}
               </li>
             );

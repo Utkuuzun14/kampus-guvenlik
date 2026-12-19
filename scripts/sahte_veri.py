@@ -62,6 +62,7 @@ RF_KALIBRASYON_SN = 30
 RF_SAKIN = (0.08, 0.20)
 RF_HAREKET = (0.45, 0.85)
 RF_ESIK = 0.30
+RF_KAL_ID = "5a{dugum[-1]}0-1"   # kalibrasyon kimliği (firmware: açılış öneki + kalibrasyon no)
 RF_HAREKET_SURE = 6.0   # PIR hareketinden sonra RF'nin hareket göstermeye devam ettiği süre
 
 # Düğüm profilleri. p_hareket: her 3 sn'lik turda hareket=1 olasılığı.
@@ -169,7 +170,11 @@ def rf_yayinla(client, dugum, skor, hareket, kalibrasyon="tamam", esik=RF_ESIK, 
              "kalibrasyon": kalibrasyon}
     if kal_kalan is not None:
         mesaj["kal_kalan"] = kal_kalan
-    mesaj.update({"yontem": "csi", "paket": random.randint(47, 52), "zaman": int(time.time())})
+    paket = random.randint(47, 52)
+    mesaj.update({"kalibrasyon_id": RF_KAL_ID.format(dugum=dugum), "yontem": "csi",
+                  "paket": paket, "gecerli_ornek": paket - random.randint(0, 2),
+                  "beklenen_ornek": 50, "rssi_medyan": random.randint(-62, -50),
+                  "zaman": int(time.time())})
     return imzali_yayinla(client, dugum, "rf", mesaj)
 
 

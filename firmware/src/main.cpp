@@ -730,15 +730,20 @@ static void rfYayinla() {
   const RfDurum &r = rfDurum();
   JsonDocument doc;
   doc["dugum"] = DUGUM_ID;
-  doc["skor"] = lround(r.skor * 1000) / 1000.0;
+  doc["skor"] = r.pencereGecerli ? lround(r.skor * 1000) / 1000.0 : 0.0;
   doc["esik"] = r.kal == RF_KAL_TAMAM ? lround(r.esik * 1000) / 1000.0 : 0.0;
-  doc["hareket"] = r.hareket ? 1 : 0;
+  doc["hareket"] = r.hareket && r.pencereGecerli ? 1 : 0;
   doc["kalibrasyon"] = rfKalMetni(r.kal);
   if (r.kal == RF_KAL_SURUYOR) doc["kal_kalan"] = r.kalKalanSn;
+  // İmzalı tanık kalitesi (SOZLESMELER §3.2): hepsi HMAC kapsamında, backend denetler
+  doc["kalibrasyon_id"] = rfKalKimligi();
   doc["yontem"] = "csi";
   doc["paket"] = r.paket;
+  doc["gecerli_ornek"] = r.gecerli;
+  doc["beklenen_ornek"] = r.beklenen;
+  doc["rssi_medyan"] = r.rssiMedyan;
   doc["zaman"] = zamanDamgasi();
-  char yuk[320];
+  char yuk[448];
   if (!imzaliYuk(KONU_RF, doc, yuk, sizeof(yuk))) {
     Serial.println("[RF] !! İMZALANAMADI, yayınlanmadı");
     return;
@@ -878,9 +883,10 @@ static void turDongu() {
 #if RF_AKTIF
     const RfDurum &r = rfDurum();
     Serial.printf("[SENSOR] PIR pin=%s -> hareket=%d | RF skor=%.3f eşik=%.3f hareket=%d "
-                  "kalibrasyon=%s%s paket=%u\n",
+                  "kalibrasyon=%s(%s)%s örnek=%u/%u rssi=%d\n",
                   digitalRead(PIN_PIR) ? "HIGH" : "LOW", hareket, r.skor, r.esik, r.hareket ? 1 : 0,
-                  rfKalMetni(r.kal), r.hazir ? "" : " (CSI yok)", r.paket);
+                  rfKalMetni(r.kal), rfKalKimligi(), r.hazir ? "" : " (CSI yok)", r.gecerli,
+                  r.beklenen, r.rssiMedyan);
 #else
     Serial.printf("[SENSOR] PIR pin=%s -> hareket=%d\n",
                   digitalRead(PIN_PIR) ? "HIGH" : "LOW", hareket);
