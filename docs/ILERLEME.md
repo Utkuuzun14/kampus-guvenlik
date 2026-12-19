@@ -115,8 +115,10 @@ Davranış, backend ve mevcut hook'lar değişmedi; CSP `script-src 'self'` koru
 
 ## Sıradaki adımlar
 
-- [ ] **Ağ Tanıklığı (19.12.2026):** firmware 1.5.0'ı karta yüklemek (onay bekliyor; yedek
-      `firmware/yedek/firmware-1.4.0.bin`), ardından `scripts/tanik_deneme.py` ile denemeler
+- [x] **Firmware 1.5.0 karta yüklendi** (19.12.2026 15:43): CSI açık, kalibrasyon tamam, rf imzaları
+      kabul, sensör mesajları bozulmadı (ilk yüklemedeki `rfBaslat` sıra hatası düzeltildi; yedek
+      `firmware/yedek/firmware-1.4.0.bin`).
+- [ ] **Ağ Tanıklığı ölçümleri (19.12.2026):** `scripts/tanik_deneme.py` ile denemeler
       (deneme birimli; senaryo başına hedef 50: yuruyus, yavas, cam, bos, pir_disi_rf_yolu,
       rf_disi_pir_alani; önce kalibrasyon oturumu ve `--esikleri-sabitle`, sonra test oturumu;
       60 dk boş oda izleme) → `results/tanik_olcum.md`; sonuçla rapor Tablo X.9'u güncellemek;

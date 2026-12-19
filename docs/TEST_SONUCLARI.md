@@ -56,6 +56,16 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
 | T33 | İmzalı tanık kalitesi — 19 Aralık 2026 | `gecerli_ornek`/`beklenen_ornek`/`rssi_medyan`/`kalibrasyon_id`/`yontem`; değiştirilmiş kalite alanı, eksik alan, az örnek, zayıf sinyal, bilinmeyen yöntem | kalite alanı değişirse imza reddi; geçersiz örnek nedeniyle işaretlenir ve karar `tanik_zayif`; `/api/tanik` kalite özeti | 16/16 kontrol | BAŞARILI |
 
 ## Notlar
+- **19 Aralık 2026, 15:34–15:43 — firmware 1.5.0 gerçek karta yüklendi (COM8):** ilk yüklemede
+  sensör mesajları ve imzalar çalıştı ama RF tanığı hiç başlamadı (seri çıktı "CSI yok", 0 rf
+  mesajı). Neden: `rfBaslat()` `csiAcik = true` yaptıktan sonra eski ping oturumunu kapatmak için
+  `rfDurdur()` çağırıyor, o da `csiAcik`'i false yapıyordu. Sıra düzeltildi ve yeniden yüklendi:
+  "CSI açık (ESP_OK)", 20 ms ping, kalibrasyon 30 sn'de bitti (eşik 0,563, PIR yüzünden atlanan
+  pencere 0), örnek ~52/50, RSSI −32…−35 dBm; backend rf imzalarını kabul ediyor, kalite "iyi";
+  duman/hareket/alev/sağlık mesajları bozulmadı. Ayrıca backend dugum1'in tüm mesajlarını
+  `tekrar_oynatma` ile reddediyordu: 18.12 17:31'de bir betik dugum1 adına saat tabanlı sayaçla
+  yayın yapmıştı. Yönetici sayaç sıfırlamasıyla (`DELETE /api/butunluk/dugum1/sayac`) giderildi;
+  sıfırlamadan önce kaydedilmiş LWT'nin tek reddi beklenen yan etkidir.
 - **19 Aralık 2026, 15:17–15:27 — tam çalıştırma (T1–T33, dal `ag-tanikligi`, karar modeli +
   imzalı kalite + ATT&CK v19 sonrası):** 29/29 BAŞARILI (T21 32/32, T24 24/24, T25 20/20, T26 8/8,
   T27–T33: 11, 12, 8, 16, 7, 7, 16 kontrol). Sahte üreteç kapalı, gerçek kart deneme

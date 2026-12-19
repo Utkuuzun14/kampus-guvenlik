@@ -129,12 +129,14 @@ void rfBaslat() {
                   esp_err_to_name(e1), esp_err_to_name(e2), esp_err_to_name(e3));
     if (!csiKuruldu) return;
   }
+  // Önce önceki bağlantının ping oturumunu kapat: rfDurdur csiAcik'i false yapar, bu yüzden
+  // csiAcik = true ondan SONRA gelmeli (1.5.0 ilk yüklemede bu sıra tersti → CSI hiç açılmadı).
+  rfDurdur();
   portENTER_CRITICAL(&halkaKilit);
   halkaOku = halkaYaz;
   portEXIT_CRITICAL(&halkaKilit);
   csiAcik = true;
 
-  rfDurdur();  // önceki bağlantının ping oturumu kaldıysa
   esp_ping_config_t pc = ESP_PING_DEFAULT_CONFIG();
   pc.count = ESP_PING_COUNT_INFINITE;
   pc.interval_ms = RF_PING_ARALIGI_MS;
