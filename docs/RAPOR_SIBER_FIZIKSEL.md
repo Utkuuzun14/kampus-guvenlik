@@ -131,14 +131,20 @@ açıktır.
 | Durum | Koşul | Sonuç | ATT&CK for ICS |
 |---|---|---|---|
 | Kabul | İmza doğru, sayaç > son, zaman ±600 sn içinde | Kural motoruna girer | — |
-| `imza_yok` | İmza alanı yok (zorunlu düğümde) | Red + yüksek olay | T0856 Spoof Reporting Message |
-| `imza_gecersiz` | İmza tutmuyor / anahtar yok / sayaç yok | Red + yüksek olay | T0856 |
-| `tekrar_oynatma` | Sayaç ≤ son kabul edilen ya da zaman damgası eski | Red + yüksek olay | T0830 Adversary-in-the-Middle |
+| `imza_yok` | İmza alanı yok (zorunlu düğümde) | Red + yüksek olay | T1692.002 Unauthorized Message: Reporting Message |
+| `imza_gecersiz` | İmza tutmuyor / anahtar yok / sayaç yok | Red + yüksek olay | T1692.002 |
+| `tekrar_oynatma` | Sayaç ≤ son kabul edilen ya da zaman damgası eski | Red + yüksek olay | T1692.002 |
 | Kopya | Broker'ın yeniden iletimi (MQTT DUP) | Sessizce atılır | — |
 
 Sensör verileri bir süreç ölçümü olduğundan bu olaylar ATT&CK for ICS matrisine eşlenmiştir:
-sahte ölçüm, operatöre ve kontrol mantığına yanlış durum raporlamaktır (T0856); yakalanan
-trafiğin yeniden enjekte edilmesi araya girme yeteneğinin bir kullanımıdır (T0830).
+sahte, değiştirilmiş ya da yeniden oynatılmış ölçüm, operatöre ve kontrol mantığına yetkisiz bir
+durum raporu göndermektir: T1692.002 Unauthorized Message: Reporting Message (ICS; taktikler Evasion
+ve Impair Process Control). ATT&CK v19.0 (Nisan 2026) T0856 Spoof Reporting Message'ı kaldırıp
+yerine bu tekniği koymuştur; değişiklik kaydı ve T0856 sayfasının T1692.002'ye yönlendirmesi
+19.12.2026'da doğrulandı. Tekrar oynatma için daha önce kullanılan T0830 Adversary-in-the-Middle
+hâlâ geçerli bir tekniktir, ancak saldırganın konumunu (araya girme) anlatır; sistemimiz bu konumu
+değil, gelen mesajın kendisini gözlemlediği için gözlemlenen davranışa en yakın teknik
+T1692.002'dir. T0830 olası bir ön koşul olarak metinde anılır, olaya yazılmaz.
 
 ## X.5 Fiziksel tutarlılık: şüpheli veri tespiti
 
@@ -302,6 +308,8 @@ ulaşmasına kadar geçen zamandır.
 | Gerçek bir mesajın tekrar oynatılması | İlk mesaj kabul, tekrar reddedildi, `tekrar_oynatma` (yüksek, T0830) | 12 ms |
 | Tek örnekte 3300 → 120 düşüş (imza geçerli) | `supheli_veri` (orta, T0856); normale dönüş olayı da işlendi | 18 ms |
 | Duman = 5000 (imza geçerli) | `supheli_veri` (orta, T0856); eşik alarmı da oluştu | 36 ms |
+
+*Not (19.12.2026):* Bu tablodaki teknik kimlikleri ölçümün yapıldığı günkü eşlemedir. ATT&CK v19.0'da T0856 kaldırılıp T1692.002 Unauthorized Message: Reporting Message ile değiştirildiği için aynı olaylar artık T1692.002 olarak kaydedilir (gerekçe `docs/SOZLESMELER.md` §4.2).
 
 Beş senaryonun tamamında beklenen tepki 40 ms'nin altında oluşmuş, reddedilen değerler karar
 mekanizmasına girmemiş ve şüpheli veri alarmları bastırmamıştır. Saldırı betiği bu bilgisayar

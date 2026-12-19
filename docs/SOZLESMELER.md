@@ -330,15 +330,31 @@ karşılığı yoktur; `attack` boş kalır (uydurma eşleme yapılmaz). Eski ka
 
 ### 4.2 Mesaj bütünlüğü ve şüpheli veri (ATT&CK for ICS)
 
-Sensör ölçümü bir süreç ölçümü olduğundan bu olaylar ATT&CK for ICS'e eşlenir. T0830 sayfası
-14.12.2026'da okundu (ICS, v20.1, taktik Collection). T0856 sayfası o gün boş döndü; ad T0830
-sayfasındaki bağlantıdan doğrulandı, taktik burada yazılmadı.
+Sensör ölçümü bir süreç ölçümü olduğundan bu olaylar ATT&CK for ICS'e eşlenir.
+
+**Güncellik denetimi (19.12.2026, attack.mitre.org, içerik v20.1).** Doğrulanan:
+- v18.1 → v19.0 değişiklik kaydı (`docs/changelogs/v18.1-v19.0/changelog.json`, `ics-attack`
+  bölümü): **T0856 Spoof Reporting Message** ve T0855 Unauthorized Command Message `revocations`
+  altında; **T1692 Unauthorized Message**, T1692.001 Command Message ve **T1692.002 Reporting
+  Message** `additions` altında. `/techniques/T0856/` sayfası `/techniques/T1692/002`'ye yönlenir.
+- T1692.002 sayfası: ICS, taktikler Evasion ve Impair Process Control, sürüm 1.0, oluşturma
+  20.04.2026, son değişiklik 13.10.2026. Tanım: kontrol sistemi ortamında savunmayı atlatmak ve
+  süreç kontrolünü bozmak için sahte rapor mesajı gönderme (sayfa kendisi "T0856'nın yerine" demez;
+  yer değiştirme değişiklik kaydı ve yönlendirmeyle doğrulandı).
+- T0830 Adversary-in-the-Middle: kaldırılmamış (sürüm 2.0, son değişiklik 13.10.2026, taktik
+  Collection). Tanımı AiTM konumundaki saldırganın trafiği "block, log, modify, or inject"
+  edebileceğini söyler; "replay" kelimesi yalnızca bir azaltım (M0813) metninde geçer.
+- T0832 Manipulation of View (v1.0) ve T0815 Denial of View (v1.1): kaldırılmamış, v19.0'da
+  değişmemiş (son değişiklik 15.04.2025).
 
 | Olay | Teknik | Gerekçe |
 |---|---|---|
-| `imza_yok`, `imza_gecersiz` | [T0856 Spoof Reporting Message](https://attack.mitre.org/techniques/T0856/) | Düğüm adına imzasız ya da sahte imzalı ölçüm: operatöre/kurala sahte durum raporu |
-| `tekrar_oynatma` | [T0830 Adversary-in-the-Middle](https://attack.mitre.org/techniques/T0830/) | Trafiği yakalayıp yeniden enjekte etmek; sayfa AiTM'nin trafiği değiştirme/enjekte etme yetisini tanımlar |
-| `supheli_veri` | [T0856](https://attack.mitre.org/techniques/T0856/) (olası) | İmzası doğru ama fiziksel olarak tutarsız ölçüm (§4.3): ele geçirilmiş düğümün sahte raporu olabilir; arıza da olabilir, mesajda "olası" denir |
+| `imza_yok`, `imza_gecersiz` | [T1692.002 Unauthorized Message: Reporting Message](https://attack.mitre.org/techniques/T1692/002/) | Düğüm adına imzasız ya da sahte/değiştirilmiş imzalı ölçüm: operatöre/kurala yetkisiz durum raporu. Önceki eşleme T0856 v19.0'da bu tekniğe taşındı |
+| `tekrar_oynatma` | [T1692.002](https://attack.mitre.org/techniques/T1692/002/) | Yeniden gönderilen eski gerçek mesaj, şu an için yetkisiz bir rapor mesajıdır. **T0830 değerlendirmesi:** T0830 hâlâ geçerli ama saldırganın *konumunu* (araya girme) anlatır ve tanımı tekrar oynatmayı açıkça anmaz; sistem bu konumu değil yalnızca mesajı gözlemler (yakalama broker erişimiyle de olabilir). Bu yüzden olaya gözlemlenen davranışın tekniği yazılır; T0830 olası ön koşul olarak raporda anılır |
+| `supheli_veri` | [T1692.002](https://attack.mitre.org/techniques/T1692/002/) (olası) | İmzası doğru ama fiziksel olarak tutarsız ölçüm (§4.3): ele geçirilmiş düğümün yetkisiz raporu olabilir; arıza da olabilir, mesajda "olası" denir |
+
+19.12.2026'dan önce yazılmış olaylarda `attack` alanı T0856 / T0830 olarak kalır (geçmiş
+değiştirilmez); panel adı backend'den alır, T0856 "v19'da kaldırıldı → T1692.002" diye görünür.
 
 ### 4.3 Fiziksel tutarlılık (şüpheli veri)
 
@@ -346,7 +362,7 @@ Kod: `backend/app/tutarlilik.py`. İmzası doğru (ya da imzası zorunlu olmayan
 `hareket`, `alev` ölçümü kural motorundan önce denetlenir. Tutarsızlık **alarmı bastırmaz**:
 ölçüm kurala yine girer (ör. `duman=5000` hem eşik alarmı hem şüpheli veri üretir); şüphe ayrı
 olaydır: `sensor="supheli_veri"`, `seviye="orta"`, `kural="tutarlilik_<tür>"`, `deger` = ölçüm,
-ATT&CK T0856 (olası). Aynı düğüm + tür için 30 sn içinde ikinci olay yazılmaz.
+ATT&CK T1692.002 (olası). Aynı düğüm + tür için 30 sn içinde ikinci olay yazılmaz.
 
 | Tür | Koşul | Eşik kaynağı |
 |---|---|---|
@@ -431,14 +447,16 @@ Kart tarafı (firmware `pinler.h`): kalibrasyon 30 sn; eşik = medyan + 4 × 1,4
 medyan × 1,5), skora çevrilip [0,10; 0,95] aralığına sıkıştırılır. Kalibrasyon sırasında oda boş
 ve erişim noktası (telefon) yerinde olmalı; erişim noktası hareket ederse RF de değişir.
 
-**ATT&CK for ICS eşlemesi** (19.12.2026'da teknik sayfalarından okundu: T0832 v1.0, T0815 v1.1).
+**ATT&CK for ICS eşlemesi** (19.12.2026'da teknik sayfalarından okundu: T0832 v1.0, T0815 v1.1; ikisi de v19.0'da değişmedi, §4.2).
 İki teknik de operatörün süreç görüntüsünü hedefler; sayfalarda fiziksel sensör geçmez. Eşleme
 **etki düzeyindedir** (operatörün gördüğü hareket durumu sahte/eksik), birebir değildir.
 
 | Olay | Teknik | Taktik | Gerekçe |
 |---|---|---|---|
-| `hayalet_hareket` | [T0832 Manipulation of View](https://attack.mitre.org/techniques/T0832/) | Impact | Sahte PIR girdisiyle operatöre olmayan hareket gösterilir |
-| `sensor_korleme` | [T0815 Denial of View](https://attack.mitre.org/techniques/T0815/) | Impact | PIR körleştirilince operatör gerçek hareketi göremez (zayıf eşleme) |
+| `hayalet_hareket` | [T0832 Manipulation of View](https://attack.mitre.org/techniques/T0832/) | Impact | Tekrarlayan PIR uyuşmazlığı: olası sahte PIR girdisiyle operatöre olmayan hareket gösterilir (olası) |
+| `sensor_korleme` | [T0815 Denial of View](https://attack.mitre.org/techniques/T0815/) | Impact | Tekrarlayan RF uyuşmazlığı: PIR körleştirilirse operatör gerçek hareketi göremez (olası, zayıf eşleme) |
+| `pir_uyusmazligi`, `rf_uyusmazligi` | — | — | Tek uyuşmazlık gözlemdir, teşhis değil: eşlenmez |
+| `sizma_supheli` | [T1200 Hardware Additions](https://attack.mitre.org/techniques/T1200/) | Initial Access | Bileşenlerden biri ağa yeni donanım; `fiziksel_sizma` ile aynı |
 
 **Kalan risk:** RF tanığı da hedef alınabilir (Wi-Fi algılama sahteciliği / CSI enjeksiyonu,
 erişim noktasını oynatma, kanalı karıştırma). İki tanığı aynı anda kandırmak tek sensörü

@@ -193,13 +193,13 @@ Komutlar proje kökünden, backend venv aktifken çalıştırılır.
      `test_dugum` test hesabını kullanır; gerçek düğüme dokunmaz, e-posta üretmez.
    - **Göster:** zaman çizelgesine ~1 sn içinde beş olay düşer, ekranda her birinin süresi (ms)
      yazar:
-     - imzasız "duman=0" → **İmzasız mesaj reddedildi** (yüksek, **ATT&CK T0856**),
-     - yanlış anahtarla imzalı mesaj → **Geçersiz imza reddedildi** (yüksek, T0856),
-     - gerçek mesajın aynısı tekrar → **Tekrar oynatma reddedildi** (yüksek, **T0830**),
-     - imzası doğru ama 3300 → 120 tek örnekte düşüş ve duman=5000 → **Şüpheli veri** (orta, T0856).
+     - imzasız "duman=0" → **İmzasız mesaj reddedildi** (yüksek, **ATT&CK T1692.002**),
+     - yanlış anahtarla imzalı mesaj → **Geçersiz imza reddedildi** (yüksek, T1692.002),
+     - gerçek mesajın aynısı tekrar → **Tekrar oynatma reddedildi** (yüksek, T1692.002),
+     - imzası doğru ama 3300 → 120 tek örnekte düşüş ve duman=5000 → **Şüpheli veri** (orta, T1692.002).
 
      Üstteki **Mesaj bütünlüğü** tablosunda `test_dugum`'un "İmza reddi" ve "Tekrar" sayıları
-     artar; **ATT&CK** kartında T0856 ve T0830 görünür.
+     artar; **ATT&CK** kartında T1692.002 (Unauthorized Message: Reporting Message) görünür.
    - **Anlatılacak nokta:** TLS kanalı korur, kaynağı korumaz. Her mesaj düğüme özel anahtarla
      imzalı (HMAC-SHA256) ve yeniden başlatmada bile geri gitmeyen bir sayaç taşır; sahte ya da
      tekrar oynatılmış değer **kural motoruna hiç girmez**. Şüpheli veri ise alarmı bastırmaz:

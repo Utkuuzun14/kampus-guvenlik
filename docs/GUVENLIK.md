@@ -117,7 +117,7 @@ backend bunu gerçek ölçümden ayıramıyordu. Bu katman iki savunma ekler:
   zamanı içerir. Backend imzayı sabit zamanlı karşılaştırır, sayacı son kabul edilenden büyük
   değilse tekrar oynatma sayar. İmzasız, yanlış imzalı ya da tekrar oynatılan mesaj kural
   motoruna ve geçmişe **girmez**; yerine yüksek seviyeli güvenlik olayı yazılır
-  (ATT&CK for ICS T0856 / T0830). Olay seli: aynı düğüm + tür için 30 sn'de bir olay, aradaki
+  (ATT&CK for ICS T1692.002; 19.12.2026 öncesi T0856 / T0830, SOZLESMELER §4.2). Olay seli: aynı düğüm + tür için 30 sn'de bir olay, aradaki
   retler sayılır.
 - **Anahtarlar:** ana anahtar yalnızca `backend/.env`'de (`IMZA_ANA_ANAHTAR`); karta yalnızca
   kendi türetilmiş anahtarı yazılır (`gizli.h`, gitignore). `scripts/guvenlik_kur.py` üretir,

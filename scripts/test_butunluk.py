@@ -149,8 +149,8 @@ def test_imza(client, oturum=None):
                                          "zaman": int(time.time())}), qos=1)
         time.sleep(0.6)
         o = yeni_olaylar(onceki, {"imza_yok"})
-        k("canlı: imzasız → imza_yok, yüksek, T0856, kural butunluk",
-          len(o) == 1 and o[0]["seviye"] == "yuksek" and o[0]["attack"] == "T0856"
+        k("canlı: imzasız → imza_yok, yüksek, T1692.002, kural butunluk",
+          len(o) == 1 and o[0]["seviye"] == "yuksek" and o[0]["attack"] == "T1692.002"
           and o[0]["kural"] == "butunluk")
         k("canlı: imzasız değer kurala ve geçmişe girmedi (eşik alarmı yok)",
           isaret not in gecmis_degerleri()
@@ -160,7 +160,8 @@ def test_imza(client, oturum=None):
         client.publish(KONU, duman(isaret, anahtar=secrets.token_bytes(32)), qos=1)
         time.sleep(0.6)
         o = yeni_olaylar(onceki, {"imza_gecersiz"})
-        k("canlı: yanlış anahtar → imza_gecersiz (T0856)", len(o) == 1 and o[0]["attack"] == "T0856")
+        k("canlı: yanlış anahtar → imza_gecersiz (T1692.002)",
+          len(o) == 1 and o[0]["attack"] == "T1692.002")
 
         m = duman(402)
         client.publish(KONU, m, qos=1)
@@ -169,8 +170,8 @@ def test_imza(client, oturum=None):
         client.publish(KONU, m, qos=1)
         time.sleep(0.6)
         o = yeni_olaylar(onceki, {"tekrar_oynatma"})
-        k("canlı: tekrar oynatma → tekrar_oynatma (T0830), kayıt artmadı",
-          len(o) == 1 and o[0]["attack"] == "T0830" and gecmis_degerleri().count(402) == n)
+        k("canlı: tekrar oynatma → tekrar_oynatma (T1692.002), kayıt artmadı",
+          len(o) == 1 and o[0]["attack"] == "T1692.002" and gecmis_degerleri().count(402) == n)
 
         for _ in range(3):  # bekleme süresi içinde selin olay üretmemesi
             client.publish(KONU, json.dumps({"deger": 0}), qos=1)
@@ -269,8 +270,8 @@ def test_tutarlilik(client):
         time.sleep(0.8)
         o = yeni_olaylar(onceki, {"supheli_veri", "duman"})
         sup = [x for x in o if x["sensor"] == "supheli_veri"]
-        k("canlı: 3300 → 120 şüpheli (orta, T0856, tutarlilik_hiz)",
-          len(sup) == 1 and sup[0]["seviye"] == "orta" and sup[0]["attack"] == "T0856"
+        k("canlı: 3300 → 120 şüpheli (orta, T1692.002, tutarlilik_hiz)",
+          len(sup) == 1 and sup[0]["seviye"] == "orta" and sup[0]["attack"] == "T1692.002"
           and sup[0]["kural"] == "tutarlilik_hiz")
         k("canlı: alarm bastırılmadı (3300 yüksek + 120 normale dönüş olayları var)",
           {(x["seviye"], x["deger"]) for x in o if x["sensor"] == "duman"} >= {("yuksek", 3300),

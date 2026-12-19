@@ -15,9 +15,9 @@ Sonuç durumları:
   imzasiz        imza yok ama bu düğümde zorunlu değil (geçiş dönemi), kabul
   kopya          broker'ın yeniden iletimi (MQTT DUP) ile aynı mesaj: sessizce atılır
   bozuk          JSON değil: eskisi gibi yok sayılır (olay yok)
-  imza_yok       imza zorunluyken imzasız  → red + olay (T0856)
-  imza_gecersiz  imza tutmuyor / anahtar yok / sayaç alanı yok → red + olay (T0856)
-  tekrar_oynatma sayaç son görülenden büyük değil ya da zaman damgası eski → red + olay (T0830)
+  imza_yok       imza zorunluyken imzasız  → red + olay (T1692.002)
+  imza_gecersiz  imza tutmuyor / anahtar yok / sayaç alanı yok → red + olay (T1692.002)
+  tekrar_oynatma sayaç son görülenden büyük değil ya da zaman damgası eski → red + olay (T1692.002)
 
 Kabul edilen son sayaç ve bekleyen LWT sayacı imza_sayaclari tablosunda saklanır (en çok
 1 sn gecikmeyle), backend yeniden başlayınca tekrar oynatma penceresi açılmaz.
