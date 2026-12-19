@@ -18,6 +18,8 @@ struct RfDurum {
   uint16_t gecerli;      // aykırı filtreden geçen paket (yetersiz pencerede 0)
   uint16_t beklenen;     // pencerede beklenen paket (yayın aralığı / ping aralığı)
   int8_t rssiMedyan;     // pencere paketlerinin RSSI medyanı (dBm), paket yoksa 0
+  uint32_t pencereMs;    // ölçüm: penceredeki en eski CSI paketinden skorun hazır olmasına (ms)
+  uint32_t hesapUs;      // ölçüm: pencere işleme süresi (µs)
   uint16_t atilan;       // aykırı değer filtresinin attığı paket
   uint32_t kalNo;        // kaçıncı kalibrasyon (açılış = 1)
   uint16_t kalAtlanan;   // kalibrasyonda PIR hareketi yüzünden alınmayan pencere

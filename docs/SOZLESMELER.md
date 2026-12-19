@@ -155,7 +155,7 @@ Kart, kendi Wi-Fi bağlantısının kanal durum bilgisinden (CSI) PIR'dan bağı
 skoru üretir ve her 1 sn yayınlar (QoS 1, retain yok, §3.1 imza + sayaç):
 
 ```json
-{"dugum":"dugum1","skor":0.412,"esik":0.287,"hareket":1,"kalibrasyon":"tamam","kalibrasyon_id":"3fa1-1","yontem":"csi","paket":50,"gecerli_ornek":49,"beklenen_ornek":50,"rssi_medyan":-54,"zaman":1797247205,"sayac":40213,"imza":"…"}
+{"dugum":"dugum1","skor":0.412,"esik":0.287,"hareket":1,"kalibrasyon":"tamam","kalibrasyon_id":"3fa1-1","yontem":"csi","paket":50,"gecerli_ornek":49,"beklenen_ornek":50,"rssi_medyan":-54,"pencere_ms":1012,"hesap_us":1830,"zaman":1797247205,"zaman_ms":1797247205123,"sayac":40213,"imza":"…"}
 ```
 
 - `skor` (0–1): son 1 sn penceresinde alt taşıyıcı genliklerinin dalgalanması (yöntem:
@@ -174,6 +174,12 @@ skoru üretir ve her 1 sn yayınlar (QoS 1, retain yok, §3.1 imza + sayaç):
     Yetersiz pencere de yayınlanır (`skor` 0, `hareket` 0): backend onu sessiz kesintiden
     ("kanıt yok") ayırıp "tanık zayıf" sayar.
   - `rssi_medyan` (dBm): penceredeki CSI paketlerinin RSSI medyanı.
+  - Ölçüm alanları (karar mantığı kullanmaz, `scripts/tanik_deneme.py` gecikme raporu için;
+    HMAC kapsamındadır): `pencere_ms` = penceredeki en eski CSI paketinin alınmasından skorun
+    hazır olmasına geçen süre (1 sn pencere dahil, kart saati); `hesap_us` = pencere işleme süresi;
+    `zaman_ms` = yayın anının NTP epoch milisaniyesi (saat yoksa 0). Skor→backend gecikmesi
+    laptop varış zamanı − `zaman_ms` ile hesaplanır; iki saat NTP ile eşitlendiğinden ±onlarca ms
+    belirsizlik taşır ve raporda böyle belirtilir.
   - Backend bir örneği yalnızca `kalibrasyon=tamam`, `yontem` biliniyor, alanlar geçerli tamsayı,
     `kalibrasyon_id` var, `gecerli_ornek ≥ TANIK_ORNEK_ORAN (0,6) × beklenen_ornek` ve
     `rssi_medyan ≥ TANIK_RSSI_EN_AZ (−85)` ise **geçerli** sayar. Geçersiz örnek ne hareketi

@@ -27,6 +27,7 @@
 #include <esp_wifi.h>
 #include <ping/ping_sock.h>
 #include <math.h>
+#include <esp_timer.h>
 
 #include "pinler.h"
 
@@ -38,6 +39,7 @@
 static portMUX_TYPE halkaKilit = portMUX_INITIALIZER_UNLOCKED;
 static int8_t halka[HALKA][CSI_BAYT];
 static int8_t halkaRssi[HALKA];
+static uint32_t halkaMs[HALKA];        // paketin alındığı an (esp_timer, ms)
 static uint16_t halkaYaz = 0;          // toplam yazılan (taşma serbest)
 static uint16_t halkaOku = 0;          // ana döngünün en son aldığı
 static uint8_t apMac[6];
@@ -59,6 +61,7 @@ static bool pirGoruldu = false;
 // Pencere çalışma alanı (statik: yığına binmesin)
 static int8_t kopya[HALKA][CSI_BAYT];
 static int8_t kopyaRssi[HALKA];
+static uint32_t enEskiMs = 0;
 static uint16_t acilisNo = 0;          // kalibrasyon kimliği öneki (açılışta rastgele)
 static char kalKimlik[16] = "";
 static float norm[HALKA][ALT_TASIYICI];
@@ -73,6 +76,7 @@ static void IRAM_ATTR csiGeri(void *, wifi_csi_info_t *d) {
   portENTER_CRITICAL(&halkaKilit);
   memcpy(halka[halkaYaz % HALKA], d->buf, CSI_BAYT);
   halkaRssi[halkaYaz % HALKA] = d->rx_ctrl.rssi;
+  halkaMs[halkaYaz % HALKA] = (uint32_t)(esp_timer_get_time() / 1000);
   halkaYaz++;
   portEXIT_CRITICAL(&halkaKilit);
 }
@@ -261,12 +265,17 @@ bool rfDongu() {
     uint16_t j = (uint16_t)(halkaYaz - yeni + i) % HALKA;
     memcpy(kopya[i], halka[j], CSI_BAYT);
     kopyaRssi[i] = halkaRssi[j];
+    if (i == 0) enEskiMs = halkaMs[j];
   }
   halkaOku = halkaYaz;
   portEXIT_CRITICAL(&halkaKilit);
 
   uint16_t atilan;
+  int64_t hesapBas = esp_timer_get_time();
   float ham = pencereHesapla(yeni, atilan);
+  int64_t hesapBit = esp_timer_get_time();
+  durum.hesapUs = (uint32_t)(hesapBit - hesapBas);
+  durum.pencereMs = yeni ? (uint32_t)(hesapBit / 1000) - enEskiMs : 0;
   durum.paket = yeni;
   durum.atilan = atilan;
   durum.beklenen = RF_YAYIN_ARALIGI_MS / RF_PING_ARALIGI_MS;

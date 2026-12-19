@@ -742,7 +742,13 @@ static void rfYayinla() {
   doc["gecerli_ornek"] = r.gecerli;
   doc["beklenen_ornek"] = r.beklenen;
   doc["rssi_medyan"] = r.rssiMedyan;
+  // Gecikme ölçümü (scripts/tanik_deneme.py): CSI → skor kartta, skor → backend NTP saatiyle
+  doc["pencere_ms"] = r.pencereMs;
+  doc["hesap_us"] = r.hesapUs;
   doc["zaman"] = zamanDamgasi();
+  struct timeval tv;
+  gettimeofday(&tv, nullptr);
+  doc["zaman_ms"] = tv.tv_sec >= GECERLI_EPOCH ? (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000 : 0LL;
   char yuk[448];
   if (!imzaliYuk(KONU_RF, doc, yuk, sizeof(yuk))) {
     Serial.println("[RF] !! İMZALANAMADI, yayınlanmadı");
