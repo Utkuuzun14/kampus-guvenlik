@@ -101,6 +101,7 @@ içindeki T22/T23 (simüle olaylarla canlı; gerçek ARP zehirleme yapılmaz). C
 `test_ag` hesabını kullanır, çalışan gerçek nöbetçiyi etkilemez.
 
 ## Sunum senaryosu
+Sabah hazırlığı için tek sayfalık liste: `docs/SUNUM_GUNU_KONTROL.md`.
 Ön koşul: `backend/.env` dolu (e-posta için `SMTP_KULLANICI` / `SMTP_PAROLA`).
 Komutlar proje kökünden, backend venv aktifken çalıştırılır.
 

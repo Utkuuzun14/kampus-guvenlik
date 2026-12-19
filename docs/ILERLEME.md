@@ -116,8 +116,8 @@ Davranış, backend ve mevcut hook'lar değişmedi; CSP `script-src 'self'` koru
 ## Sıradaki adımlar
 
 - [x] **Firmware 1.5.0 karta yüklendi** (19.12.2026 15:43): CSI açık, kalibrasyon tamam, rf imzaları
-      kabul, sensör mesajları bozulmadı (ilk yüklemedeki `rfBaslat` sıra hatası düzeltildi; yedek
-      `firmware/yedek/firmware-1.4.0.bin`).
+      kabul, sensör mesajları bozulmadı (ilk yüklemedeki `rfBaslat` sıra hatası düzeltildi; yedekler
+      `firmware/yedek/firmware-1.4.0.bin` ve `firmware-1.5.0.bin`, yerel).
 - [ ] **Ağ Tanıklığı ölçümleri (19.12.2026):** `scripts/tanik_deneme.py` ile denemeler
       (deneme birimli; senaryo başına hedef 50: yuruyus, yavas, cam, bos, pir_disi_rf_yolu,
       rf_disi_pir_alani; önce kalibrasyon oturumu ve `--esikleri-sabitle`, sonra test oturumu;

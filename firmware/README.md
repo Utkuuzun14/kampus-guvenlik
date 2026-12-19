@@ -54,6 +54,9 @@ tanık olarak bir hareket skoru üretir
 - Geri dönüş: yüklemeden önce alınan yedek `firmware/yedek/firmware-1.4.0.bin` (gitignore):
   `python ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s2 --port COM8 write_flash 0x10000 firmware/yedek/firmware-1.4.0.bin`
   (yalnızca uygulama bölümü yazılır, NVS ve imza sayacı korunur).
+- Kartta çalışan 1.5.0'ın da yerel yedeği var (`firmware/yedek/firmware-1.5.0.bin`, gitignore;
+  kart 19.12.2026 15:43'te bu binary ile doğrulandı). Kartın uygulaması bozulursa aynı komutla
+  `firmware-1.5.0.bin` yazılır; yedek yoksa `python -m platformio run -t upload` ile yeniden derlenip yüklenir.
 
 ## Bağlantı şeması
 
