@@ -215,10 +215,12 @@ Komutlar proje kökünden, backend venv aktifken çalıştırılır.
    PIR'dan farklı fiziksel prensiple çalışan ikinci bir hareket tanığı üretir. Uyuşmazlık teşhis
    değildir: tek uyuşmazlık bilgi kaydı, 10 dk'da ≥ 3 tekrar uyarı, + yeni cihaz + mesai dışı/gece
    kritik "fiziksel sızma şüphesi" (ayrıntı: docs/SOZLESMELER.md §4.4, docs/GUVENLIK.md §4.5).
-   - **Kalibrasyon:** panelde Siber-Fiziksel → **Tanıklar** kartında `dugum1` rozeti
-     "Kalibrasyon" iken (kart açılışında 30 sn) odada kimse hareket etmesin, telefon (erişim
-     noktası) yerinde dursun. Yeniden kalibrasyon: kartın **"0" butonunu 3 sn basılı tut**.
-     Rozet "İzleniyor" olur, kesikli çizgi eşiktir.
+   - **Kalibrasyon:** telefonu (erişim noktası) kartla aynı yükseklikte ~2 m uzağa koy; yürüyüş
+     ikisinin arasındaki hattı kesmeli. Panelde Siber-Fiziksel → **Tanıklar** kartında `dugum1`
+     rozeti "Kalibrasyon" iken (kart açılışında 30 sn) **odadan çık** (hareketsiz oturmak eşiği
+     yükseltir), telefon yerinde dursun. Yeniden kalibrasyon: kartın **"0" butonunu 3 sn basılı
+     tut**. Rozet "İzleniyor" olur, kesikli çizgi eşiktir; eşik 0,85'in üstündeyse yeniden
+     kalibre et. Konuşma akışı: `docs/SUNUM_NOTLARI_AG_TANIKLIGI.md`.
    - **Normal:** PIR'ın önünden yürü → RF eğrisi eşiğin üstüne çıkar, PIR bloğu yanar, rozet
      **Doğrulandı**; olay akışındaki hareket olayında "Tanık: doğrulandı".
    - **Körleme (cam/kavanoz):** PIR'ın önüne şeffaf cam ya da plastik kavanoz koy, arkasında
