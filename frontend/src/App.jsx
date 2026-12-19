@@ -17,7 +17,7 @@ import BaglantiSeridi from "./components/BaglantiSeridi";
 import { Iskelet } from "./components/Iskelet";
 import KampusIkizi from "./components/KampusIkizi";
 import VeriHatti from "./components/VeriHatti";
-import DugumKarnesi from "./components/DugumKarnesi";
+import BolgeDetayi from "./components/BolgeDetayi";
 import IsiHaritasi from "./components/IsiHaritasi";
 import SeviyeDagilimi from "./components/SeviyeDagilimi";
 import OlayTablosu from "./components/OlayTablosu";
@@ -411,11 +411,12 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
 
           {sayfa === "kampus" && (
             <>
-              <DugumKarnesi dugumler={dugumListesi.filter((d) => haritadaMi(d.id))}
+              <BolgeDetayi dugumler={dugumListesi.filter((d) => haritadaMi(d.id))}
                 secili={gosterilenDugum} onSec={setSeciliDugum} alarmdakiler={alarmdakiler}
                 esik={esik} dumanSon60={dumanSon60} saglik={saglik} butunluk={butunluk.liste}
-                taniklar={tanik.liste} olaylar={siberOlaylar}
-                limitDolu={analitik.length >= ANALITIK_LIMIT} konumlar={konumlar} simdiSn={simdiSn}
+                taniklar={tanik.liste} olaylar={siberOlaylar} acikAlarmlar={acikAlarmlar}
+                limitDolu={analitik.length >= ANALITIK_LIMIT}
+                gece={["gece", "mesai_disi"].includes(mod.bilgi?.etkin_mod)} simdiSn={simdiSn}
                 onGuncellendi={guncellemeUygula} onDetay={setSeciliOlay} />
             </>
           )}
