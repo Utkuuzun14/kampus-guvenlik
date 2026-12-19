@@ -138,8 +138,8 @@ Davranış, backend ve mevcut hook'lar değişmedi; CSP `script-src 'self'` koru
       hareket → "FİZİKSEL SIZMA · MESAİ DIŞI" + e-posta).
 - [x] Ağ nöbetçisi `scripts\baslat.bat`'a eklendi (14.12.2026): `scripts\ag_nobetcisi.json` varsa kendi
       penceresinde açılır, yoksa atlanır.
-- [ ] (İsteğe bağlı) PIR'ın süre (Tx) düğmesini kısaltmak: sensör görüş alanında biri varken
-      uzun süre 1'de kalıyor; işlevi etkilemiyor, yalnızca demoda yeni hareketi geciktiriyor.
+- [x] PIR'ın süre (Tx) ve menzil (Sx) düğmeleri kısaltıldı (19.12.2026): boş odada PIR
+      ısınmadan sonra LOW'a düşüyor; kalibrasyon ve denemeler için gerekliydi.
 
 ## Bilinen sınırlar
 
