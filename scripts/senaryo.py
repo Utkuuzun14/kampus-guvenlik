@@ -127,6 +127,14 @@ def rf(client, dugum, skor, hareket):
     sv.rf_yayinla(client, dugum, skor, hareket)
 
 
+def rf_belirgin():
+    """Körleme demosunda RF skor aralığı: backend'in "belirgin" sınırının (tanik.belirgin_esik:
+    eşik + KORLEME_SKOR_PAY × (1 − eşik)) güvenle üstü. sv.RF_HAREKET (0,45–0,85) eşik 0,30'da
+    sınırın (0,51) altına düşebildiği için 5 sn'lik belirgin koşu her zaman oluşmuyordu."""
+    sinir = sv.RF_ESIK + config.KORLEME_SKOR_PAY * (1.0 - sv.RF_ESIK)
+    return (min(sinir + 0.08, 0.9), 0.92)
+
+
 def tanik_turu(client, dugum, hareket, rf_skor, rf_hareket, etiket=""):
     """Bir PIR turu (3 sn): ölçüm, sonra 1 sn arayla 3 RF örneği."""
     for sensor, deger in (("duman", random.randint(150, 400)), ("hareket", hareket), ("alev", 0)):
@@ -173,7 +181,7 @@ def korleme(client, dugum, tekrar=None):
         tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
         for i in range(tekrar):
             for _ in range(2):
-                tanik_turu(client, dugum, 0, sv.RF_HAREKET, 1,
+                tanik_turu(client, dugum, 0, rf_belirgin(), 1,
                            f"  ← SİMÜLE körlenmiş PIR {i + 1}/{tekrar}")
             tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
     finally:

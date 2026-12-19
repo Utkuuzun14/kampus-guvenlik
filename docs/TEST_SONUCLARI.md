@@ -53,9 +53,18 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
 | T30 | Tanık zayıf / kanıt yok / doğrulandı — 19 Aralık 2026 (simüle) | RF kesik, kalibrasyon sürüyor/geçersiz, örnek az, bağlantı yeni, seyrek RF, RF hareketli PIR kenarı | zayıf tanıkta karar `tanik_zayif` (asla "hareket yok" / uyuşmazlık denmez), RF yokken `kanit_yok`, RF hareketinde `tanik=dogrulandi` | 16/16 kontrol | BAŞARILI |
 | T31 | Eski firmware uyumluluğu — 19 Aralık 2026 | rf yayınlamayan düğümde PIR 0 → 1 | tanık kuralı sessiz, olayda `tanik` NULL, uyuşmazlık olayı yok | 7/7 kontrol | BAŞARILI |
 | T32 | Fiziksel sızma şüphesi — 19 Aralık 2026 (birim + canlı, `test_ag` TLS) | uyuşmazlık + yeni cihaz, iki sıra (119 sn eşleşir, pencere dışı eşleşmez); gece ve mesai saati; canlı: mod mesai_disi, RF uyuşmazlığı + `test_ag` yeni cihaz | gece/mesai dışı `sizma_supheli` (kritik, `korelasyon_tanik`, T1200, "kesin teşhis değil", 2 ilişkili olay); mesai saatinde üretilmez | 7/7 kontrol | BAŞARILI |
-| T33 | İmzalı tanık kalitesi — 19 Aralık 2026 | `gecerli_ornek`/`beklenen_ornek`/`rssi_medyan`/`kalibrasyon_id`/`yontem`; değiştirilmiş kalite alanı, eksik alan, az örnek, zayıf sinyal, bilinmeyen yöntem | kalite alanı değişirse imza reddi; geçersiz örnek nedeniyle işaretlenir ve karar `tanik_zayif`; `/api/tanik` kalite özeti | 16/16 kontrol | BAŞARILI |
+| T33 | İmzalı tanık kalitesi — 19 Aralık 2026 | `gecerli_ornek`/`beklenen_ornek`/`rssi_medyan`/`kalibrasyon_id`/`yontem`; değiştirilmiş kalite alanı, eksik alan, az örnek, zayıf sinyal, bilinmeyen yöntem | kalite alanı değişirse imza reddi; geçersiz örnek nedeniyle işaretlenir ve karar `tanik_zayif`; `/api/tanik` kalite özeti; sahte üreteç kimliği ve körleme demo aralığı | 18/18 kontrol (19.12 23:40; önce 16/16) | BAŞARILI |
 
 ## Notlar
+- **19 Aralık 2026, 23:30 — demo provasında bulunan iki kusur:** (1) `sahte_veri.py` kalibrasyon
+  kimliğini `"5a{dugum[-1]}0-1".format(...)` ile üretiyordu; `str.format` negatif indeksi
+  desteklemediği için her RF yayını `TypeError` veriyordu (sahte düğümlerin RF iş parçacığı ve
+  `senaryo.py hayalet/korleme`). Testler RF mesajını kendi yardımcı fonksiyonuyla ürettiği için
+  yakalanmamıştı. (2) Belirgin RF kuralı değişince (`eşik + 0,3 × (1 − eşik)`, eşik 0,30 → 0,51)
+  körleme demosunun 0,45–0,85 rastgele skoru bazen sınırın altında kalıyor, uyarıya tırmanmıyordu;
+  demo artık sınırın üstünde skor üretir. Prova: `hayalet dugum2` → 3 bilgi + `hayalet_hareket`
+  (orta, T0832); `korleme dugum3` → `sensor_korleme` (orta, T0815). İkisi için T33'e regresyon
+  kontrolü eklendi; T27–T33 7/7.
 - **19 Aralık 2026, 17:24–18:30 — kurulum gözlemleri (ölçüm değil):** ikinci 5 yürüyüş denemesinin
   hepsi "kanıt yok" çıktı. Nedenler kurulumdaydı, yazılımda değil: (1) HC-SR501'in tutma süresi
   uzundu, PIR denemeler arasında ve oda boşken de HIGH kalıyordu; kalibrasyon 9 "geçersiz" oldu

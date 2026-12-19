@@ -533,6 +533,12 @@ def test_kalite(client):
           not az["gecerli"] and az["hareket"] == 0 and "12/50" in az["neden"])
         k("zayıf sinyal (−90 dBm) → geçersiz", not k_rf(0.4, 0, rssi_medyan=-90)["gecerli"])
         k("bilinmeyen yöntem → geçersiz", "yöntem" in k_rf(0.4, 0, yontem="radar")["neden"])
+        import sahte_veri as sv
+        import senaryo
+        k("sahte üreteç kalibrasyon kimliği (str.format negatif indeks hatası, 19.12)",
+          sv.rf_kal_id("dugum2") == "5a20-1")
+        k("körleme demosu RF aralığı belirgin sınırın üstünde",
+          senaryo.rf_belirgin()[0] > tanik.belirgin_esik(sv.RF_ESIK, A))
         v = rf_veri(0.4, 0)
         for alan in ("gecerli_ornek", "beklenen_ornek", "kalibrasyon_id"):
             eksik = {x: y for x, y in v.items() if x != alan}
