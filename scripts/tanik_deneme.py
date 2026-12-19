@@ -70,6 +70,9 @@ UYUSMAZLIK = ("rf_uyusmazligi", "pir_uyusmazligi")
 CIKTILAR = ("rf_uyusmazligi", "pir_uyusmazligi", "dogrulandi", "tanik_zayif", "kanit_yok")
 HEDEF = 50
 KUYRUK_SN = 5.0    # pencere (3) + gecikme (1.5) kapansın
+ON_KAYIT_SN = 8.0  # BAŞLA'dan önceki bağlam (t < 0): karar penceresi kenardan tur + pencere (6 sn)
+                   # geriye bakar; bu veri olmazsa yeniden oynatma sahte "örnek az" üretir.
+                   # Ön kayıt yalnızca durumu besler; çıktıya yalnızca t ≥ 0 kararları girer.
 
 SONUC = os.path.join(KOK, "results")
 HAM = os.path.join(SONUC, "tanik_ham.csv")
@@ -190,6 +193,7 @@ def kaydet(dugum, oturum, senaryo, sure, geri_sayim, not_, tekrar, ara):
         if durum != "tamam":
             raise SystemExit(f"Kalibrasyon {durum} (kalan {son.get('kal_kalan', '?')} sn). Bitince "
                              "tekrar çalıştırın; kalibrasyonda oda boş ve telefon yerinde olmalı.")
+        baglanti_t = time.time()
         print(f"RF hazır: skor {son.get('skor')} eşik {son.get('esik')} örnek "
               f"{son.get('gecerli_ornek')}/{son.get('beklenen_ornek')} RSSI {son.get('rssi_medyan')} "
               f"kal {son.get('kalibrasyon_id')}")
@@ -199,9 +203,11 @@ def kaydet(dugum, oturum, senaryo, sure, geri_sayim, not_, tekrar, ara):
             for j in range(geri_sayim, 0, -1):
                 print(f"  başlıyor {j}...", flush=True)
                 time.sleep(1)
-            with kilit:
-                kayitlar.clear()
+            # Ön kayıt: en az ON_KAYIT_SN bağlam olsun (ilk denemede gerekirse bekle)
+            time.sleep(max(0.0, baglanti_t + ON_KAYIT_SN - time.time()))
             t0 = time.time()
+            with kilit:
+                kayitlar[:] = [x for x in kayitlar if x[0] >= t0 - ON_KAYIT_SN]
             print("  BAŞLA", flush=True)
             while time.time() - t0 < sure:
                 time.sleep(1)
@@ -225,7 +231,7 @@ def kaydet(dugum, oturum, senaryo, sure, geri_sayim, not_, tekrar, ara):
             if n_rf < 0.8 * (sure + KUYRUK_SN):
                 print("  UYARI: beklenenden az RF mesajı; bağlantı zayıf olabilir.")
             if i + 1 < tekrar:
-                print(f"  {ara} sn ara (başlangıç konumuna dön)", flush=True)
+                print(f"  {ara} sn ara (başlangıç konumuna dön; PIR'ın görmediği yerde bekle)", flush=True)
                 time.sleep(ara)
     finally:
         c.loop_stop()
@@ -309,7 +315,10 @@ def oynat(satirlar, a):
     kararlar += tanik.kararlari_coz(durum, son_t + 100.0, a)   # kuyrukta kalanlar
     for k in kararlar:
         k["t"] -= KAY
-    return {"kararlar": kararlar, "rf_uyusma": rf_uyusma, "rf": rf}
+    # Ön kayıt (t < 0) yalnızca bağlamdır: denemenin çıktısı BAŞLA'dan sonraki olaylardır.
+    return {"kararlar": [k for k in kararlar if k["t"] >= 0],
+            "rf_uyusma": [t for t in rf_uyusma if t >= 0],
+            "rf": [x for x in rf if x[0] >= 0]}
 
 
 def deneme_ciktisi(satirlar, a):
@@ -351,7 +360,7 @@ def denemeler_oku():
 
 def env_satirlari(ayar):
     ad = {"pencere": "TANIK_PENCERE_SN", "kapsama": "TANIK_KAPSAMA_ORAN",
-          "korleme_sure": "KORLEME_SURE_SN", "korleme_kat": "KORLEME_SKOR_KAT",
+          "korleme_sure": "KORLEME_SURE_SN", "korleme_pay": "KORLEME_SKOR_PAY",
           "tekrar_esik": "TANIK_TEKRAR_ESIK"}
     return [f"{ad[k]}={ayar[k]}" for k in ad if k in ayar]
 
@@ -398,18 +407,19 @@ def esikleri_sabitle(zorla=False):
         a["korleme_sure"] = en_uzun + 2
     gerekce.append(f"korleme_sure {a['korleme_sure']} sn: boş odada en uzun RF hareket koşusu "
                    f"{en_uzun} sn")
-    # 3) Belirginlik katı: cam denemelerinde skor/eşik medyanı
+    # 3) Belirginlik payı: cam denemelerinde (skor − eşik) / (1 − eşik) medyanı
     oranlar = []
     for m in kal:
         if m["senaryo"] != "cam":
             continue
-        r = [k["skor"] / k["esik"] for _t, k, _ in oynat(ham.get(m["deneme"], []), a)["rf"]
-             if k["gecerli"] and k["hareket"] and k["esik"] > 0]
+        r = [(k["skor"] - k["esik"]) / (1.0 - k["esik"])
+             for _t, k, _ in oynat(ham.get(m["deneme"], []), a)["rf"]
+             if k["gecerli"] and k["hareket"] and 0 < k["esik"] < 1]
         if r:
             oranlar.append(statistics.median(r))
-    if oranlar and min(oranlar) < a["korleme_kat"]:
-        a["korleme_kat"] = max(1.0, round(min(oranlar) * 0.9, 2))
-    gerekce.append(f"korleme_kat {a['korleme_kat']}: cam denemelerinde skor/eşik medyanı en düşük "
+    if oranlar and min(oranlar) < a["korleme_pay"]:
+        a["korleme_pay"] = max(0.0, round(min(oranlar) * 0.9, 2))
+    gerekce.append(f"korleme_pay {a['korleme_pay']}: cam denemelerinde (skor−eşik)/(1−eşik) medyanı en düşük "
                    + (f"{min(oranlar):.2f}" if oranlar else "– (cam denemesi yok)"))
     veri = {"olusturma": datetime.now().isoformat(timespec="seconds"),
             "kaynak_denemeler": [m["deneme"] for m in kal], "ayar": a, "karma": karma(a),

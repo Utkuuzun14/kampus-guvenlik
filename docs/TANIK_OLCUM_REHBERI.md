@@ -125,14 +125,20 @@ reddeder.
 
 ## 4. Test oturumu (senaryo başına 50 deneme)
 
+> **Her denemenin altın kuralı:** geri sayımda ve aradaki 10 sn'de **PIR'ın görmediği** başlangıç
+> noktasında bekle (A yolunun koninin dışındaki ucu). Bir deneme, odaya / koniye **giriş** olayıdır:
+> PIR deneme başlamadan önce seni görürse denemede 0 → 1 kenarı olmaz ve sonuç "kanıt yok" çıkar.
+> Araç BAŞLA'dan önceki 8 sn'yi bağlam olarak kaydeder (karar penceresi geriye 6 sn bakar).
+
 Her komut 50 denemeyi arka arkaya yapar. Ekranda "BAŞLA" görünce hareket et. "DUR" görünce
 olduğun yerde kal (5 sn kuyruk), sonra aradaki 10 sn içinde başlangıç noktasına dön. Yorulursan Ctrl+C ile durdur; o ana kadarki denemeler kaydedilmiş
 olur. Kalanı için aynı komutu daha küçük bir `--tekrar` ile yeniden çalıştır.
 
 ### 4.1 `yuruyus`: normal yürüyüş (~35 dk)
 - **Nerede:** yol A. PIR'ın önünden ve K–T hattının üstünden geçen yol, karttan ~1,5–2 m.
-- **Ne yap:** "BAŞLA"da yolun bir ucundan öbürüne normal hızda yürü, dön, geri gel. 20 sn
-  boyunca bunu tekrarla.
+  Başlangıç ucu PIR konisinin **dışında** olsun (ör. kapının yanı).
+- **Ne yap:** "BAŞLA"da koninin dışından girip yolun öbür ucuna normal hızda yürü, dön, geri gel.
+  20 sn boyunca bunu tekrarla. "DUR"dan sonra 10 sn'lik arada başlangıç ucuna (koninin dışına) dön.
 - **Beklenen:** doğrulandı.
 
 ```powershell

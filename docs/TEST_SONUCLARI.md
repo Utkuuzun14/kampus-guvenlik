@@ -49,13 +49,20 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
 | T26 | Saldırı demosu uçtan uca — 17 Aralık 2026 (ilk: 14 Aralık) | `scripts/saldiri_demo.py`: dış adresler (8.8.8.8, test.mosquitto.org, 192.168.1.1); (a) imzasız duman=0, (b) yanlış anahtar, (c) tekrar oynatma, (d1) 3300 → 120, (d2) 5000 | dış adres reddedilir; her senaryoda beklenen olay < 1 sn | 8/8 kontrol; panele (WS) tepki: a 12, b 8, c 9, d1 22, d2 6 ms (14 Aralık: 22, 10, 12, 18, 36 ms) | BAŞARILI |
 | T27 | Ağ Tanıklığı: rf mesajı — 19 Aralık 2026 | birim: rf imzası (kabul, tekrar, değiştirilmiş skor, imzasız), `ayikla` (aralık dışı / NaN skor, bool hareket, bilinmeyen kalibrasyon, kalibrasyon sürerken hareket=1 → 0), abonelik ve ACL; canlı: `test_dugum` imzalı ve imzasız `.../rf` | imzalı rf kabul, `/api/tanik` ve WS "tanik" güncel; tekrar/değiştirilmiş/imzasız reddedilir | 11/11 kontrol | BAŞARILI |
 | T28 | PIR uyuşmazlığı + tırmanma — 19 Aralık 2026 (simüle) | RF kaliteli ve sessizken PIR 0 → 1; tek ve 10 dk içinde 3 kez | tek → bilgi kaydı `pir_uyusmazligi`, hareket olayı `tanik=uyusmazlik`; 3. → `hayalet_hareket` (orta, T0832); alarm bastırılmaz | 12/12 kontrol | BAŞARILI |
-| T29 | RF uyuşmazlığı + tırmanma — 19 Aralık 2026 (simüle) | RF ≥ 5 sn belirgin hareket, PIR hep 0; tek ve 3 koşu; PIR'ın gördüğü koşu | tek → bilgi `rf_uyusmazligi`; 3. → `sensor_korleme` (orta, T0815); PIR görünce uyuşmazlık yok | 8/8 kontrol | BAŞARILI |
+| T29 | RF uyuşmazlığı + tırmanma — 19 Aralık 2026 (simüle) | RF ≥ 5 sn belirgin hareket, PIR hep 0; tek ve 3 koşu; PIR'ın gördüğü koşu | tek → bilgi `rf_uyusmazligi`; 3. → `sensor_korleme` (orta, T0815); PIR görünce uyuşmazlık yok; yüksek eşikte (0,82) belirgin sınırı < 1 | 9/9 kontrol (19.12 17:40; önce 8/8) | BAŞARILI |
 | T30 | Tanık zayıf / kanıt yok / doğrulandı — 19 Aralık 2026 (simüle) | RF kesik, kalibrasyon sürüyor/geçersiz, örnek az, bağlantı yeni, seyrek RF, RF hareketli PIR kenarı | zayıf tanıkta karar `tanik_zayif` (asla "hareket yok" / uyuşmazlık denmez), RF yokken `kanit_yok`, RF hareketinde `tanik=dogrulandi` | 16/16 kontrol | BAŞARILI |
 | T31 | Eski firmware uyumluluğu — 19 Aralık 2026 | rf yayınlamayan düğümde PIR 0 → 1 | tanık kuralı sessiz, olayda `tanik` NULL, uyuşmazlık olayı yok | 7/7 kontrol | BAŞARILI |
 | T32 | Fiziksel sızma şüphesi — 19 Aralık 2026 (birim + canlı, `test_ag` TLS) | uyuşmazlık + yeni cihaz, iki sıra (119 sn eşleşir, pencere dışı eşleşmez); gece ve mesai saati; canlı: mod mesai_disi, RF uyuşmazlığı + `test_ag` yeni cihaz | gece/mesai dışı `sizma_supheli` (kritik, `korelasyon_tanik`, T1200, "kesin teşhis değil", 2 ilişkili olay); mesai saatinde üretilmez | 7/7 kontrol | BAŞARILI |
 | T33 | İmzalı tanık kalitesi — 19 Aralık 2026 | `gecerli_ornek`/`beklenen_ornek`/`rssi_medyan`/`kalibrasyon_id`/`yontem`; değiştirilmiş kalite alanı, eksik alan, az örnek, zayıf sinyal, bilinmeyen yöntem | kalite alanı değişirse imza reddi; geçersiz örnek nedeniyle işaretlenir ve karar `tanik_zayif`; `/api/tanik` kalite özeti | 16/16 kontrol | BAŞARILI |
 
 ## Notlar
+- **19 Aralık 2026, 17:10–17:40 — ilk gerçek kart denemelerinde bulunan iki kusur:** (1) RF
+  uyuşmazlığının "belirgin" koşulu `skor ≥ 1,3 × eşik`, skor 0–1 aralığında olduğu için eşik > 0,77
+  iken hiç sağlanamıyordu (kalibrasyon eşiği 0,82 → sınır 1,07; körleme tespit edilemezdi).
+  Yeni kural `skor ≥ eşik + KORLEME_SKOR_PAY (0,3) × (1 − eşik)` (0,82 → 0,874). (2) Ölçüm aracı
+  BAŞLA öncesi bağlamı kaydetmediğinden yeniden oynatma sahte "tanık zayıf" üretiyordu; 8 sn ön
+  kayıt eklendi, hatalı 5 deneme `results/tanik_arsiv/` altına alındı. T27–T33: 11, 12, 9, 16, 7,
+  7, 16 kontrol, hepsi BAŞARILI.
 - **19 Aralık 2026, 15:34–15:43 — firmware 1.5.0 gerçek karta yüklendi (COM8):** ilk yüklemede
   sensör mesajları ve imzalar çalıştı ama RF tanığı hiç başlamadı (seri çıktı "CSI yok", 0 rf
   mesajı). Neden: `rfBaslat()` `csiAcik = true` yaptıktan sonra eski ping oturumunu kapatmak için

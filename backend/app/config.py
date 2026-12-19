@@ -150,9 +150,11 @@ TANIK_ISINMA_SN = float(os.getenv("TANIK_ISINMA_SN", "10"))
 # Tırmanma: aynı türden uyuşmazlık bu pencerede en az ESIK kez → uyarı (hayalet / körleme olayı)
 TANIK_TEKRAR_PENCERE_SN = float(os.getenv("TANIK_TEKRAR_PENCERE_SN", "600"))
 TANIK_TEKRAR_ESIK = int(os.getenv("TANIK_TEKRAR_ESIK", "3"))
-# RF uyuşmazlığı (körleme şüphesi): RF en az bu kadar ardışık saniye belirgin hareket (skor >= KAT × eşik), PIR hep 0
+# RF uyuşmazlığı (körleme şüphesi): RF en az bu kadar ardışık saniye belirgin hareket, PIR hep 0.
+# Belirgin: skor >= eşik + PAY × (1 − eşik). Skor 0–1 aralığında olduğundan pay, eşiğin üstünde kalan
+# aralığın kesridir (eski "KAT × eşik" kuralı eşik > 0,77'de hiç sağlanamıyordu).
 KORLEME_SURE_SN = int(os.getenv("KORLEME_SURE_SN", "5"))
-KORLEME_SKOR_KAT = float(os.getenv("KORLEME_SKOR_KAT", "1.3"))
+KORLEME_SKOR_PAY = float(os.getenv("KORLEME_SKOR_PAY", "0.3"))
 # Uyarı seviyesindeki hayalet / körleme olayı düğüm başına bu kadar sn'de bir (aradakiler sayılır)
 TANIK_OLAY_BEKLEME_SN = float(os.getenv("TANIK_OLAY_BEKLEME_SN", "60"))
 

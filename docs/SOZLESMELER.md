@@ -397,7 +397,7 @@ olayları yine oluşur, yalnızca güven etiketi (`olaylar.tanik`) alır.
 |---|---|---|---|
 | `dogrulandi` | PIR `0 → 1` (sunucuya varış `t`) ve `[t − TUR − PENCERE, t + PENCERE]` içinde **geçerli** bir RF örneği `hareket=1` | `dogrulandi` | panel: "Tanık: doğrulandı" |
 | `pir_uyusmazligi` | aynı pencerede RF **kalitesi yeterli** (aşağıda) ve geçerli örneklerin hepsi `hareket=0` | `uyusmazlik` | bilgi kaydı `pir_uyusmazligi` (`iliskili=[hareket_id]`, `deger` = en yüksek skor × 1000) → tırmanma |
-| `rf_uyusmazligi` | RF en az `KORLEME_SURE_SN` ardışık geçerli saniye **belirgin** hareket (`hareket=1` ve `skor ≥ KORLEME_SKOR_KAT × esik`; ≤ 2 sn boşluk sayılır), PIR o koşu boyunca (bir tur önceden itibaren) en az bir ölçüm göndermiş ve hep 0 | — | bilgi kaydı `rf_uyusmazligi` (`deger` = süre sn), koşu başına bir kez → tırmanma |
+| `rf_uyusmazligi` | RF en az `KORLEME_SURE_SN` ardışık geçerli saniye **belirgin** hareket (`hareket=1` ve `skor ≥ esik + KORLEME_SKOR_PAY × (1 − esik)`; ≤ 2 sn boşluk sayılır), PIR o koşu boyunca (bir tur önceden itibaren) en az bir ölçüm göndermiş ve hep 0 | — | bilgi kaydı `rf_uyusmazligi` (`deger` = süre sn), koşu başına bir kez → tırmanma |
 | `tanik_zayif` | pencerede RF var ama ölçüm kalitesi yetersiz: geçerli örnek `KAPSAMA × pencere` altında, kalibrasyon yok/sürüyor/geçersiz ya da bağlantı yeni kuruldu (`TANIK_ISINMA_SN`) | `zayif` | **hiçbir sonuç çıkarılmaz**; "hareket yok" denmez, uyuşmazlık kaydı üretilmez. Panel: "Tanık zayıf (karar yok)" + neden |
 | `kanit_yok` | pencerede hiç RF örneği yok (RF kesildi) | `yok` | sonuç yok; panel "Tanık: kanıt yok" |
 | (kural kapalı) | düğüm son 120 sn içinde hiç RF yayınlamadı (eski firmware) | — | `tanik` yazılmaz; panel "Tanık yok" |
@@ -446,7 +446,7 @@ bir yolda yürümek `rf_uyusmazligi`, RF'nin zayıf olduğu bir köşede PIR'ın
 | `TANIK_TEKRAR_PENCERE_SN` | 600 | Tırmanma penceresi (10 dk): kısa bir saldırı/deneme dizisini kapsar, gün içindeki seyrek kapsama uyuşmazlıklarını biriktirmez |
 | `TANIK_TEKRAR_ESIK` | 3 | 1 ya da 2 uyuşmazlık kapsama farkıyla açıklanabilir; 3 tekrar sürekliliktir. Ölçümde boş/yürüyüş senaryolarındaki saatlik yanlış uyuşmazlık oranıyla doğrulanacak (`results/tanik_olcum.md`) |
 | `KORLEME_SURE_SN` | 5 | RF uyuşmazlığı için "≥ 5 sn RF hareket, PIR 0"; geriye bir tur ile en az 2 PIR ölçümü kapsanır |
-| `KORLEME_SKOR_KAT` | 1,3 | Eşiğin hemen üstündeki gürültü uyuşmazlık saydırmasın; yalnızca belirgin hareket |
+| `KORLEME_SKOR_PAY` | 0,3 | Eşiğin hemen üstündeki gürültü uyuşmazlık saydırmasın; yalnızca belirgin hareket. Skor 0–1 arasında olduğundan pay, eşiğin üstündeki aralığın kesridir (eşik 0,82 → sınır 0,874). 19.12'de gerçek kartta görülen düzeltme: eski `1,3 × eşik` kuralı eşik > 0,77 iken hiç sağlanamıyordu (kalibrasyon eşiği 0,82 → sınır 1,07) |
 | `TANIK_OLAY_BEKLEME_SN` | 60 | Uyarı (orta) olayı: saldırı sürerken olay seli olmasın (imza olaylarıyla aynı yaklaşım); bilgi kayıtları her uyuşmazlıkta yazılır |
 
 Kart tarafı (firmware `pinler.h`): kalibrasyon 30 sn; eşik = medyan + 4 × 1,4826 × MAD (en az

@@ -67,7 +67,7 @@ def ayar():
         "ornek_oran": config.TANIK_ORNEK_ORAN,
         "rssi_en_az": config.TANIK_RSSI_EN_AZ,
         "korleme_sure": config.KORLEME_SURE_SN,
-        "korleme_kat": config.KORLEME_SKOR_KAT,
+        "korleme_pay": config.KORLEME_SKOR_PAY,
         "tekrar_pencere": config.TANIK_TEKRAR_PENCERE_SN,
         "tekrar_esik": config.TANIK_TEKRAR_ESIK,
     }
@@ -225,6 +225,11 @@ def pir_ekle(durum, deger, simdi, olay_id, a):
     return a["pencere"] + a["gecikme"]
 
 
+def belirgin_esik(esik, a):
+    """RF uyuşmazlığı için "belirgin" hareket sınırı: eşiğin üstündeki aralığın `korleme_pay` kesri."""
+    return esik + a["korleme_pay"] * (1.0 - esik)
+
+
 def korleme_denetle(durum, t, kayit, a):
     """
     RF uyuşmazlığı (RF hareket, PIR 0) koşusunu geçerli örnekle ilerletir. Yeni tespit varsa
@@ -232,7 +237,7 @@ def korleme_denetle(durum, t, kayit, a):
     Geçersiz (kalitesiz) örnek koşuyu ilerletmez; BOSLUK_SN'den uzun boşluk koşuyu bitirir.
     """
     belirgin = (kayit["gecerli"] and kayit["hareket"] == 1
-                and kayit["skor"] >= a["korleme_kat"] * kayit["esik"])
+                and kayit["skor"] >= belirgin_esik(kayit["esik"], a))
     kosu = durum["kosu"]
     if belirgin:
         if kosu is None or t - kosu["son"] > BOSLUK_SN:

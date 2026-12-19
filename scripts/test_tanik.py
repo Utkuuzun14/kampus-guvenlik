@@ -30,7 +30,7 @@ from test_butunluk import Kontrol  # noqa: E402
 DUGUM = ts.DUGUM
 RF_KONU = f"kampus/guvenlik/{DUGUM}/rf"
 A = {"pencere": 3.0, "tur": 3.0, "gecikme": 1.5, "zaman_asimi": 5.0, "kapsama": 0.6,
-     "isinma": 10.0, "ornek_oran": 0.6, "rssi_en_az": -85, "korleme_sure": 5, "korleme_kat": 1.3, "tekrar_pencere": 600.0,
+     "isinma": 10.0, "ornek_oran": 0.6, "rssi_en_az": -85, "korleme_sure": 5, "korleme_pay": 0.3, "tekrar_pencere": 600.0,
      "tekrar_esik": 3}
 
 
@@ -271,7 +271,9 @@ def test_rf_uyusmazligi(client):
         d = tanik.yeni_durum()
         tanik.pir_ekle(d, 0, 0.0, None, A)
         r = [tanik.rf_ekle(d, k_rf(0.33, 1), float(i), A)[1] for i in range(1, 9)]
-        k("eşiğe yakın (skor < 1.3 × eşik) RF → uyuşmazlık yok", not any(r))
+        k("eşiğe yakın (skor < eşik + 0,3 × (1 − eşik)) RF → uyuşmazlık yok", not any(r))
+        k("yüksek eşikte de belirgin hareket tanınır (eşik 0,82 → sınır 0,874; eski 1,3 × eşik = 1,07 olanaksızdı)",
+          abs(tanik.belirgin_esik(0.82, A) - 0.874) < 1e-9 and tanik.belirgin_esik(0.82, A) < 1.0)
         d = tanik.yeni_durum()
         r = [tanik.rf_ekle(d, k_rf(0.6, 1), float(i), A)[1] for i in range(1, 9)]
         k("PIR verisi yoksa karar verilmez", not any(r))
