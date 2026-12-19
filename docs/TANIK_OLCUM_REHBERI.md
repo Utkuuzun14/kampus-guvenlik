@@ -1,0 +1,232 @@
+# Ağ Tanıklığı — ölçüm rehberi (firmware 1.5.0)
+
+Bu rehber `scripts/tanik_deneme.py` ile gerçek kartta yapılacak denemeleri adım adım anlatır.
+Araç **yalnızca dinler** (hiçbir şey yayınlamaz, kartın imza sayacına dokunmaz). Sonuçlar
+`results/tanik_olcum.md` dosyasına yazılır. Karar mantığı ve eşikler: `docs/SOZLESMELER.md` §4.4.
+
+> **Güvenlik:** lazer ya da ışık enjeksiyonu **yapılmaz**. Hayalet hareket gerçek kartta
+> üretilmez; araç onu kayıtlı boş oda verisiyle sentetik olarak sınar ve sonucu "yazılım
+> doğrulaması" diye ayrı tabloya yazar. Kart ve laptop yalnızca telefon hotspot'unda olur (okul
+> ağı kullanılmaz).
+
+## 0. Süre planı
+
+Bir deneme: 5 sn geri sayım + 20 sn kayıt + 5 sn kuyruk + 10 sn ara, yani **~40 sn**.
+
+| İş | Deneme | Süre |
+|---|---|---|
+| Kalibrasyon oturumu (6 senaryo × 5) | 30 | ~20 dk |
+| Test: her senaryo 50 deneme | 50 | **~35 dk / senaryo** |
+| Test: 6 senaryonun tamamı | 300 | ~3,5 saat |
+| Boş oda izleme | — | 60 dk |
+
+Hepsini bir günde yapmak zorunda değilsin. Test oturumunu senaryo senaryo, birkaç güne
+bölebilirsin; eşikler dosyada sabit kaldığı sürece sonuçlar birleşir. Zaman yetmezse önce
+`yuruyus`, `cam` ve `bos` senaryolarını 50'ye tamamla, diğerlerini 20'şer yap. Rapor, n küçükse
+güven aralığını kendisi genişletir.
+
+## 1. Oda düzeni
+
+```
+            (duvar)
+   ┌───────────────────────────────────────┐
+   │                                       │
+   │   C ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·   │   C: rf_disi_pir_alani köşesi
+   │     ╲  PIR konisi (~110°)             │      (PIR görür, kart–telefon hattından uzak)
+   │       ╲                               │
+   │   A ════════════════════════► (yürüme yolu A: yuruyus / yavas / cam)
+   │           ╲          ╱                │
+   │             ╲      ╱                  │
+   │              [K]  ───────── 2–3 m ─────── [T]   K: kart (PIR öne bakar)
+   │                                       │        T: telefon (hotspot), sabit
+   │   B ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄    │   B: pir_disi_rf_yolu
+   │     (kartın ARKASINDA, K–T hattını    │      (PIR'ın görmediği taraf)
+   │      kesen yol)                       │
+   └───────────────────────────────────────┘
+```
+
+- **Kart (K):** masada, PIR merceği odanın içine bakıyor. Bütün ölçüm boyunca yerini değiştirme.
+- **Telefon (T):** kartla aynı yükseklikte, kartın **yanına** 2–3 m uzağa koy, PIR'ın baktığı
+  yöne değil. Ekranı kapanabilir, ama hotspot açık kalmalı. Ölçüm boyunca **telefonu
+  kımıldatma**: telefon erişim noktasıdır, yeri değişirse RF skoru değişir. Telefon yerinden
+  oynarsa kartı yeniden kalibre et (aşağıda).
+- **Laptop:** odanın bir köşesinde, mümkünse K–T hattından uzakta. Komutu yazıp geri sayım
+  bitmeden yerine geç.
+- Yolları yere bantla işaretle (A, B, C). Her denemede aynı yolu kullan.
+
+## 2. Sistemi başlatma
+
+Proje kökünde (`C:\Users\utkuu\Desktop\kampus-guvenlik`) PowerShell aç.
+
+1. Telefonun hotspot'unu aç; laptop "Utku Telefon"a bağlansın.
+2. Kartı USB ile tak (güç için). Kart hotspot'a kendisi bağlanır.
+3. İsteğe bağlı: veritabanını temizle. Önce yedek alır, sonra onay ister:
+
+```powershell
+backend\venv\Scripts\python scripts\db_sifirla.py
+```
+
+4. Sistemi başlat. Gerçek kart `dugum1` olduğu için sahte üreteç yalnızca diğer iki düğümü çalıştırır:
+
+```powershell
+scripts\baslat.bat dugum2,dugum3
+```
+
+5. Panelde (https://localhost:8000) Siber-Fiziksel → **Tanıklar** kartında `dugum1`'e bak:
+   - İlk 30 sn rozet **Kalibrasyon** gösterir. Bu sürede **odada kimse hareket etmesin**
+     (komutu verip odadan çık ya da hareketsiz otur).
+   - Sonra rozet "İzleniyor", kalite satırı **iyi** olmalı: örnek ≈ 49–50/50, RSSI −50…−70 dBm.
+   - Kalite "zayıf" görünürse nedeni satırda yazar. Telefonu biraz yaklaştır ve yeniden kalibre
+     et: kartın **"0" butonunu 3 sn basılı tut**.
+6. Ölçüm komutları için ikinci bir PowerShell aç ve backend ortamını etkinleştir:
+
+```powershell
+backend\venv\Scripts\activate
+```
+
+## 3. Kalibrasyon oturumu (eşikleri sabitlemek için, ~20 dk)
+
+Her senaryodan **5** deneme. Senaryoların nasıl yapılacağı 4. bölümde anlatılıyor; burada da
+aynı şekilde yap.
+
+```powershell
+python scripts\tanik_deneme.py --oturum kalibrasyon --senaryo yuruyus --tekrar 5
+```
+
+```powershell
+python scripts\tanik_deneme.py --oturum kalibrasyon --senaryo yavas --tekrar 5
+```
+
+```powershell
+python scripts\tanik_deneme.py --oturum kalibrasyon --senaryo cam --tekrar 5
+```
+
+```powershell
+python scripts\tanik_deneme.py --oturum kalibrasyon --senaryo bos --tekrar 5
+```
+
+```powershell
+python scripts\tanik_deneme.py --oturum kalibrasyon --senaryo pir_disi_rf_yolu --tekrar 5
+```
+
+```powershell
+python scripts\tanik_deneme.py --oturum kalibrasyon --senaryo rf_disi_pir_alani --tekrar 5
+```
+
+Ardından eşikleri sabitle. Eşikler `results/tanik_esikler.json` dosyasına, özet karmasıyla
+birlikte yazılır:
+
+```powershell
+python scripts\tanik_deneme.py --esikleri-sabitle
+```
+
+Bundan sonra eşik **değiştirilmez**. Test oturumu başladıktan sonra araç yeniden sabitlemeyi
+reddeder.
+
+## 4. Test oturumu (senaryo başına 50 deneme)
+
+Her komut 50 denemeyi arka arkaya yapar. Ekranda "BAŞLA" görünce hareket et. "DUR" görünce
+olduğun yerde kal (5 sn kuyruk), sonra aradaki 10 sn içinde başlangıç noktasına dön. Yorulursan Ctrl+C ile durdur; o ana kadarki denemeler kaydedilmiş
+olur. Kalanı için aynı komutu daha küçük bir `--tekrar` ile yeniden çalıştır.
+
+### 4.1 `yuruyus`: normal yürüyüş (~35 dk)
+- **Nerede:** yol A. PIR'ın önünden ve K–T hattının üstünden geçen yol, karttan ~1,5–2 m.
+- **Ne yap:** "BAŞLA"da yolun bir ucundan öbürüne normal hızda yürü, dön, geri gel. 20 sn
+  boyunca bunu tekrarla.
+- **Beklenen:** doğrulandı.
+
+```powershell
+python scripts\tanik_deneme.py --senaryo yuruyus --tekrar 50
+```
+
+### 4.2 `yavas`: yavaş yürüyüş (~35 dk)
+- **Nerede:** yine yol A.
+- **Ne yap:** çok yavaş, küçük adımlarla yürü (bir adım ~1 sn). Kollarını sallama.
+- **Beklenen:** doğrulandı. Bu senaryo RF'nin zorlandığı durumu ölçer.
+
+```powershell
+python scripts\tanik_deneme.py --senaryo yavas --tekrar 50
+```
+
+### 4.3 `cam`: cam/kavanoz körleme (~35 dk) — saldırı vekili
+- **Hazırlık:** şeffaf bir cam bardak ya da plastik kavanozu PIR kubbesinin üstüne **tamamen
+  kapatacak** şekilde ters koy. Kenarında boşluk kalmasın.
+- **Nerede:** yol A, PIR'ın görmesi gereken yerde.
+- **Ne yap:** normal yürüyüş, yuruyus ile aynı.
+- **Beklenen:** RF uyuşmazlığı (PIR 0, RF hareket). Notu kaydet:
+
+```powershell
+python scripts\tanik_deneme.py --senaryo cam --tekrar 50 --not "cam bardak"
+```
+
+- Bitince kavanozu **kaldır** ve panelde PIR'ın yeniden hareket gördüğünü kontrol et.
+
+### 4.4 `bos`: boş oda (~35 dk)
+- **Ne yap:** komutu ver, geri sayımda **odadan çık**, kapıyı kapat. 50 deneme yaklaşık 35 dk
+  sürer, sonra dön. Odada kalman gerekirse K–T hattından uzak bir köşede hareketsiz otur ve
+  bunu nota yaz.
+- **Beklenen:** kanıt yok (yanlış hareket yok).
+
+```powershell
+python scripts\tanik_deneme.py --senaryo bos --tekrar 50 --geri-sayim 20 --not "oda boş, kapı kapalı"
+```
+
+### 4.5 `pir_disi_rf_yolu`: PIR'ın görmediği RF yolu (~35 dk)
+- **Nerede:** yol B. Kartın **arkasından** ya da PIR konisinin dışından geçen, ama K–T hattını
+  kesen yol.
+- **Ne yap:** normal yürüyüş.
+- **Beklenen:** RF uyuşmazlığı. Bu **saldırı değildir**; kapsama farkını ölçer ve raporda
+  "zararsız uyuşmazlık" diye ayrı sayılır.
+
+```powershell
+python scripts\tanik_deneme.py --senaryo pir_disi_rf_yolu --tekrar 50
+```
+
+### 4.6 `rf_disi_pir_alani`: RF'nin zayıf olduğu PIR alanı (~35 dk)
+- **Nerede:** köşe C. PIR'ın gördüğü, ama K–T hattından olabildiğince uzak bir nokta (karttan
+  3–4 m, telefonun ters tarafı).
+- **Ne yap:** "BAŞLA"da köşeye gir, 2–3 sn kollarını salla ya da yerinde birkaç adım at, sonra
+  hareketsiz kal.
+- **Beklenen:** PIR uyuşmazlığı (kapsama farkı, zararsız).
+
+```powershell
+python scripts\tanik_deneme.py --senaryo rf_disi_pir_alani --tekrar 50
+```
+
+## 5. Boş oda izleme (60 dk)
+
+Saat başı yanlış alarm oranını ölçer. Komutu ver, odadan çık, 60 dk sonra dön:
+
+```powershell
+python scripts\tanik_deneme.py --bos-izleme 60
+```
+
+## 6. Rapor
+
+Rapor her komuttan sonra kendiliğinden güncellenir. Yalnızca raporu üretmek için:
+
+```powershell
+python scripts\tanik_deneme.py --rapor
+```
+
+`results/tanik_olcum.md` dosyasında şunlar olur:
+
+- Senaryo × çıktı karışıklık matrisi.
+- TPR, FPR ve precision, iki tanımla: sensör düzeyi ve saldırı düzeyi.
+- Sıfır hata görülen oranlarda "3/n kuralı" ile %95 üst sınır.
+- Gecikmeler (medyan, P95, maks): CSI → skor, skor → backend ve toplam, ayrı ayrı.
+- Boş odada saat başı yanlış alarm.
+- Sentetik hayalet tablosu ("yazılım doğrulaması", gerçek saldırı değildir).
+
+Sonuçları rapor Tablo X.9'a (`docs/RAPOR_SIBER_FIZIKSEL.md`) ben aktarırım.
+
+## 7. Sorun giderme
+
+| Belirti | Ne yap |
+|---|---|
+| Rozet "Tanık zayıf", "CSI örneği az" | Telefonu karta yaklaştır, hotspot'ta başka cihaz çok veri çekmesin; yeniden kalibre et ("0" 3 sn) |
+| Araç "Kalibrasyon sürüyor" deyip çıkıyor | Rozet "İzleniyor" olunca komutu yeniden ver |
+| Rozet "Kalibrasyon" uzun sürüyor, sonra "geçersiz" | Kalibrasyon sırasında PIR hareket görüyor; odadan çık. 60 sn sonra kendisi yeniden dener |
+| Araç "Test oturumu denemeleri var: eşikler değiştirilemez" | Bu beklenen bir uyarıdır: eşikler sabittir. Yeni bir ölçüm dizisi için önce bana sor |
+| Araç "Test oturumu sabit eşik ister" diyor | Önce 3. bölümü tamamla (`--esikleri-sabitle`) |
+| Panelde `dugum1` çevrimdışı | Kartın hotspot'a bağlı olduğunu kontrol et; USB'yi çıkar-tak |
