@@ -414,7 +414,8 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
               <DugumKarnesi dugumler={dugumListesi.filter((d) => haritadaMi(d.id))}
                 secili={gosterilenDugum} onSec={setSeciliDugum} alarmdakiler={alarmdakiler}
                 esik={esik} dumanSon60={dumanSon60} saglik={saglik} butunluk={butunluk.liste}
-                taniklar={tanik.liste} olaylar={siberOlaylar} konumlar={konumlar} simdiSn={simdiSn}
+                taniklar={tanik.liste} olaylar={siberOlaylar}
+                limitDolu={analitik.length >= ANALITIK_LIMIT} konumlar={konumlar} simdiSn={simdiSn}
                 onGuncellendi={guncellemeUygula} onDetay={setSeciliOlay} />
             </>
           )}

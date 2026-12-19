@@ -3,6 +3,7 @@ import DumanGostergesi from "./DumanGostergesi";
 import OlayAkisi from "./OlayAkisi";
 import TanikKarti from "./TanikKarti";
 import { SaglikKarti } from "./CihazSagligi";
+import { DugumSecici, SonYirmiDort, DonanimKarti } from "./karneParcalari";
 import { tanikRozeti } from "../hooks/useTanik";
 import { TANIK_KARAR_AD } from "../sabitler";
 import { sureBicim } from "../hesaplar";
@@ -75,7 +76,7 @@ function ButunlukKarti({ veri }) {
 
 export default function DugumKarnesi({
   dugumler, secili, onSec, alarmdakiler, esik, dumanSon60, saglik, butunluk, taniklar,
-  olaylar, konumlar, simdiSn, onGuncellendi, onDetay,
+  olaylar, limitDolu, konumlar, simdiSn, onGuncellendi, onDetay,
 }) {
   const d = dugumler.find((x) => x.id === secili);
   if (!d) return <div className="kart karne-bos">Gösterilecek düğüm yok</div>;
@@ -91,20 +92,9 @@ export default function DugumKarnesi({
 
   return (
     <div className="karne">
-      <div className="karne-sekmeler" role="tablist" aria-label="Düğüm seç">
-        {dugumler.map((x) => {
-          const xd = DURUM[durumAnahtari(x, alarmdakiler.has(x.id))];
-          return (
-            <button key={x.id} type="button" role="tab" aria-selected={x.id === d.id}
-              className={x.id === d.id ? "karne-sekme secili" : "karne-sekme"}
-              style={{ "--renk": xd.renk }} onClick={() => onSec(x.id)}>
-              <i aria-hidden="true" />
-              <span className="mono">{x.id}</span>
-              <span className="karne-sekme-konum">{x.konum ?? "—"}</span>
-            </button>
-          );
-        })}
-      </div>
+      <DugumSecici dugumler={dugumler} secili={d.id} onSec={onSec} esik={esik}
+        durumBul={(x) => DURUM[durumAnahtari(x, alarmdakiler.has(x.id))]}
+        taniklar={taniklar} olaylar={olaylar} simdiSn={simdiSn} />
 
       <section className="kart karne-kimlik" aria-label={`${d.id} kimlik`}>
         <div className="baslik-grup">
@@ -136,6 +126,8 @@ export default function DugumKarnesi({
           alt={tn?.son?.skor != null ? `RF ${tn.son.skor.toFixed(2)} · eşik ${(tn.son.esik ?? 0).toFixed(2)}` : "firmware 1.5.0 gerekir"} />
       </div>
 
+      <SonYirmiDort dugum={d.id} olaylar={olaylar} simdiSn={simdiSn} limitDolu={limitDolu} />
+
       <div className="karne-orta">
         <div className="karne-sol">
           <DumanGostergesi son={duman} veri={dumanSon60} esik={esik} dugum={d.id} />
@@ -152,7 +144,10 @@ export default function DugumKarnesi({
       </div>
 
       <div className="karne-alt">
-        <ButunlukKarti veri={bt} />
+        <div className="karne-sol">
+          <DonanimKarti saglik={sg} tanik={tn} />
+          <ButunlukKarti veri={bt} />
+        </div>
         {sg ? (
           <SaglikKarti veri={sg} gecmis={saglik.gecmis[d.id] ?? []} cevrimici={d.cevrimici}
             konum={d.konum} simdiSn={simdiSn} />

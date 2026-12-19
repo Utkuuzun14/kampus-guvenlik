@@ -1,18 +1,78 @@
 /* Bölge Detayı: düğüm karnesi (DugumKarnesi.jsx) */
 .karne { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
 
-.karne-sekmeler { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--b-3); }
-.karne-sekme {
-  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: var(--b-2);
-  align-items: center; text-align: left; padding: var(--b-3) var(--b-4);
-  background: var(--zemin-1); border: 1px solid var(--kenar-2); border-radius: var(--r-3);
-  color: var(--metin-2); cursor: pointer; font: inherit;
+/* Üst: 3 düğümün canlı kartları */
+.karne-secici { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--b-3); }
+.karne-dk {
+  display: flex; flex-direction: column; gap: var(--b-2); text-align: left; padding: var(--b-4);
+  color: var(--metin-2); cursor: pointer; font: inherit; border-left: 4px solid var(--renk);
+  transition: border-color .15s, box-shadow .15s, transform .15s;
 }
-.karne-sekme:hover { border-color: var(--kenar-3); color: var(--metin-1); }
-.karne-sekme.secili { border-color: var(--vurgu); color: var(--metin-1); box-shadow: 0 0 0 1px var(--vurgu) inset; }
-.karne-sekme i { grid-row: span 2; width: 10px; height: 10px; border-radius: 50%; background: var(--renk); }
-.karne-sekme .mono { font-weight: 700; font-size: var(--yazi-14); }
-.karne-sekme-konum { font-size: var(--yazi-12); color: var(--metin-3); }
+.karne-dk:hover { border-color: var(--kenar-3); border-left-color: var(--renk); transform: translateY(-1px); }
+.karne-dk.secili { border-color: var(--vurgu); border-left-color: var(--renk); box-shadow: 0 0 0 1px var(--vurgu) inset; color: var(--metin-1); }
+.karne-dk-ust { display: flex; align-items: center; gap: var(--b-2); }
+.karne-dk-ust b { font-size: var(--yazi-16); color: var(--metin-1); }
+.karne-dk-isik { width: 10px; height: 10px; border-radius: 50%; background: var(--renk); box-shadow: 0 0 8px var(--renk); }
+.karne-dk-durum { font-size: var(--yazi-12); color: var(--renk); font-weight: 700; }
+.karne-dk-sayi {
+  margin-left: auto; min-width: 22px; padding: 1px 7px; border-radius: var(--r-tam); text-align: center;
+  font-size: var(--yazi-12); font-weight: 700; color: var(--kritik); background: color-mix(in srgb, var(--kritik) 15%, transparent);
+}
+.karne-dk-konum { font-size: var(--yazi-12); color: var(--metin-3); }
+.karne-dk-isaretler { display: flex; flex-wrap: wrap; gap: 6px; }
+.karne-dk-isaret {
+  font-size: var(--yazi-12); font-family: var(--font-mono); padding: 2px 8px; border-radius: var(--r-tam);
+  color: var(--metin-3); background: var(--zemin-2); border: 1px solid var(--kenar-1);
+}
+.karne-dk-isaret.acik.vurgu { color: var(--vurgu); border-color: var(--vurgu); background: color-mix(in srgb, var(--vurgu) 14%, transparent); }
+.karne-dk-isaret.acik.tehlike { color: var(--kritik); border-color: var(--kritik); background: color-mix(in srgb, var(--kritik) 14%, transparent); }
+.karne-dk-isaret.tanik { font-family: inherit; }
+.karne-dk-isaret.t-dogrulandi { color: var(--basarili); border-color: color-mix(in srgb, var(--basarili) 50%, transparent); }
+.karne-dk-isaret.t-pir_uyusmazligi, .karne-dk-isaret.t-rf_uyusmazligi { color: var(--orta); border-color: color-mix(in srgb, var(--orta) 50%, transparent); }
+.karne-dk-son { display: flex; justify-content: space-between; gap: var(--b-2); font-size: var(--yazi-12); color: var(--metin-3); border-top: 1px solid var(--kenar-1); padding-top: var(--b-2); }
+.karne-dk-son-metin { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--metin-2); }
+.karne-dk-son .mono { flex: none; }
+
+/* Son 24 saat */
+.karne-gun { display: flex; flex-direction: column; gap: var(--b-4); padding: var(--b-4) var(--b-5); }
+.karne-gun-sayilar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-3); }
+.karne-gun-sayi { display: flex; flex-direction: column; gap: 2px; padding: var(--b-3); background: var(--zemin-2); border-radius: var(--r-2); }
+.karne-gun-sayi b { font-size: var(--yazi-24); color: var(--metin-1); }
+.karne-gun-sayi span { font-size: var(--yazi-12); color: var(--metin-3); }
+.karne-gun-sayi.kotu b { color: var(--yuksek); }
+.karne-serit { display: flex; flex-direction: column; gap: 6px; }
+.karne-serit-satir { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: var(--b-3); }
+.karne-serit-ad { font-size: var(--yazi-12); color: var(--metin-3); }
+.karne-serit-hat { position: relative; height: 18px; background: var(--zemin-2); border-radius: var(--r-1); }
+.karne-serit-bilinmez {
+  position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--r-1) 0 0 var(--r-1);
+  background: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--metin-3) 18%, transparent) 4px 6px);
+}
+.karne-serit-nokta {
+  position: absolute; top: 50%; width: 6px; height: 6px; border-radius: 50%; transform: translate(-50%, -50%);
+  background: var(--renk); opacity: .75;
+}
+.karne-serit-nokta.buyuk { width: 10px; height: 10px; opacity: 1; box-shadow: 0 0 0 2px var(--zemin-1); }
+.karne-serit-nokta.kopma { width: 3px; height: 14px; border-radius: 1px; background: var(--kritik); opacity: 1; }
+.karne-serit-nokta:hover { opacity: 1; z-index: 1; outline: 2px solid var(--metin-1); }
+.karne-serit-eksen { position: relative; height: 16px; }
+.karne-serit-eksen span { position: absolute; transform: translateX(-50%); font-size: var(--yazi-12); color: var(--metin-3); }
+.karne-serit-eksen span.sag { right: 0; transform: none; }
+.karne-gun-not { font-size: var(--yazi-12); color: var(--metin-3); }
+
+/* Donanım */
+.karne-donanim { display: flex; flex-direction: column; gap: var(--b-3); padding: var(--b-4) var(--b-5); }
+.karne-donanim-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.karne-donanim-liste li {
+  display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: var(--b-3); padding: 7px 0;
+  border-bottom: 1px solid var(--kenar-1); font-size: var(--yazi-13); color: var(--metin-1);
+}
+.karne-donanim-liste li.pasif { opacity: .45; }
+.karne-donanim-liste .mono { color: var(--metin-3); font-size: var(--yazi-12); }
+.karne-donanim-ad { color: var(--metin-3); font-size: var(--yazi-12); }
+.karne-donanim-alt { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-5); margin: 0; }
+.karne-donanim-alt dt { font-size: var(--yazi-12); color: var(--metin-3); }
+.karne-donanim-alt dd { margin: 0; font-size: var(--yazi-13); color: var(--metin-1); }
 
 .karne-kimlik {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3) var(--b-6); padding: var(--b-4) var(--b-5);
@@ -27,7 +87,7 @@
 .karne-sensor { display: flex; flex-direction: column; gap: var(--b-1); padding: var(--b-4); border-top: 3px solid var(--kenar-3); }
 .karne-sensor.aktif { border-top-color: var(--vurgu); }
 .karne-sensor.iyi { border-top-color: var(--basarili); }
-.karne-sensor.uyari { border-top-color: var(--uyari); }
+.karne-sensor.uyari { border-top-color: var(--orta); }
 .karne-sensor.tehlike { border-top-color: var(--kritik); }
 .karne-sensor-etiket { font-size: var(--yazi-12); color: var(--metin-3); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
 .karne-sensor-deger { font-size: var(--yazi-24); color: var(--metin-1); }
@@ -44,7 +104,7 @@
 .karne-kart-ust { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--b-3); }
 .karne-rozet { font-size: var(--yazi-12); font-weight: 700; padding: var(--b-1) 10px; border-radius: var(--r-tam); white-space: nowrap; }
 .karne-rozet.iyi { color: var(--basarili); background: color-mix(in srgb, var(--basarili) 13%, transparent); }
-.karne-rozet.uyari { color: var(--uyari); background: color-mix(in srgb, var(--uyari) 13%, transparent); }
+.karne-rozet.uyari { color: var(--orta); background: color-mix(in srgb, var(--orta) 13%, transparent); }
 .karne-sayaclar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-3); margin: 0; }
 .karne-sayaclar div { padding: var(--b-3); background: var(--zemin-2); border-radius: var(--r-2); }
 .karne-sayaclar dt { font-size: var(--yazi-12); color: var(--metin-3); }
@@ -58,4 +118,5 @@
   .karne-sag > .akis-kart { height: auto; max-height: 520px; }
   .karne-sensorler { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .karne-kimlik-degerler { margin-left: 0; }
+  .karne-gun-sayilar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
