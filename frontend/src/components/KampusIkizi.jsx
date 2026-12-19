@@ -26,7 +26,8 @@ function sensorler(d, esik) {
 }
 
 // taniklar: { dugum: Ağ Tanıklığı rozeti } (useTanik → tanikRozeti); "yok" gösterilmez
-export default function KampusIkizi({ aci = "gd", dugumler, alarmdakiler, esik, yabanci, saldiriHedefi, onSec, taniklar }) {
+// secili: Bölge Detayı'nda seçili düğüm id'si (vurgulanır); Komuta Merkezi'nde verilmez
+export default function KampusIkizi({ aci = "gd", dugumler, alarmdakiler, esik, yabanci, saldiriHedefi, onSec, taniklar, secili }) {
   // Alarmdaki binalar ("A", "AB" ...): Set her render'da yeni olduğundan metin anahtar kullanılır
   const binaAnahtari = [...new Set([...alarmdakiler].map((id) => DUGUM_IKIZ[id]?.bina).filter(Boolean))]
     .sort().join("");
@@ -116,7 +117,9 @@ export default function KampusIkizi({ aci = "gd", dugumler, alarmdakiler, esik, 
         const durum = durumBilgisi(d, alarmda);
         const sens = sensorler(d, esik);
         return (
-          <button type="button" key={`k-${d.id}`} className={`ikiz-dugum ${durum.sinif}`}
+          <button type="button" key={`k-${d.id}`}
+            className={`ikiz-dugum ${durum.sinif}${secili === d.id ? " secili" : ""}`}
+            aria-pressed={secili === undefined ? undefined : secili === d.id}
             style={{ left: yer.sol, top: yer.ust, transform: yer.kay }}
             onClick={() => onSec?.(d.id)}
             aria-label={`${d.id}, ${d.konum ?? ""}, ${durum.metin}. ${sens.map((s) => `${s.ad}: ${s.deger}`).join(", ")}`}>

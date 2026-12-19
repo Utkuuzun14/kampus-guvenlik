@@ -12,7 +12,7 @@ const IKON = {
 
 const OGELER = [
   ["genel", "Genel Bakış"],
-  ["kampus", "Kampüs haritası"],
+  ["kampus", "Bölge detayı"],
   ["siber", "Siber-Fiziksel"],
   ["olaylar", "Olaylar"],
   ["cihazlar", "Cihaz sağlığı"],

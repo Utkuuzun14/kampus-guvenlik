@@ -124,9 +124,18 @@ function CanliKatman({ noktalar, hub, haleR, haleSaydam }) {
   );
 }
 
+const GORUNUMLER = { ikiz: "3B ikiz", plan: "Plan" };
+
+// Kampüsün tek haritası: dijital ikiz (Komuta Merkezi'ndekiyle aynı) ve onun "Plan" görünümü
+// (kuşbakışı / perspektif kroki ya da hava fotoğrafı). İki ayrı harita değil, aynı haritanın iki
+// bakışı; seçili düğüm iki görünümde de korunur.
 // dugumler: [{ id, konum, cevrimici, veriYok, duman, hareket, alev, sonZaman }]
 // alarmdakiler: son 5 dk'da kritik olayı olan düğüm id'leri (Set)
-export default function KampusHaritasi({ dugumler, alarmdakiler, secili, onSec, simdiSn }) {
+// ikiz: 3B görünümde gösterilecek <KampusIkizi /> (App kurar); ikizAci / onIkizAci: kamera açısı
+export default function KampusHaritasi({ dugumler, alarmdakiler, secili, onSec, simdiSn, ikiz, ikizAci, onIkizAci }) {
+  const [bakis, setBakis] = useState(() => tercihOku("harita.gorunum", Object.keys(GORUNUMLER), "ikiz"));
+  const bakisSec = (deger) => { setBakis(deger); tercihYaz("harita.gorunum", deger); };
+  const ikizModu = bakis === "ikiz" && Boolean(ikiz);
   const [aci, setAci] = useState(() => tercihOku("harita.aci", Object.keys(ACILAR), "kus"));
   const [zemin, setZemin] = useState(() => tercihOku("harita.zemin", Object.keys(ZEMINLER), "kroki"));
   // Yüklenemeyen fotoğraflar: koyu zemin (#070c18) ve SVG katmanı kalır
@@ -154,7 +163,7 @@ export default function KampusHaritasi({ dugumler, alarmdakiler, secili, onSec, 
     });
     gozlem.observe(el);
     return () => gozlem.disconnect();
-  }, [vb.gen, vb.yuk]);
+  }, [vb.gen, vb.yuk, ikizModu]);   // plan görünümüne geçince SVG yeniden bağlanır
 
   // Yalnızca bu açıda koordinatı tanımlı düğümler çizilir (konum adı backend'den)
   const noktalar = dugumler
@@ -173,20 +182,34 @@ export default function KampusHaritasi({ dugumler, alarmdakiler, secili, onSec, 
       <div className="bolum-ust">
         <div className="baslik-grup">
           <span className="bolum-baslik">Kampüs haritası</span>
-          <span className="bolum-alt">Düğüme tıklayarak ayrıntıları gör</span>
+          <span className="bolum-alt">
+            {ikizModu ? "Dijital ikiz · düğüme tıklayarak seç" : "Plan görünümü · düğüme tıklayarak ayrıntıları gör"}
+          </span>
         </div>
         <div className="segmentler">
-          <Segment etiket="Harita açısı" secili={aci} onSec={aciSec}
-            secenekler={Object.fromEntries(Object.entries(ACILAR).map(([k, v]) => [k, v.ad]))} />
-          <Segment etiket="Harita zemini" secili={zemin} onSec={zeminSec} secenekler={ZEMINLER} />
+          {ikiz && <Segment etiket="Harita görünümü" secili={ikizModu ? "ikiz" : "plan"} onSec={bakisSec}
+            secenekler={GORUNUMLER} />}
+          {ikizModu ? (
+            <Segment etiket="Kamera açısı" secili={ikizAci} onSec={onIkizAci}
+              secenekler={{ gd: "Güneydoğu", dogu: "Doğu" }} />
+          ) : (
+            <>
+              <Segment etiket="Harita açısı" secili={aci} onSec={aciSec}
+                secenekler={Object.fromEntries(Object.entries(ACILAR).map(([k, v]) => [k, v.ad]))} />
+              <Segment etiket="Harita zemini" secili={zemin} onSec={zeminSec} secenekler={ZEMINLER} />
+            </>
+          )}
         </div>
-        <div className="lejant">
+        {!ikizModu && <div className="lejant">
           <span><i style={{ background: TIP.ok.renk }} />Çevrimiçi</span>
           <span><i style={{ background: TIP.alarm.renk }} />Alarm</span>
           <span><i style={{ background: TIP.off.renk }} />Çevrimdışı</span>
-        </div>
+        </div>}
       </div>
 
+      {ikizModu ? (
+        <div className="harita-ikiz">{ikiz}</div>
+      ) : (
       <div className="harita">
         <div className="harita-alan">
           {fotoGoster && (
@@ -262,6 +285,7 @@ export default function KampusHaritasi({ dugumler, alarmdakiler, secili, onSec, 
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

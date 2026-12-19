@@ -337,9 +337,11 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
     siber: acikAlarmlar.filter((o) => SIBER_KATEGORI[o.sensor]).length,
   };
   const BASLIK = {
-    genel: "Komuta Merkezi", kampus: "Kampüs Haritası", siber: "Siber-Fiziksel",
+    genel: "Komuta Merkezi", kampus: "Bölge Detayı", siber: "Siber-Fiziksel",
     olaylar: "Olaylar", cihazlar: "Cihaz Sağlığı", analitik: "Analitik",
   };
+
+  const tanikRozetleri = Object.fromEntries(tanik.liste.map((d) => [d.dugum, tanikRozeti(d)]));
 
   const haritaSatiri = (
     <section id="harita" className="harita-satiri">
@@ -349,6 +351,11 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
         secili={gosterilenDugum}
         onSec={setSeciliDugum}
         simdiSn={simdiSn}
+        ikizAci={ikizAci}
+        onIkizAci={setIkizAci}
+        ikiz={<KampusIkizi aci={ikizAci} dugumler={dugumListesi} alarmdakiler={alarmdakiler}
+          esik={esik} yabanci={yabanci} saldiriHedefi={sizmaAktif?.dugum ?? null}
+          taniklar={tanikRozetleri} secili={gosterilenDugum} onSec={setSeciliDugum} />}
       />
       <div className="sag-sutun">
         <DumanGostergesi son={sonDuman?.deger ?? null} veri={dumanSon60} esik={esik} dugum={gosterilenDugum} />
@@ -411,7 +418,7 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
                       <Iskelet className="ikiz-iskelet" genislik="100%" yukseklik="auto" />
                     ) : <KampusIkizi aci={ikizAci} dugumler={dugumListesi} alarmdakiler={alarmdakiler}
                       esik={esik} yabanci={yabanci} saldiriHedefi={sizmaAktif?.dugum ?? null}
-                      taniklar={Object.fromEntries(tanik.liste.map((d) => [d.dugum, tanikRozeti(d)]))}
+                      taniklar={tanikRozetleri}
                       onSec={(id) => { setSeciliDugum(id); window.location.hash = "kampus"; }} />}
                   </div>
                 </article>

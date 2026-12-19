@@ -21,6 +21,9 @@ export const DUGUM_IKIZ = {
     kay: { gd: "translate(calc(-100% - 16px), -140%)", dogu: "translate(calc(-100% + 40px), calc(-100% - 30px))" } },
   dugum2: { x: 500, y: 296, z: 0, bina: null,
     kay: { gd: "translate(16px, 45%)", dogu: "translate(16px, 45%)" } },
+  // Yurt kulesinin çatısı (kutu 240,-36 · 36×30 · h 78); ikiz tek harita olunca eklendi
+  dugum3: { x: 258, y: -21, z: 78, bina: null,
+    kay: { gd: "translate(calc(-100% - 14px), 70%)", dogu: "translate(-45%, calc(-100% - 62px))" } },
 };
 
 // Ağa katılan bilinmeyen cihazın çizildiği yer (kampüs sınırının batısı)

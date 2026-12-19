@@ -931,6 +931,15 @@ a:focus-visible {
   width: 100%;
 }
 
+/* Bölge Detayı'nda dijital ikiz (aynı harita, 3B görünüm) */
+.harita-ikiz {
+  width: 100%;
+  border-radius: var(--r-3);
+  overflow: hidden;
+  border: 1px solid var(--kenar-1);
+  background: var(--zemin-0);
+}
+
 /* Hava fotoğrafı + SVG katmanı + düğüm düğmeleri: oranını koruyarak küçülür.
    Fotoğraf yüklenmezse koyu zemin ve SVG katmanı görünmeye devam eder. */
 .harita-alan {
