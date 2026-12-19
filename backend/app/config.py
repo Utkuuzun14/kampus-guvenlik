@@ -137,12 +137,18 @@ TANIK_TUR_SN = float(os.getenv("TANIK_TUR_SN", "3"))
 TANIK_GECIKME_SN = float(os.getenv("TANIK_GECIKME_SN", "1.5"))
 # Bu süre RF mesajı gelmezse düğümde "tanık yok" (RF her 1 sn gelir)
 TANIK_RF_ZAMAN_ASIMI_SN = float(os.getenv("TANIK_RF_ZAMAN_ASIMI_SN", "5"))
-# "Hayalet" demek için penceredeki saniyelerin en az bu oranında kalibre RF ölçümü olmalı
+# PIR uyuşmazlığı demek için penceredeki saniyelerin en az bu oranında GEÇERLİ RF örneği olmalı;
+# azsa karar "tanik_zayif" (hareket yok denmez)
 TANIK_KAPSAMA_ORAN = float(os.getenv("TANIK_KAPSAMA_ORAN", "0.6"))
-# Körleme: RF en az bu kadar ardışık saniye belirgin hareket (skor >= KAT × eşik), PIR hep 0
+# RF bağlantısı (ilk örnek ya da kesintiden sonra) bu kadar sn yeni sayılır: o pencerede "tanik_zayif"
+TANIK_ISINMA_SN = float(os.getenv("TANIK_ISINMA_SN", "10"))
+# Tırmanma: aynı türden uyuşmazlık bu pencerede en az ESIK kez → uyarı (hayalet / körleme olayı)
+TANIK_TEKRAR_PENCERE_SN = float(os.getenv("TANIK_TEKRAR_PENCERE_SN", "600"))
+TANIK_TEKRAR_ESIK = int(os.getenv("TANIK_TEKRAR_ESIK", "3"))
+# RF uyuşmazlığı (körleme şüphesi): RF en az bu kadar ardışık saniye belirgin hareket (skor >= KAT × eşik), PIR hep 0
 KORLEME_SURE_SN = int(os.getenv("KORLEME_SURE_SN", "5"))
 KORLEME_SKOR_KAT = float(os.getenv("KORLEME_SKOR_KAT", "1.3"))
-# Hayalet / körleme olayı düğüm başına bu kadar sn'de bir (aradakiler sayılır)
+# Uyarı seviyesindeki hayalet / körleme olayı düğüm başına bu kadar sn'de bir (aradakiler sayılır)
 TANIK_OLAY_BEKLEME_SN = float(os.getenv("TANIK_OLAY_BEKLEME_SN", "60"))
 
 # Ağ nöbetçisinden bu süre haber gelmezse panelde "çevrimdışı" (envanter 30 sn'de bir gelir)

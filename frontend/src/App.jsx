@@ -301,10 +301,10 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
     .sort((a, b) => b.zaman - a.zaman || b.id - a.id);
   const bant = bantOlayi(acikAlarmlar);
 
-  // Dijital ikizde saldırı izi: son 5 dk'da çözülmemiş fiziksel sızma → hedef düğüm ve
+  // Dijital ikizde saldırı izi: son 5 dk'da çözülmemiş fiziksel sızma (ya da şüphesi) → hedef düğüm ve
   // ilişkili "yeni cihaz" olayındaki maskeli MAC (backend aa:bb:cc:xx:xx:xx biçiminde yazar)
   const sizmaAktif = pencereIcinde(kaynak, simdiSn, TEHDIT_PENCERE_SN)
-    .find((o) => o.sensor === FIZIKSEL_SIZMA && tehditteMi(o));
+    .find((o) => (o.sensor === FIZIKSEL_SIZMA || o.sensor === "sizma_supheli") && tehditteMi(o));
   const macBul = (o) => String(o?.mesaj ?? "").match(/MAC ([0-9a-fx?]{2}(?::[0-9a-fx?]{2}){5})/i)?.[1];
   const yabanci = sizmaAktif
     ? { mac: macBul(sizmaAktif) ?? macBul(siberOlaylar.find((o) => o.sensor === "yeni_cihaz"

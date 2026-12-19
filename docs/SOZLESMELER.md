@@ -227,8 +227,9 @@ aşamasında güncellenebilir (yapılandırma dosyasından okunur).
 | ARP zehirleme | ağ nöbetçisi | IP'nin MAC'i değişti (özellikle ağ geçidi), aynı MAC çok IP, gratuitous ARP seli | kritik | Olay kaydı + e-posta |
 | Ağ taraması | ağ nöbetçisi | bir cihazdan kısa sürede çok farklı hedefe ARP isteği | yuksek | Olay kaydı + e-posta |
 | Fiziksel sızma | korelasyon | bir düğümde hareket olayı + ağda yeni cihaz, `SIZMA_PENCERE_SN` (120) içinde, sıra fark etmez | kritik | Bileşik olay + alarm konusu + e-posta ("FİZİKSEL SIZMA") |
-| Hayalet hareket | Ağ Tanığı | PIR `0 → 1` ama RF penceresi sessiz (§4.4) | orta | Olay kaydı; hareket olayı "doğrulanmamış" (bastırılmaz) |
-| PIR körleme | Ağ Tanığı | RF ≥ 5 sn belirgin hareket, PIR hep 0 (§4.4) | orta | Olay kaydı |
+| PIR / RF uyuşmazlığı | Ağ Tanığı | tek uyuşmazlık (§4.4) | bilgi | Kayıt (oluşurken çözülür); hareket olayına `tanik` etiketi, alarm bastırılmaz |
+| Tekrarlayan uyuşmazlık | Ağ Tanığı | aynı tür 10 dk'da ≥ 3 (§4.4) | orta | `hayalet_hareket` / `sensor_korleme` olayı (operatör akışı) |
+| Fiziksel sızma şüphesi | korelasyon | uyuşmazlık + ağda yeni cihaz, 120 sn, mesai dışı/gece (§4.4) | kritik | Bileşik olay + alarm konusu + e-posta ("FİZİKSEL SIZMA ŞÜPHESİ") |
 
 Alarm seviyeleri: `bilgi < uyari < orta < yuksek < kritik`
 
@@ -251,8 +252,11 @@ bunu rozet olarak gösterir. Kod: `backend/app/kurallar.py`.
 | ag_taramasi | §4.1 | — | yuksek | `ag_tarama` |
 | fiziksel_sizma | hareket + yeni cihaz, 120 sn | mesai | kritik | `korelasyon` |
 | fiziksel_sizma | hareket + yeni cihaz, 120 sn | mesai_disi / gece | kritik | `korelasyon_mesai_disi` |
-| hayalet_hareket | PIR 0 → 1, RF sessiz (§4.4) | — | orta | `tanik_hayalet` |
-| sensor_korleme | RF ≥ 5 sn hareket, PIR 0 (§4.4) | — | orta | `tanik_korleme` |
+| pir_uyusmazligi | PIR 0 → 1, RF kalitesi yeterli ve sessiz (§4.4) | — | bilgi | `tanik_pir_uyusmazligi` |
+| rf_uyusmazligi | RF ≥ 5 sn belirgin hareket, PIR 0 (§4.4) | — | bilgi | `tanik_rf_uyusmazligi` |
+| hayalet_hareket | pir_uyusmazligi 10 dk'da ≥ 3 | — | orta | `tanik_hayalet` |
+| sensor_korleme | rf_uyusmazligi 10 dk'da ≥ 3 | — | orta | `tanik_korleme` |
+| sizma_supheli | uyuşmazlık + yeni cihaz, 120 sn | mesai_disi / gece | kritik | `korelasyon_tanik` |
 
 Eski kayıtlarda `kural` boştur (NULL); panel rozet göstermez.
 Hareket mesajı uygulanan kuralı da yazar: `Hareket algılandı · gece modu`,
@@ -341,23 +345,55 @@ Artış için sınır yoktur: gerçek gaz tek örnekte +2845 yaptı. Türetme ve
 ### 4.4 Ağ Tanıklığı (PIR ↔ Wi-Fi CSI, firmware 1.5.0)
 
 Kod: `backend/app/tanik.py` (saf fonksiyonlar + kilitli durum), `backend/app/mqtt_dinleyici.py`
-(`_rf_isle`, `_tanik_pir`, `_tanik_kararlari`). Kart PIR'dan bağımsız ikinci bir hareket tanığı
-yayınlar (§3.2). Amaç: PIR'a dışarıdan sahte hareket enjeksiyonu (ör. PhantomMotion, NDSS 2026)
-ve PIR'ın önünün kapatılması (körleme). **Tanık alarmı bastırmaz**: hareket ve sızma olayları
-yine oluşur, yalnızca güven etiketi alır.
+(`_rf_isle`, `_tanik_pir`, `_tanik_kararlari`, `_uyusmazlik_olayi`, `_suphe_kontrol`),
+`backend/app/kurallar.py` (`suphe_bildir`, `suphe_olayi`). Kart, PIR'dan **farklı fiziksel prensiple
+çalışan ikinci bir tanık** yayınlar (§3.2): PIR kızılötesi ısı değişimini, RF tanığı Wi-Fi kanalının
+insan gövdesiyle değişen yayılımını (CSI) ölçer. Amaç: PIR'a dışarıdan sahte girdi (ör. PhantomMotion,
+NDSS 2026) ve PIR'ın önünün kapatılması (körleme) gibi durumları **şüphe** olarak öne çıkarmak.
 
-| Karar | Koşul | Sonuç |
-|---|---|---|
-| Doğrulandı | PIR `0 → 1` (sunucuya varış `t`) ve `[t − TUR − PENCERE, t + PENCERE]` içinde kalibre RF `hareket=1` | hareket olayına `tanik="dogrulandi"` (panel: "Tanık: doğrulandı") |
-| Hayalet | aynı pencerede RF kalibre ve hep `hareket=0`, pencere saniyelerinin en az `KAPSAMA` oranında RF örneği var | hareket olayına `tanik="dogrulanmamis"`; ayrı `hayalet_hareket` olayı (orta, `kural="tanik_hayalet"`, `deger` = penceredeki en yüksek skor × 1000, `iliskili=[hareket_id]`); bağlı `fiziksel_sizma` olayının mesajına ` · hareket Ağ Tanığıyla DOĞRULANMADI (düşük güven)` eklenir |
-| Yok | penceredeki RF örneği az (kesinti) ya da kalibrasyon sürüyor | `tanik="yok"`; olay üretilmez |
-| Körleme | RF en az `KORLEME_SURE_SN` ardışık saniye **belirgin** hareket (`hareket=1` ve `skor ≥ KORLEME_SKOR_KAT × esik`; ≤ 2 sn boşluk sayılır), PIR o koşu boyunca (bir tur önceden itibaren) en az bir ölçüm göndermiş ve hep 0 | `sensor_korleme` olayı (orta, `kural="tanik_korleme"`, `deger` = süre sn); koşu başına bir kez |
-| Tanık yok | düğüm son 120 sn içinde hiç RF yayınlamadı (eski firmware) | kurallar sessizce kapalı, olaya `tanik` yazılmaz; panel "Tanık yok" |
+**Karar modeli: tanık kesin teşhis koymaz.** "Hayalet = saldırı" denmez: iki sensörün kapsama alanı
+aynı değildir (aşağıda "Kapsama farkı"), PIR ya da RF arızalanabilir. Uyuşmazlık tek başına yalnızca
+kayıttır; şüphe tekrar ve bağlamla yükselir. **Tanık hiçbir alarmı bastırmaz**: hareket ve sızma
+olayları yine oluşur, yalnızca güven etiketi (`olaylar.tanik`) alır.
+
+| Durum | Koşul | `olaylar.tanik` | Sonuç |
+|---|---|---|---|
+| `dogrulandi` | PIR `0 → 1` (sunucuya varış `t`) ve `[t − TUR − PENCERE, t + PENCERE]` içinde **geçerli** bir RF örneği `hareket=1` | `dogrulandi` | panel: "Tanık: doğrulandı" |
+| `pir_uyusmazligi` | aynı pencerede RF **kalitesi yeterli** (aşağıda) ve geçerli örneklerin hepsi `hareket=0` | `uyusmazlik` | bilgi kaydı `pir_uyusmazligi` (`iliskili=[hareket_id]`, `deger` = en yüksek skor × 1000) → tırmanma |
+| `rf_uyusmazligi` | RF en az `KORLEME_SURE_SN` ardışık geçerli saniye **belirgin** hareket (`hareket=1` ve `skor ≥ KORLEME_SKOR_KAT × esik`; ≤ 2 sn boşluk sayılır), PIR o koşu boyunca (bir tur önceden itibaren) en az bir ölçüm göndermiş ve hep 0 | — | bilgi kaydı `rf_uyusmazligi` (`deger` = süre sn), koşu başına bir kez → tırmanma |
+| `tanik_zayif` | pencerede RF var ama ölçüm kalitesi yetersiz: geçerli örnek `KAPSAMA × pencere` altında, kalibrasyon yok/sürüyor/geçersiz ya da bağlantı yeni kuruldu (`TANIK_ISINMA_SN`) | `zayif` | **hiçbir sonuç çıkarılmaz**; "hareket yok" denmez, uyuşmazlık kaydı üretilmez. Panel: "Tanık zayıf (karar yok)" + neden |
+| `kanit_yok` | pencerede hiç RF örneği yok (RF kesildi) | `yok` | sonuç yok; panel "Tanık: kanıt yok" |
+| (kural kapalı) | düğüm son 120 sn içinde hiç RF yayınlamadı (eski firmware) | — | `tanik` yazılmaz; panel "Tanık yok" |
+
+**Tırmanma** (düğüm başına, türler ayrı sayılır):
+
+| Basamak | Koşul | Olay | Seviye | Gerekçe |
+|---|---|---|---|---|
+| 1. Bilgi | her `pir_uyusmazligi` / `rf_uyusmazligi` | `pir_uyusmazligi` / `rf_uyusmazligi`, `kural=tanik_<tür>` | bilgi (oluşurken çözülür, operatör akışına girmez) | Tek uyuşmazlık kapsama farkı ya da anlık ölçüm hatası olabilir; iz bırakılır, operatör meşgul edilmez |
+| 2. Uyarı | aynı tür son `TANIK_TEKRAR_PENCERE_SN` (600) içinde ≥ `TANIK_TEKRAR_ESIK` (3) | `hayalet_hareket` (PIR) / `sensor_korleme` (RF), `kural=tanik_hayalet`/`tanik_korleme`, `iliskili` = son bilgi kaydı (+ hareket) | orta | Kapsama farkından gelen yanlış uyuşmazlık rastgele ve seyrek olmalı; 10 dk'da 3 tekrar, bir saldırganın (ya da kalıcı bir arızanın) sürekliliğini ayırır. `uyari` seviyesi sistemde oluşurken çözüldüğü için operatöre ulaşan en düşük seviye olan `orta` kullanılır. Düğüm başına `TANIK_OLAY_BEKLEME_SN` (60) içinde bir kez; aradakiler `(+N benzer)` |
+| 3. Kritik | herhangi bir uyuşmazlık kaydı + ağda yeni cihaz (`yeni_cihaz`), sıra fark etmez, `SIZMA_PENCERE_SN` (120) içinde, etkin mod `mesai_disi` ya da `gece` | `sizma_supheli` (`kural=korelasyon_tanik`, `iliskili=[uyuşmazlık_id, yeni_cihaz_id]`, ATT&CK T1200), mesaj "FİZİKSEL SIZMA ŞÜPHESİ … kesin teşhis değil, yerinde kontrol edin" | kritik | Üç bağımsız işaretin (iki tanığın çelişmesi, ağa yeni donanım, kimsenin olmaması gereken saat) çakışması rastlantıyla zor açıklanır. Pencere fiziksel sızmayla aynı (120 sn: odaya girip cihaz takma süresi). Mesai saatinde eşleşme yalnızca loglanır |
+
+Çift alarm olmaz: yeni cihaz önce hareket korelasyonuna (`fiziksel_sizma`) girer; bir sızma olayını
+açıkladıysa uyuşmazlıkla ikinci kez eşleşmez. Hareketi zaten bir `fiziksel_sizma`'ya bağlı PIR
+uyuşmazlığı da şüphe korelasyonuna girmez; o sızma olayının mesajına
+` · Ağ Tanığı bu hareketi görmedi (PIR–RF uyuşmazlığı, kesin teşhis değil)` (zayıfsa
+` · Ağ Tanığı ölçümü zayıf (karar verilemedi)`) eklenir.
 
 Karar pencere kapanınca verilir (`t + PENCERE + GECİKME`; RF gelmese de zamanlayıcı kapatır).
-Hayalet ve körleme olayı düğüm başına `TANIK_OLAY_BEKLEME_SN` (60) içinde bir kez yazılır;
-aradakiler sayılıp sonraki mesaja `(+N benzer)` olarak eklenir. Zamanlar sunucuya varıştır;
-durum bellektedir (backend yeniden başlarsa ilk 120 sn eski firmware gibi davranır).
+Zamanlar sunucuya varıştır; durum bellektedir (backend yeniden başlarsa ilk 120 sn eski firmware
+gibi davranır, tırmanma sayaçları sıfırlanır).
+
+**Kalibrasyon referansı hareket sırasında güncellenmez** (firmware): PIR son 4 sn içinde HIGH olduysa
+o pencere kalibrasyona alınmaz; 120 sn'de 30 temiz pencere toplanamazsa kalibrasyon `gecersiz` olur
+(hareket hep 0, örnekler geçersiz, 60 sn sonra kendiliğinden yeniden). Kalibrasyon bitince eşik
+sabittir; çalışma sırasında uyarlamalı güncelleme yoktur (bir saldırgan referansı yavaşça kaydıramaz).
+
+**Kapsama farkı (sınırlılık):** PIR yalnızca merceğinin gördüğü koniyi (tipik ~110°, birkaç metre)
+kapsar; RF tanığı kart ile erişim noktası arasındaki yayılım yollarını ve çevresini görür (duvar
+arkası dahil olabilir, kart–erişim noktası hattından uzak köşeler zayıf). Bu yüzden PIR'ın görmediği
+bir yolda yürümek `rf_uyusmazligi`, RF'nin zayıf olduğu bir köşede PIR'ın önünden geçmek
+`pir_uyusmazligi` üretebilir. Bu uyuşmazlıklar saldırı değildir; tırmanma eşiği bu nedenle vardır ve
+ölçüm aracında ayrı senaryolarla (`pir_disi_rf_yolu`, `rf_disi_pir_alani`) sayılır.
 
 **Eşikler (ön değer, `.env` ile değişir; ölçümle güncellenecek: `results/tanik_olcum.md`,
 `scripts/tanik_deneme.py`)**
@@ -368,10 +404,13 @@ durum bellektedir (backend yeniden başlarsa ilk 120 sn eski firmware gibi davra
 | `TANIK_TUR_SN` | 3 | PIR mesajı 3 sn'lik turun herhangi bir anındaki hareketi bildirir (firmware `YAYIN_ARALIGI_MS`); pencere geriye bir tur daha uzanır |
 | `TANIK_GECIKME_SN` | 1,5 | Pencerenin son RF mesajının gelmesi için bir RF periyodu + pay |
 | `TANIK_RF_ZAMAN_ASIMI_SN` | 5 | Art arda 5 RF mesajı gelmezse tanık "yok" (tek kayıp mesaj tanığı düşürmez) |
-| `TANIK_KAPSAMA_ORAN` | 0,6 | 9 sn'lik pencerede en az 6 kalibre örnek: kesinti "hayalet" sanılmasın |
-| `KORLEME_SURE_SN` | 5 | İstenen "≥ 5 sn RF hareket, PIR 0"; geriye bir tur ile en az 2 PIR ölçümü kapsanır |
-| `KORLEME_SKOR_KAT` | 1,3 | Eşiğin hemen üstündeki gürültü körleme saydırmasın; yalnızca belirgin hareket |
-| `TANIK_OLAY_BEKLEME_SN` | 60 | Saldırı sürerken olay seli olmasın (imza olaylarıyla aynı yaklaşım) |
+| `TANIK_KAPSAMA_ORAN` | 0,6 | 9 sn'lik pencerede en az 6 geçerli örnek; azsa `tanik_zayif` (kesinti uyuşmazlık sanılmasın) |
+| `TANIK_ISINMA_SN` | 10 | RF bağlantısı (ilk örnek ya da > 5 sn kesintiden sonra) yeni kurulduysa pencere eksik/kararsız olabilir; ilk 10 sn'yi kapsayan pencere `tanik_zayif` |
+| `TANIK_TEKRAR_PENCERE_SN` | 600 | Tırmanma penceresi (10 dk): kısa bir saldırı/deneme dizisini kapsar, gün içindeki seyrek kapsama uyuşmazlıklarını biriktirmez |
+| `TANIK_TEKRAR_ESIK` | 3 | 1 ya da 2 uyuşmazlık kapsama farkıyla açıklanabilir; 3 tekrar sürekliliktir. Ölçümde boş/yürüyüş senaryolarındaki saatlik yanlış uyuşmazlık oranıyla doğrulanacak (`results/tanik_olcum.md`) |
+| `KORLEME_SURE_SN` | 5 | RF uyuşmazlığı için "≥ 5 sn RF hareket, PIR 0"; geriye bir tur ile en az 2 PIR ölçümü kapsanır |
+| `KORLEME_SKOR_KAT` | 1,3 | Eşiğin hemen üstündeki gürültü uyuşmazlık saydırmasın; yalnızca belirgin hareket |
+| `TANIK_OLAY_BEKLEME_SN` | 60 | Uyarı (orta) olayı: saldırı sürerken olay seli olmasın (imza olaylarıyla aynı yaklaşım); bilgi kayıtları her uyuşmazlıkta yazılır |
 
 Kart tarafı (firmware `pinler.h`): kalibrasyon 30 sn; eşik = medyan + 4 × 1,4826 × MAD (en az
 medyan × 1,5), skora çevrilip [0,10; 0,95] aralığına sıkıştırılır. Kalibrasyon sırasında oda boş

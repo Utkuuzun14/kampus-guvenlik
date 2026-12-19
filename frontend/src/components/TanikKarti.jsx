@@ -2,7 +2,7 @@ import { TANIK_KARAR_AD } from "../sabitler";
 import { tanikRozeti } from "../hooks/useTanik";
 
 // Ağ Tanıklığı kartı: her düğüm için PIR (0/1) ve Wi-Fi CSI hareket skoru (RF) son 60 sn,
-// eşik çizgisiyle; karar rozeti Doğrulandı / Hayalet / Körleme / Tanık yok.
+// eşik çizgisiyle; karar rozeti Doğrulandı / PIR–RF uyuşmazlığı / Tanık zayıf / Kanıt yok.
 const G = 240;   // grafik genişliği (viewBox)
 const Y = 64;    // RF alanı yüksekliği
 const P = 10;    // PIR şeridi
@@ -50,9 +50,13 @@ function aciklama(d, rozet) {
       : "Bu düğüm RF yayınlamıyor (firmware 1.5.0 öncesi): tanık kuralları kapalı";
   }
   if (rozet === "kalibrasyon") return "Oda kalibrasyonu sürüyor (30 sn hareketsiz)";
-  if (rozet === "dogrulandi") return "PIR hareketi Wi-Fi tanığıyla doğrulandı";
-  if (rozet === "hayalet") return "PIR hareket dedi, RF sessiz: sahte hareket enjeksiyonu şüphesi";
-  if (rozet === "korleme") return "RF sürekli hareket gördü, PIR 0: sensör önü kapatılmış olabilir";
+  if (rozet === "tanik_zayif" || rozet === "zayif") {
+    return `RF ölçüm kalitesi yetersiz${d.kalite?.neden ? ` (${d.kalite.neden})` : ""}: karar verilmiyor, "hareket yok" sonucu çıkarılmaz`;
+  }
+  if (rozet === "kanit_yok") return "Pencerede RF örneği yoktu: tanık ne doğruladı ne yalanladı";
+  if (rozet === "dogrulandi") return "PIR hareketi ikinci tanıkla (Wi-Fi CSI) doğrulandı";
+  if (rozet === "pir_uyusmazligi") return "PIR hareket dedi, RF görmedi: tek başına teşhis değil (kapsama farkı, arıza ya da sahte PIR girdisi)";
+  if (rozet === "rf_uyusmazligi") return "RF sürekli hareket gördü, PIR görmedi: tek başına teşhis değil (PIR kapsaması dışı ya da körleme)";
   return "PIR ve RF izleniyor";
 }
 

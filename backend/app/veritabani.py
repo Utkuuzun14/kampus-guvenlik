@@ -32,7 +32,7 @@ _YENI_KOLONLAR = [
     ("kural", "TEXT"),      # olayı üreten kural: histerezis, gece_modu, korelasyon...
     ("iliskili", "TEXT"),   # bileşik olayın tetikleyen olay id'leri, JSON liste "[412, 413]"
     ("attack", "TEXT"),     # MITRE ATT&CK teknik kimliği (app/attack.py), ör. "T1557.002"
-    ("tanik", "TEXT"),      # Ağ Tanıklığı kararı: dogrulandi | dogrulanmamis | yok (SOZLESMELER §4.4)
+    ("tanik", "TEXT"),      # Ağ Tanıklığı: dogrulandi | uyusmazlik | zayif | yok (eski: dogrulanmamis) §4.4
 ]
 
 _AKIS_YER = ",".join("?" * len(AKIS_SEVIYELERI))  # SQL IN (...) yer tutucuları

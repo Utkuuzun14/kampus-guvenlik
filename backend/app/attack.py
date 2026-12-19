@@ -35,12 +35,14 @@ OLAY_TEKNIK = {
     "arp_zehirleme": "T1557.002",  # IP-MAC bağının değişmesi, gratuitous ARP seli
     "ag_taramasi": "T1018",       # LAN içinde ARP ile canlı sistem keşfi
     "fiziksel_sizma": "T1200",    # sistem odasında hareket + ağa yeni cihaz
+    "sizma_supheli": "T1200",     # PIR–RF uyuşmazlığı + ağa yeni cihaz, mesai dışı (şüphe)
     "imza_yok": "T0856",          # düğüm adına imzasız ölçüm: sahte rapor mesajı
     "imza_gecersiz": "T0856",     # yanlış anahtarla imzalı / değiştirilmiş mesaj
     "tekrar_oynatma": "T0830",    # yakalanmış gerçek mesajın yeniden gönderilmesi
     "supheli_veri": "T0856",      # fiziksel olarak tutarsız ölçüm (olası sahte rapor)
-    "hayalet_hareket": "T0832",   # PIR'a enjekte hareket: operatöre gerçekte olmayan durum
-    "sensor_korleme": "T0815",    # PIR körlendi: gerçek hareket operatöre hiç raporlanmaz
+    "hayalet_hareket": "T0832",   # tekrarlayan PIR–RF uyuşmazlığı: olası sahte PIR girdisi
+    "sensor_korleme": "T0815",    # tekrarlayan RF–PIR uyuşmazlığı: olası PIR körleme
+    # pir_uyusmazligi / rf_uyusmazligi (tek uyuşmazlık, bilgi): gözlemdir, teşhis değil → eşleme yok
 }
 
 

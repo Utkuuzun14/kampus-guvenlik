@@ -15,6 +15,11 @@
  *  - Kalibrasyon: sabit odada RF_KALIBRASYON_SN geçerli pencere; eşik = medyan + RF_ESIK_MAD_KAT
  *    × 1.4826 × MAD (gürbüz "ortalama + k·σ"), en az medyanın RF_ESIK_MEDYAN_KAT katı, skora
  *    çevrilip [RF_ESIK_EN_AZ, RF_ESIK_EN_COK] aralığına kırpılır.
+ *  - Hareket sırasında referans güncellenmez: PIR son RF_KAL_PIR_SUSKU_MS içinde HIGH olduysa
+ *    pencere kalibrasyona alınmaz (atlanır). Medyan/MAD, PIR'ın görmediği alandaki hareketin
+ *    kirlettiği az sayıda pencereye karşı da gürbüzdür. RF_KAL_EN_UZUN_SN içinde yeterli temiz
+ *    pencere toplanamazsa kalibrasyon "gecersiz" olur (hareket=0, RF_KAL_TEKRAR_SN sonra yeniden).
+ *    Kalibrasyon bitince eşik sabittir; çalışma sırasında uyarlamalı güncelleme yapılmaz.
  */
 #include "rf_tanik.h"
 
@@ -45,6 +50,10 @@ static RfDurum durum = {};
 static float kalHam[RF_KALIBRASYON_SN];
 static uint16_t kalSay = 0;
 static unsigned long sonPencere = 0;
+static unsigned long kalBasMs = 0;       // kalibrasyon başlangıcı
+static unsigned long gecersizMs = 0;     // "gecersiz" olduğu an
+static unsigned long sonPirMs = 0;       // son PIR=HIGH
+static bool pirGoruldu = false;
 
 // Pencere çalışma alanı (statik: yığına binmesin)
 static int8_t kopya[HALKA][CSI_BAYT];
@@ -69,6 +78,7 @@ const char *rfKalMetni(RfKalibrasyon k) {
   switch (k) {
     case RF_KAL_SURUYOR: return "suruyor";
     case RF_KAL_TAMAM:   return "tamam";
+    case RF_KAL_GECERSIZ: return "gecersiz";
     default:             return "yok";
   }
 }
@@ -77,6 +87,8 @@ const RfDurum &rfDurum() { return durum; }
 
 void rfKalibrasyonBaslat() {
   kalSay = 0;
+  kalBasMs = millis();
+  durum.kalAtlanan = 0;
   durum.kal = RF_KAL_SURUYOR;
   durum.kalKalanSn = RF_KALIBRASYON_SN;
   durum.hareket = false;
@@ -215,11 +227,20 @@ static void kalibrasyonBitir() {
   durum.kal = RF_KAL_TAMAM;
   durum.kalKalanSn = 0;
   Serial.printf("[RF] Kalibrasyon %lu bitti: sabit oda ham medyan %.4f, MAD %.4f -> eşik ham %.4f, "
-                "skor eşiği %.3f\n", (unsigned long)durum.kalNo, med, mad, esikHam, esik);
+                "skor eşiği %.3f (PIR hareketi yüzünden %u pencere atlandı)\n",
+                (unsigned long)durum.kalNo, med, mad, esikHam, esik, durum.kalAtlanan);
 }
 
 bool rfDongu() {
   unsigned long simdi = millis();
+  if (digitalRead(PIN_PIR) == HIGH) {   // her döngüde: PIR tutma süresi saniyelerce, kaçmaz
+    sonPirMs = simdi;
+    pirGoruldu = true;
+  }
+  if (durum.kal == RF_KAL_GECERSIZ && simdi - gecersizMs >= RF_KAL_TEKRAR_SN * 1000UL) {
+    Serial.println("[RF] Geçersiz kalibrasyon: kendiliğinden yeniden deneniyor.");
+    rfKalibrasyonBaslat();
+  }
   if (simdi - sonPencere < RF_YAYIN_ARALIGI_MS) return false;
   sonPencere = simdi;
   if (!csiAcik) return false;
@@ -242,9 +263,23 @@ bool rfDongu() {
   durum.ham = ham;
   durum.skor = skoraCevir(ham);
   if (durum.kal == RF_KAL_SURUYOR) {
-    if (kalSay < RF_KALIBRASYON_SN) kalHam[kalSay++] = ham;
+    bool pirYakin = pirGoruldu && simdi - sonPirMs < RF_KAL_PIR_SUSKU_MS;
+    if (pirYakin) {
+      durum.kalAtlanan++;              // hareket var: referansa alınmaz
+    } else if (kalSay < RF_KALIBRASYON_SN) {
+      kalHam[kalSay++] = ham;
+    }
     durum.kalKalanSn = RF_KALIBRASYON_SN - kalSay;
-    if (kalSay >= RF_KALIBRASYON_SN) kalibrasyonBitir();
+    if (kalSay >= RF_KALIBRASYON_SN) {
+      kalibrasyonBitir();
+    } else if (simdi - kalBasMs >= RF_KAL_EN_UZUN_SN * 1000UL) {
+      durum.kal = RF_KAL_GECERSIZ;
+      gecersizMs = simdi;
+      Serial.printf("[RF] !! Kalibrasyon %lu GEÇERSİZ: %d sn'de %u temiz pencere (%u pencere "
+                    "PIR hareketi yüzünden atlandı). %d sn sonra yeniden.\n",
+                    (unsigned long)durum.kalNo, RF_KAL_EN_UZUN_SN, kalSay, durum.kalAtlanan,
+                    RF_KAL_TEKRAR_SN);
+    }
   }
   durum.hareket = durum.kal == RF_KAL_TAMAM && durum.skor >= durum.esik;
   return true;

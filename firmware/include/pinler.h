@@ -44,6 +44,11 @@
 #define RF_ESIK_MEDYAN_KAT  1.5f     // ... ve en az medyanın 1,5 katı
 #define RF_ESIK_EN_AZ       0.10f    // skor eşiği alt/üst sınırı
 #define RF_ESIK_EN_COK      0.95f
+// Kalibrasyon referansı hareket sırasında güncellenmez: son PIR=HIGH'dan bu kadar ms içindeki
+// pencereler kalibrasyona alınmaz. Kalibrasyon bitince eşik sabittir (uyarlamalı güncelleme yok).
+#define RF_KAL_PIR_SUSKU_MS 4000UL
+#define RF_KAL_EN_UZUN_SN   120      // bu sürede 30 temiz pencere toplanamazsa kalibrasyon "gecersiz"
+#define RF_KAL_TEKRAR_SN    60       // "gecersiz"den sonra kendiliğinden yeniden deneme
 
 // --- Teşhis modu ---
 // 1: Wi-Fi/MQTT'ye bağlanmaz; her 500 ms GPIO 1–14 dijital ve GPIO 1–10 analog

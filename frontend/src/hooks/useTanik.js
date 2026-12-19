@@ -11,6 +11,7 @@ export function tanikRozeti(d) {
   if (!d || !d.rf_var || d.tanik === "yok") return "yok";
   if (d.karar) return d.karar;
   if (d.tanik === "kalibrasyon") return "kalibrasyon";
+  if (d.tanik === "zayif") return "tanik_zayif";
   return "izleniyor";
 }
 

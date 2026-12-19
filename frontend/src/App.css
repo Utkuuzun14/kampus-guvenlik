@@ -2185,9 +2185,10 @@ a:focus-visible {
   border-left: 3px solid var(--karar);
 }
 .karar-dogrulandi { --karar: var(--basarili); }
-.karar-hayalet { --karar: var(--sf-tanik); }
-.karar-korleme { --karar: var(--yuksek); }
-.karar-yok { --karar: var(--cevrimdisi); }
+.karar-pir_uyusmazligi { --karar: var(--sf-tanik); }
+.karar-rf_uyusmazligi { --karar: var(--sf-tanik); }
+.karar-tanik_zayif, .karar-zayif { --karar: var(--orta); }
+.karar-yok, .karar-kanit_yok { --karar: var(--cevrimdisi); }
 .karar-kalibrasyon { --karar: var(--bilgi); }
 .karar-izleniyor { --karar: var(--vurgu); }
 .tanik-ust { display: flex; align-items: center; gap: var(--b-2); flex-wrap: wrap; }

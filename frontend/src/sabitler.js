@@ -46,8 +46,11 @@ export const SENSOR_AD = {
   imza_gecersiz: "Geçersiz imza reddedildi",
   tekrar_oynatma: "Tekrar oynatma reddedildi",
   supheli_veri: "Şüpheli veri (fiziksel tutarsızlık)",
-  hayalet_hareket: "Ağ tanığı · hayalet hareket",
-  sensor_korleme: "Ağ tanığı · PIR körleme",
+  pir_uyusmazligi: "Ağ tanığı · PIR–RF uyuşmazlığı",
+  rf_uyusmazligi: "Ağ tanığı · RF–PIR uyuşmazlığı",
+  hayalet_hareket: "Ağ tanığı · tekrarlayan uyuşmazlık (olası hayalet hareket)",
+  sensor_korleme: "Ağ tanığı · tekrarlayan uyuşmazlık (olası PIR körleme)",
+  sizma_supheli: "Fiziksel sızma şüphesi (uyuşmazlık + yeni cihaz)",
 };
 
 // Tablodaki kısa sensör adları
@@ -66,8 +69,11 @@ export const SENSOR_KISA = {
   imza_gecersiz: "İmza",
   tekrar_oynatma: "Tekrar",
   supheli_veri: "Şüpheli",
+  pir_uyusmazligi: "Tanık",
+  rf_uyusmazligi: "Tanık",
   hayalet_hareket: "Tanık",
   sensor_korleme: "Tanık",
+  sizma_supheli: "Sızma?",
 };
 
 // Siber-Fiziksel bölümünün olay türleri ve kategorileri
@@ -80,8 +86,11 @@ export const SIBER_KATEGORI = {
   imza_gecersiz: "butunluk",
   tekrar_oynatma: "butunluk",
   supheli_veri: "supheli",
+  pir_uyusmazligi: "tanik",
+  rf_uyusmazligi: "tanik",
   hayalet_hareket: "tanik",
   sensor_korleme: "tanik",
+  sizma_supheli: "sizma",
 };
 export const SIBER_KATEGORI_AD = {
   hepsi: "Hepsi",
@@ -93,25 +102,33 @@ export const SIBER_KATEGORI_AD = {
 };
 
 // Ağ Tanıklığı (firmware 1.5.0, /api/tanik ve WS "tanik"): düğüm kararı rozetleri
+// Karar modeli (SOZLESMELER §4.4): tanık kesin teşhis koymaz; zayıf tanıkta "hareket yok" denmez.
 export const TANIK_KARAR_AD = {
   dogrulandi: "Doğrulandı",
-  hayalet: "Hayalet",
-  korleme: "Körleme",
+  pir_uyusmazligi: "PIR uyuşmazlığı",
+  rf_uyusmazligi: "RF uyuşmazlığı",
+  tanik_zayif: "Tanık zayıf",
+  kanit_yok: "Kanıt yok",
+  zayif: "Tanık zayıf",
   yok: "Tanık yok",
   kalibrasyon: "Kalibrasyon",
   izleniyor: "İzleniyor",
 };
-// olaylar.tanik → hareket / sızma olayında gösterilen tanık bilgisi
+// olaylar.tanik → hareket / sızma olayında gösterilen tanık bilgisi (dogrulanmamis: eski kayıtlar)
 export const OLAY_TANIK_AD = {
   dogrulandi: "Tanık: doğrulandı",
-  dogrulanmamis: "Tanık: DOĞRULANMADI",
-  yok: "Tanık yok",
+  uyusmazlik: "Tanık: uyuşmazlık",
+  dogrulanmamis: "Tanık: uyuşmazlık",
+  zayif: "Tanık zayıf (karar yok)",
+  yok: "Tanık: kanıt yok",
 };
 
 // Bileşik (korelasyon) olayların sensör adları
 export const YANGIN_TEYIT = "yangin_teyit";
 export const FIZIKSEL_SIZMA = "fiziksel_sizma";
-export const BILESIK_ETIKET = { yangin_teyit: "YANGIN TEYİTLİ", fiziksel_sizma: "FİZİKSEL SIZMA" };
+export const SIZMA_SUPHELI = "sizma_supheli";
+export const BILESIK_ETIKET = { yangin_teyit: "YANGIN TEYİTLİ", fiziksel_sizma: "FİZİKSEL SIZMA",
+  sizma_supheli: "FİZİKSEL SIZMA ŞÜPHESİ" };
 
 // MITRE ATT&CK teknik sayfası (backend app/attack.py ile aynı biçim)
 export const attackAdresi = (kimlik) =>
@@ -143,8 +160,11 @@ export const KURAL_AD = {
   tutarlilik_aralik: "Tutarlılık · aralık dışı",
   tutarlilik_hiz: "Tutarlılık · olanaksız hız",
   tutarlilik_donma: "Tutarlılık · donmuş sensör",
-  tanik_hayalet: "Ağ tanığı · hayalet",
-  tanik_korleme: "Ağ tanığı · körleme",
+  tanik_pir_uyusmazligi: "Ağ tanığı · tek uyuşmazlık",
+  tanik_rf_uyusmazligi: "Ağ tanığı · tek uyuşmazlık",
+  tanik_hayalet: "Ağ tanığı · tekrar (PIR)",
+  tanik_korleme: "Ağ tanığı · tekrar (RF)",
+  korelasyon_tanik: "Korelasyon · tanık + yeni cihaz",
 };
 
 // Düğüm → harita konumu, açıya göre iki set. Koordinatlar o açının viewBox biriminde

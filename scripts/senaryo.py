@@ -11,8 +11,8 @@ karışmaz. Üreteç çalışmıyorsa yangın ve hareket senaryoları yine çal�
     python scripts/senaryo.py hareket dugum2   # izinsiz giriş: art arda hareket (seviye moda göre)
     python scripts/senaryo.py hareket dugum2 --mod gece   # modu gece yapar (yüksek), sonra geri alır
     python scripts/senaryo.py kopma dugum3     # LWT ile düşer, 30 sn sonra geri gelir
-    python scripts/senaryo.py hayalet dugum2   # SİMÜLASYON: PIR hareket der, RF sessiz → hayalet hareket
-    python scripts/senaryo.py korleme dugum2   # SİMÜLASYON: RF 12 sn hareket, PIR hep 0 → körleme
+    python scripts/senaryo.py hayalet dugum2   # SİMÜLASYON: 3 kez PIR hareket der, RF sessiz → uyarı
+    python scripts/senaryo.py korleme dugum2   # SİMÜLASYON: 3 kez RF hareket, PIR 0 → uyarı
 
 hayalet/korleme Ağ Tanıklığı (firmware 1.5.0) senaryolarıdır ve SİMÜLASYONDUR: PIR ve RF
 mesajları bu betikten gelir. Gerçek kartta hayalet hareket için lazer KULLANILMAZ.
@@ -139,31 +139,43 @@ def tanik_turu(client, dugum, hareket, rf_skor, rf_hareket, etiket=""):
           f"hareket={rf_hareket}{etiket}", flush=True)
 
 
-def hayalet(client, dugum):
-    print(f"[hayalet] SİMÜLASYON (lazer kullanılmaz): {dugum} PIR'ı hareket bildirecek, Ağ Tanığı "
-          f"(RF) sessiz kalacak → ~{config.TANIK_PENCERE_SN + config.TANIK_GECIKME_SN:.0f} sn sonra "
-          "'hayalet_hareket' olayı ve hareket olayında 'tanık: doğrulanmadı'.")
-    kontrol(client, dugum, "duraklat", sure=60)
+def hayalet(client, dugum, tekrar=None):
+    """
+    SİMÜLASYON. Karar modeli (SOZLESMELER §4.4) tek uyuşmazlığı bilgi kaydı sayar; uyarı için
+    aynı düğümde 10 dk'da en az TANIK_TEKRAR_ESIK uyuşmazlık gerekir. Bu yüzden PIR kenarı
+    TANIK_TEKRAR_ESIK kez tekrarlanır (her biri 9 sn sessiz RF penceresiyle).
+    """
+    tekrar = tekrar or config.TANIK_TEKRAR_ESIK
+    print(f"[hayalet] SİMÜLASYON (lazer kullanılmaz): {dugum} PIR'ı {tekrar} kez hareket "
+          "bildirecek, Ağ Tanığı (RF) sessiz kalacak → ilk uyuşmazlıklar 'pir_uyusmazligi' (bilgi), "
+          f"{config.TANIK_TEKRAR_ESIK}. kez 'hayalet_hareket' (uyarı, orta).")
+    kontrol(client, dugum, "duraklat", sure=40 + 12 * tekrar)
     try:
-        for _ in range(3):   # pencere için sessiz RF kapsaması (9 sn)
+        for _ in range(6):   # bağlantı ısınması (10 sn) + pencere için sessiz RF kapsaması
             tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
-        tanik_turu(client, dugum, 1, sv.RF_SAKIN, 0, "  ← PIR'a enjekte hareket (simüle)")
-        for _ in range(3):
-            tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
+        for i in range(tekrar):
+            tanik_turu(client, dugum, 1, sv.RF_SAKIN, 0,
+                       f"  ← SİMÜLE PIR girdisi {i + 1}/{tekrar}")
+            for _ in range(3):
+                tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
     finally:
         kontrol(client, dugum, "devam")
 
 
-def korleme(client, dugum, sure=12):
-    print(f"[körleme] SİMÜLASYON: {dugum} Ağ Tanığı {sure} sn belirgin hareket görecek, PIR hep 0 "
-          f"kalacak (cam/kavanozla körlenmiş gibi) → {config.KORLEME_SURE_SN} sn sonra "
-          "'sensor_korleme' olayı.")
-    kontrol(client, dugum, "duraklat", sure=sure + 30)
+def korleme(client, dugum, tekrar=None):
+    """SİMÜLASYON: TANIK_TEKRAR_ESIK kez 6 sn belirgin RF hareketi, PIR hep 0 (arada 3 sn sessiz)."""
+    tekrar = tekrar or config.TANIK_TEKRAR_ESIK
+    print(f"[körleme] SİMÜLASYON: {dugum} Ağ Tanığı {tekrar} kez ~6 sn belirgin hareket görecek, "
+          "PIR hep 0 kalacak (cam/kavanozla körlenmiş gibi) → ilk uyuşmazlıklar 'rf_uyusmazligi' "
+          f"(bilgi), {config.TANIK_TEKRAR_ESIK}. kez 'sensor_korleme' (uyarı, orta).")
+    kontrol(client, dugum, "duraklat", sure=30 + 9 * tekrar)
     try:
         tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
-        for _ in range(-(-sure // ADIM)):
-            tanik_turu(client, dugum, 0, sv.RF_HAREKET, 1, "  ← PIR körlenmiş (simüle)")
-        tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
+        for i in range(tekrar):
+            for _ in range(2):
+                tanik_turu(client, dugum, 0, sv.RF_HAREKET, 1,
+                           f"  ← SİMÜLE körlenmiş PIR {i + 1}/{tekrar}")
+            tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
     finally:
         kontrol(client, dugum, "devam")
 

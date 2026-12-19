@@ -3,7 +3,7 @@
 #pragma once
 #include <Arduino.h>
 
-enum RfKalibrasyon : uint8_t { RF_KAL_YOK = 0, RF_KAL_SURUYOR, RF_KAL_TAMAM };
+enum RfKalibrasyon : uint8_t { RF_KAL_YOK = 0, RF_KAL_SURUYOR, RF_KAL_TAMAM, RF_KAL_GECERSIZ };
 
 struct RfDurum {
   bool hazir;            // CSI açık ve en az bir pencere hesaplandı
@@ -16,6 +16,7 @@ struct RfDurum {
   uint16_t paket;        // son pencerede işlenen CSI paketi
   uint16_t atilan;       // aykırı değer filtresinin attığı paket
   uint32_t kalNo;        // kaçıncı kalibrasyon (açılış = 1)
+  uint16_t kalAtlanan;   // kalibrasyonda PIR hareketi yüzünden alınmayan pencere
 };
 
 void rfBaslat();                 // Wi-Fi bağlanınca: CSI + ağ geçidine ping

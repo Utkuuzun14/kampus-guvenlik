@@ -1,24 +1,30 @@
 """
 Ağ Tanıklığı (firmware 1.5.0, docs/SOZLESMELER.md §4.4).
 
-Kart Wi-Fi CSI'sinden PIR'dan bağımsız bir hareket skoru yayınlar (.../rf, 1 sn). Bu modül
-PIR ile RF'yi karşılaştırır:
+Kart, Wi-Fi bağlantısının CSI'sinden PIR'dan farklı fiziksel prensiple çalışan ikinci bir hareket
+tanığı yayınlar (.../rf, 1 sn). Bu modül PIR ile RF'yi karşılaştırır. **Kesin teşhis koymaz:**
+uyuşmazlık saldırı da olabilir, kapsama farkı ya da arıza da. Saldırı şüphesi yalnızca tekrar
+ve bağlamla (ağda yeni cihaz + mesai dışı) yükselir.
 
-- Doğrulandı: PIR 0 → 1 ve pencere içinde RF hareket=1 → hareket olayına tanik="dogrulandi".
-- Hayalet:    PIR 0 → 1 ama pencere boyunca RF kalibre ve sessiz → "hayalet_hareket" olayı
-              (PIR'a sahte hareket enjeksiyonu şüphesi, ör. PhantomMotion, NDSS 2026);
-              hareket olayı tanik="dogrulanmamis". Alarm bastırılmaz.
-- Körleme:    RF en az KORLEME_SURE_SN ardışık saniye belirgin hareket, PIR o süre (bir tur
-              önceden itibaren) hep 0 → "sensor_korleme" olayı (PIR önüne cam/plastik).
-- Tanık yok:  düğüm son SAKLA_SN (120 sn) içinde hiç RF yayınlamadıysa (eski firmware)
-              kurallar sessizce devre dışı, olaya tanık yazılmaz; RF birkaç saniyedir kesikse
-              ya da kalibrasyon sürüyorsa karar "yok".
+Kararlar (her PIR 0 → 1 kenarı için pencere kapanınca):
+  dogrulandi       pencerede geçerli bir RF örneği hareket=1
+  pir_uyusmazligi  RF ölçüm kalitesi yeterli ve pencere boyunca hareket=0
+  tanik_zayif      RF var ama ölçüm kalitesi yetersiz (geçerli örnek az, kalibrasyon yok/geçersiz,
+                   bağlantı yeni kuruldu) → hiçbir şey söylenmez ("hareket yok" DENMEZ)
+  kanit_yok        pencerede hiç RF örneği yok (RF kesildi)
+Sürekli durum:
+  rf_uyusmazligi   RF en az KORLEME_SURE_SN ardışık geçerli saniye belirgin hareket, PIR o süre
+                   (bir tur önceden itibaren) hep 0
+Düğüm son SAKLA_SN (120 sn) içinde hiç RF yayınlamadıysa (eski firmware) kurallar sessizce kapalı.
+
+Tırmanma (tirmanma): tek uyuşmazlık → bilgi kaydı; aynı türden TEKRAR_PENCERE içinde
+TEKRAR_ESIK ve fazlası → uyarı (hayalet_hareket / sensor_korleme); uyuşmazlık + ağda yeni cihaz
++ mesai dışı/gece → kritik sizma_supheli (kurallar.suphe_bildir, mqtt_dinleyici).
 
 Pencere: PIR mesajı 3 sn'lik turun herhangi bir anındaki hareketi bildirir, bu yüzden aranan
 aralık [t - TANIK_TUR_SN - TANIK_PENCERE_SN, t + TANIK_PENCERE_SN] (t = PIR mesajının varışı).
-Zamanlar sunucuya varış anıdır (diğer korelasyonlar gibi). Saf fonksiyonlar (rf_ekle, pir_ekle,
-kararlari_coz, pencere_karari, korleme_denetle) durum sözlüğü ve `ayar` alır; testler doğrudan
-çağırır. Durum bellektedir; backend yeniden başlarsa sıfırlanır.
+Zamanlar sunucuya varış anıdır. Saf fonksiyonlar durum sözlüğü ve `ayar` alır; testler ve
+scripts/tanik_deneme.py doğrudan çağırır. Durum bellektedir; backend yeniden başlarsa sıfırlanır.
 """
 import math
 import threading
@@ -27,14 +33,19 @@ from collections import deque
 
 from app import config
 
-KALIBRASYON = ("suruyor", "tamam", "yok")
+KALIBRASYON = ("suruyor", "tamam", "yok", "gecersiz")
 SAKLA_SN = 120          # bellekte tutulan RF/PIR geçmişi
 SERI_SN = 60            # panele dönen seri
 KARAR_GOSTER_SN = 60    # son karar panelde bu kadar "güncel" sayılır
 BOSLUK_SN = 2.0         # körleme koşusunda izin verilen en uzun boşluk (bir zayıf/eksik saniye)
 
-# karar -> olaylar.tanik
-OLAY_TANIK = {"dogrulandi": "dogrulandi", "hayalet": "dogrulanmamis", "yok": "yok"}
+KARARLAR = ("dogrulandi", "pir_uyusmazligi", "rf_uyusmazligi", "tanik_zayif", "kanit_yok")
+# pencere kararı -> olaylar.tanik (hareket ve fiziksel_sizma olayında)
+OLAY_TANIK = {"dogrulandi": "dogrulandi", "pir_uyusmazligi": "uyusmazlik",
+              "tanik_zayif": "zayif", "kanit_yok": "yok"}
+# uyuşmazlık türü -> (bilgi olayı, tekrar olayı)
+UYUSMAZLIK_OLAY = {"pir_uyusmazligi": ("pir_uyusmazligi", "hayalet_hareket"),
+                   "rf_uyusmazligi": ("rf_uyusmazligi", "sensor_korleme")}
 
 _kilit = threading.Lock()
 _durumlar = {}            # dugum -> durum sözlüğü
@@ -44,21 +55,25 @@ _saat = time.time         # testlerde değiştirilebilir
 
 
 def ayar():
-    """config'teki eşikler (testler kendi sözlüğünü verebilir)."""
+    """config'teki eşikler (testler ve ölçüm aracı kendi sözlüğünü verebilir)."""
     return {
         "pencere": config.TANIK_PENCERE_SN,
         "tur": config.TANIK_TUR_SN,
         "gecikme": config.TANIK_GECIKME_SN,
         "zaman_asimi": config.TANIK_RF_ZAMAN_ASIMI_SN,
         "kapsama": config.TANIK_KAPSAMA_ORAN,
+        "isinma": config.TANIK_ISINMA_SN,
         "korleme_sure": config.KORLEME_SURE_SN,
         "korleme_kat": config.KORLEME_SKOR_KAT,
+        "tekrar_pencere": config.TANIK_TEKRAR_PENCERE_SN,
+        "tekrar_esik": config.TANIK_TEKRAR_ESIK,
     }
 
 
 def yeni_durum():
-    return {"rf": deque(), "pir": deque(), "pir_son": 0,
-            "bekleyen": [], "kosu": None, "son_karar": None}
+    return {"rf": deque(), "pir": deque(), "pir_son": 0, "bekleyen": [], "kosu": None,
+            "son_karar": None, "baglanti_bas": None,
+            "uyusmazlik": {"pir_uyusmazligi": deque(), "rf_uyusmazligi": deque()}}
 
 
 # ---------------- Doğrulama ----------------
@@ -69,7 +84,7 @@ def _oran(v):
 
 
 def ayikla(veri):
-    """rf mesajı -> kayıt sözlüğü; geçersizse None (yok sayılır)."""
+    """rf mesajı -> kayıt sözlüğü; biçimi geçersizse None (yok sayılır)."""
     if not isinstance(veri, dict):
         return None
     skor, esik, hareket, kal = (veri.get("skor"), veri.get("esik"), veri.get("hareket"),
@@ -79,9 +94,11 @@ def ayikla(veri):
         return None
     yontem = veri.get("yontem") if isinstance(veri.get("yontem"), str) else "?"
     paket = veri.get("paket") if isinstance(veri.get("paket"), int) else None
+    gecerli = kal == "tamam"
     return {"skor": float(skor), "esik": float(esik),
-            "hareket": 1 if (hareket == 1 and kal == "tamam") else 0,
-            "kal": kal, "yontem": yontem[:12], "paket": paket}
+            "hareket": 1 if (hareket == 1 and gecerli) else 0,
+            "kal": kal, "yontem": yontem[:12], "paket": paket,
+            "gecerli": gecerli, "neden": None if gecerli else f"kalibrasyon {kal}"}
 
 
 # ---------------- Saf adımlar ----------------
@@ -94,35 +111,62 @@ def _budama(durum, simdi):
 
 
 def tanik_durumu(durum, simdi, a):
-    """"var" | "kalibrasyon" | "yok" (hiç RF yok ya da zaman aşımı)."""
+    """"var" | "zayif" | "kalibrasyon" | "yok" (hiç RF yok ya da zaman aşımı)."""
     if not durum["rf"]:
         return "yok"
-    t, k = durum["rf"][-1][0], durum["rf"][-1][1]
+    t, k = durum["rf"][-1]
     if simdi - t > a["zaman_asimi"]:
         return "yok"
-    return "var" if k["kal"] == "tamam" else "kalibrasyon"
+    if k["kal"] == "suruyor":
+        return "kalibrasyon"
+    if not k["gecerli"] or (durum["baglanti_bas"] is not None
+                            and simdi - durum["baglanti_bas"] < a["isinma"]):
+        return "zayif"
+    return "var"
+
+
+def zayiflik_nedeni(durum, ornek, bas, bit, a):
+    """Penceredeki RF ölçüm kalitesi yetersizse nedeni (metin), yeterliyse None."""
+    gecerli = [k for k in ornek if k["gecerli"]]
+    beklenen = bit - bas
+    if durum["baglanti_bas"] is not None and bas < durum["baglanti_bas"] + a["isinma"]:
+        return "bağlantı yeni kuruldu"
+    gecersiz = [k for k in ornek if not k["gecerli"]]
+    if gecersiz and len(gecerli) < a["kapsama"] * beklenen:
+        return gecersiz[-1]["neden"] or "geçersiz örnek"
+    if len(gecerli) < a["kapsama"] * beklenen:
+        return f"geçerli örnek az ({len(gecerli)}/{beklenen:.0f})"
+    return None
 
 
 def pencere_karari(durum, t_pir, a):
-    """PIR 0 → 1 (varış t_pir) için karar: (karar, en_buyuk_skor, örnek_sayısı)."""
+    """PIR 0 → 1 (varış t_pir) için karar sözlüğü: karar, en_cok, n (geçerli örnek), neden."""
     bas, bit = t_pir - a["tur"] - a["pencere"], t_pir + a["pencere"]
-    ornek = [k for t, k in durum["rf"] if bas <= t <= bit and k["kal"] == "tamam"]
-    en_cok = max((k["skor"] for k in ornek), default=None)
-    if any(k["hareket"] for k in ornek):
-        return "dogrulandi", en_cok, len(ornek)
-    if len(ornek) >= a["kapsama"] * (bit - bas):
-        return "hayalet", en_cok, len(ornek)
-    return "yok", en_cok, len(ornek)
+    ornek = [k for t, k in durum["rf"] if bas <= t <= bit]
+    gecerli = [k for k in ornek if k["gecerli"]]
+    en_cok = max((k["skor"] for k in gecerli), default=None)
+    sonuc = {"karar": None, "en_cok": en_cok, "n": len(gecerli), "neden": None,
+             "esik": gecerli[-1]["esik"] if gecerli else None}
+    if any(k["hareket"] for k in gecerli):
+        sonuc["karar"] = "dogrulandi"
+    elif not ornek:
+        sonuc["karar"], sonuc["neden"] = "kanit_yok", "pencerede RF örneği yok"
+    else:
+        neden = zayiflik_nedeni(durum, ornek, bas, bit, a)
+        sonuc["karar"] = "tanik_zayif" if neden else "pir_uyusmazligi"
+        sonuc["neden"] = neden
+    return sonuc
 
 
 def kararlari_coz(durum, simdi, a):
-    """Penceresi kapanmış bekleyen PIR kenarları: [(t_pir, olay_id, karar, en_cok_skor, n)]."""
+    """Penceresi kapanmış bekleyen PIR kenarları: [karar sözlüğü + t, olay_id]."""
     sonuc, kalan = [], []
     for b in durum["bekleyen"]:
         if simdi >= b["t"] + a["pencere"] + a["gecikme"]:
-            karar, en_cok, n = pencere_karari(durum, b["t"], a)
-            sonuc.append((b["t"], b["olay_id"], karar, en_cok, n))
-            durum["son_karar"] = (karar, simdi)
+            k = pencere_karari(durum, b["t"], a)
+            k.update(t=b["t"], olay_id=b["olay_id"])
+            sonuc.append(k)
+            durum["son_karar"] = (k["karar"], simdi)
         else:
             kalan.append(b)
     durum["bekleyen"] = kalan
@@ -132,15 +176,14 @@ def kararlari_coz(durum, simdi, a):
 def pir_ekle(durum, deger, simdi, olay_id, a):
     """
     PIR ölçümü. 0 → 1 kenarında (düğüm son SAKLA_SN içinde RF yayınladıysa) karar
-    bekleyenlere eklenir.
-    Dönüş: karar için beklenecek süre (sn) ya da None.
+    bekleyenlere eklenir. Dönüş: karar için beklenecek süre (sn) ya da None.
     """
     deger = 1 if deger == 1 else 0
     onceki, durum["pir_son"] = durum["pir_son"], deger
     durum["pir"].append((simdi, deger))
     _budama(durum, simdi)
     if deger == 1 and durum["kosu"] is not None:
-        durum["kosu"]["pir"] = True       # koşu sırasında PIR gördü: körleme değil
+        durum["kosu"]["pir"] = True       # koşu sırasında PIR gördü: uyuşmazlık değil
     if not (deger == 1 and onceki == 0 and durum["rf"]):   # _budama: rf yalnızca son 120 sn
         return None
     durum["bekleyen"].append({"t": simdi, "olay_id": olay_id})
@@ -149,10 +192,12 @@ def pir_ekle(durum, deger, simdi, olay_id, a):
 
 def korleme_denetle(durum, t, kayit, a):
     """
-    RF örneğiyle körleme koşusunu ilerletir. Yeni körleme tespit edildiyse
+    RF uyuşmazlığı (RF hareket, PIR 0) koşusunu geçerli örnekle ilerletir. Yeni tespit varsa
     {"sure", "ort_skor", "esik", "pir_ornek"} döner, yoksa None. Koşu başına bir kez.
+    Geçersiz (kalitesiz) örnek koşuyu ilerletmez; BOSLUK_SN'den uzun boşluk koşuyu bitirir.
     """
-    belirgin = kayit["hareket"] == 1 and kayit["skor"] >= a["korleme_kat"] * kayit["esik"]
+    belirgin = (kayit["gecerli"] and kayit["hareket"] == 1
+                and kayit["skor"] >= a["korleme_kat"] * kayit["esik"])
     kosu = durum["kosu"]
     if belirgin:
         if kosu is None or t - kosu["son"] > BOSLUK_SN:
@@ -176,14 +221,28 @@ def korleme_denetle(durum, t, kayit, a):
 
 
 def rf_ekle(durum, kayit, simdi, a):
-    """RF örneği: kaydet, penceresi kapanan PIR kararlarını ve körlemeyi döndür."""
+    """RF örneği: kaydet, penceresi kapanan PIR kararlarını ve RF uyuşmazlığını döndür."""
+    if not durum["rf"] or simdi - durum["rf"][-1][0] > a["zaman_asimi"]:
+        durum["baglanti_bas"] = simdi        # ilk örnek ya da kesintiden sonra: ısınma başlar
     durum["rf"].append((simdi, kayit))
     _budama(durum, simdi)
     kararlar = kararlari_coz(durum, simdi, a)
-    korleme = korleme_denetle(durum, simdi, kayit, a) if kayit["kal"] == "tamam" else None
+    korleme = korleme_denetle(durum, simdi, kayit, a)
     if korleme:
-        durum["son_karar"] = ("korleme", simdi)
+        durum["son_karar"] = ("rf_uyusmazligi", simdi)
     return kararlar, korleme
+
+
+def tirmanma(durum, tur, simdi, a):
+    """
+    Uyuşmazlığı kaydeder; (seviye_adimi, sayi) döner. seviye_adimi: "bilgi" (tek ya da seyrek)
+    | "uyari" (aynı tür son tekrar_pencere içinde en az tekrar_esik kez).
+    """
+    q = durum["uyusmazlik"][tur]
+    q.append(simdi)
+    while q and simdi - q[0] > a["tekrar_pencere"]:
+        q.popleft()
+    return ("uyari" if len(q) >= a["tekrar_esik"] else "bilgi"), len(q)
 
 
 # ---------------- Dinleyiciden çağrılanlar (kilitli) ----------------
@@ -210,7 +269,7 @@ def pir_geldi(dugum, deger, olay_id=None):
 
 
 def zaman_asimi(dugum):
-    """Zamanlayıcıdan: RF gelmese de penceresi kapanan kararlar ("yok" ya da eldekiyle)."""
+    """Zamanlayıcıdan: RF gelmese de penceresi kapanan kararlar."""
     with _kilit:
         if dugum not in _durumlar:
             return []
@@ -219,10 +278,16 @@ def zaman_asimi(dugum):
         return kararlar
 
 
+def uyusmazlik_kaydet(dugum, tur):
+    """Tırmanma adımı (kilitli): ("bilgi" | "uyari", son pencerede sayı)."""
+    with _kilit:
+        return tirmanma(_d(dugum), tur, _saat(), ayar())
+
+
 def _kararlari_kaydet(kararlar):
-    for _, olay_id, karar, _, _ in kararlar:
-        if olay_id is not None and olay_id in _hareket_olaylari:
-            _hareket_olaylari[olay_id] = karar
+    for k in kararlar:
+        if k["olay_id"] is not None and k["olay_id"] in _hareket_olaylari:
+            _hareket_olaylari[k["olay_id"]] = k["karar"]
 
 
 def hareket_karari(olay_id):
@@ -241,8 +306,29 @@ def sizma_olayi(hareket_olay_id):
         return _sizma_bagi.pop(hareket_olay_id, None)
 
 
+def _kalite(durum, simdi, a):
+    """Panel kalite göstergesi: son SERI_SN içindeki örneklerden."""
+    son = [k for t, k in durum["rf"] if simdi - t <= 10]
+    if not son:
+        return {"durum": "yok", "neden": "RF örneği yok", "gecerli_oran": None}
+    gecerli = sum(1 for k in son if k["gecerli"])
+    td = tanik_durumu(durum, simdi, a)
+    neden = None
+    if td == "yok":
+        neden = "RF kesildi"
+    elif td == "kalibrasyon":
+        neden = "kalibrasyon sürüyor"
+    elif td == "zayif":
+        k = durum["rf"][-1][1]
+        neden = k["neden"] if not k["gecerli"] else "bağlantı yeni kuruldu"
+    elif gecerli < a["kapsama"] * 10:
+        neden = f"son 10 sn'de geçerli örnek az ({gecerli}/10)"
+    return {"durum": "iyi" if neden is None else "zayif", "neden": neden,
+            "gecerli_oran": round(gecerli / 10, 2)}
+
+
 def ozet(dugum, seri=True):
-    """GET /api/tanik ve WS "tanik": düğümün tanık durumu, son karar ve kısa seri."""
+    """GET /api/tanik ve WS "tanik": düğümün tanık durumu, kalite, son karar ve kısa seri."""
     simdi = _saat()
     a = ayar()
     with _kilit:
@@ -255,15 +341,19 @@ def ozet(dugum, seri=True):
             "rf_var": son is not None and simdi - son[0] <= SAKLA_SN,
             "karar": karar[0] if karar and simdi - karar[1] <= KARAR_GOSTER_SN else None,
             "karar_zaman": karar[1] if karar else None,
+            "kalite": _kalite(durum, simdi, a),
+            "uyusmazlik_10dk": {t: sum(1 for x in q if simdi - x <= a["tekrar_pencere"])
+                                for t, q in durum["uyusmazlik"].items()},
             "son": None if son is None else {
                 "zaman": son[0], "skor": son[1]["skor"], "esik": son[1]["esik"],
                 "hareket": son[1]["hareket"], "kalibrasyon": son[1]["kal"],
-                "yontem": son[1]["yontem"], "paket": son[1]["paket"]},
+                "yontem": son[1]["yontem"], "paket": son[1]["paket"],
+                "gecerli": son[1]["gecerli"]},
             "pir": durum["pir_son"],
             "zaman": simdi,
         }
         if seri:
-            sonuc["rf_seri"] = [[round(t, 1), k["skor"], k["hareket"]]
+            sonuc["rf_seri"] = [[round(t, 1), k["skor"], k["hareket"], 1 if k["gecerli"] else 0]
                                 for t, k in durum["rf"] if simdi - t <= SERI_SN]
             sonuc["pir_seri"] = [[round(t, 1), d] for t, d in durum["pir"] if simdi - t <= SERI_SN]
         return sonuc
