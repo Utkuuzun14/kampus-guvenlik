@@ -133,7 +133,8 @@ Komutlar proje kökünden, backend venv aktifken çalıştırılır.
    `backend/.env`'de `SENARYO_KULLANICI` / `SENARYO_PAROLA` admin hesabı gerekir).
    Sunumdan sonra modu **Otomatik**'e geri al (saat 23:00–06:00 gece, hafta içi
    08:00–18:00 mesai, kalanı mesai dışı; "şu an: …" etiketi o anki modu gösterir).
-4. **Yangın:** haritada dugum2'ye tıkla (gösterge "MQ-2 · dugum2"), sonra
+4. **Yangın:** Komuta Merkezi'ndeki dijital ikizde dugum2'ye tıkla (Bölge Detayı dugum2 ile
+   açılır; "Şu an" kartı ve MQ-2 grafiği bu düğümü gösterir), sonra
    `python scripts/senaryo.py yangin dugum2`
    (Gerçek kart takılı değilse dugum1 de olur. Kart takılıyken senaryo dugum1'i **reddeder**:
    betik kart adına imzalı yayın yapsa backend'in imza sayacı ileri atılır ve kartın sonraki
