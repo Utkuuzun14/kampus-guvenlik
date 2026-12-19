@@ -82,7 +82,7 @@ function Deger({ etiket, children, vurgu }) {
   );
 }
 
-function SaglikKarti({ veri, gecmis, cevrimici, konum, simdiSn }) {
+export function SaglikKarti({ veri, gecmis, cevrimici, konum, simdiSn }) {
   const { dugum, son } = veri;
   const gecen = veri.son_gorulme == null ? null : Math.max(0, simdiSn - veri.son_gorulme);
   const durumAd = veri.son_gorulme == null ? "Veri yok" : cevrimici ? "Çevrimiçi" : "Çevrimdışı";
