@@ -19,8 +19,9 @@ Bu bölümde, proje kapsamında geliştirilen sensör tabanlı izleme sistemine 
 2. Sensör düğümlerinden gelen mesajların **bütünlüğünü ve tazeliğini** doğrulayarak sahte ya da
    yeniden oynatılmış ölçümlerin karar mekanizmasına girmesini engellemek.
 3. İmzası geçerli olsa bile **fiziksel olarak olanaksız** ölçümleri işaretlemek.
-4. Hareket sensörünün **gördüğünü** bağımsız bir ikinci tanıkla (Wi-Fi CSI) doğrulayarak
-   sensöre yönelik fiziksel saldırıları (sahte hareket enjeksiyonu, körleme) tespit etmek.
+4. Hareket sensörünün **gördüğünü** farklı fiziksel prensiple çalışan ikinci bir tanıkla
+   (Wi-Fi CSI) karşılaştırarak sensöre yönelik fiziksel saldırılara (sahte hareket enjeksiyonu,
+   körleme) işaret eden tekrarlayan uyuşmazlıkları ortaya çıkarmak.
 
 Tüm tespitler MITRE ATT&CK teknik kimlikleriyle etiketlenir: ağ olayları için Enterprise
 matrisi, süreç verisine yönelik saldırılar için ATT&CK for ICS.
@@ -214,7 +215,7 @@ değerin %68'idir; ölçeğin tavanından başlayan bir düşüş bile bu oranla
 payı 1,5'ten 1,28'e inmiştir. Daha hızlı bir gerçek düşüş görülürse mutlak eşik yerine oransal
 bir kurala (bir örnekte değerin belirli bir yüzdesinden fazla düşüş) geçilmesi gerekir.
 
-## X.6 Ağ Tanıklığı: hareket sensörünün bağımsız doğrulanması
+## X.6 Ağ Tanıklığı: hareket sensörünün ikinci bir tanıkla karşılaştırılması
 
 ### X.6.1 Problem
 
@@ -227,7 +228,13 @@ fiziksel olarak makul bir mesaj gönderir.
 
 ### X.6.2 Yöntem
 
-Ek donanım kullanılmadan kartın kendi Wi-Fi alıcısı ikinci bir hareket tanığına dönüştürülmüştür.
+Bu bölümde IEEE 802.11bf çalışmasıyla standartlaşan WLAN sensing (Wi-Fi algılama) yaklaşımını
+düşük maliyetli siber-fiziksel güvenlikte araştırıyoruz. 802.11bf'nin tanımladığı algılama
+oturumu ve ölçüm raporlama protokolleri bu çalışmada **uygulanmamıştır**; kart yalnızca sıradan
+bir Wi-Fi bağlantısında üreticinin verdiği CSI'yi kullanır. Ek donanım kullanılmadan kartın kendi
+Wi-Fi alıcısı, PIR'dan farklı fiziksel prensiple (kızılötesi yerine radyo yayılımı) çalışan ikinci
+bir hareket tanığına dönüştürülmüştür. İki tanık aynı kartta, aynı güç ve aynı yazılımla çalışır;
+bu nedenle birbirinden tümüyle bağımsız değildir (kartı ele geçiren ikisini birden etkiler).
 ESP32-S2 her alınan pakette kanal durum bilgisini (CSI) verir: 64 alt taşıyıcının karmaşık
 kazancı. İnsan vücudu odadaki radyo yayılımını değiştirdiğinden alt taşıyıcı genlikleri
 dalgalanır; ışık ve cam ise radyo yayılımını belirgin biçimde değiştirmez. Kart ağ geçidine
@@ -237,45 +244,76 @@ Her 1 saniyelik pencerede genlikler paket ortalamasına bölünerek normalize ed
 uzaklığın 3 katından uzak paketler atılır, her alt taşıyıcının standart sapması hesaplanır ve
 51 alt taşıyıcının ortancası `skor = 1 − e^(−ham/0,10)` ile 0–1 aralığına taşınır. Açılışta (ya da
 butonla) 30 saniyelik boş oda kalibrasyonu eşiği belirler: ortanca + 4 × 1,4826 × MAD (sağlam
-istatistik; tek bir sıçrama eşiği bozmaz). Skor, eşik ve kalibrasyon durumu imzalı bir mesajla
-saniyede bir sunucuya gönderilir.
+istatistik; tek bir sıçrama eşiği bozmaz). PIR'ın son 4 sn içinde hareket gördüğü pencereler
+kalibrasyona alınmaz; 120 sn içinde tamamlanamayan kalibrasyon "geçersiz" sayılıp 60 sn sonra
+yeniden denenir. Skor, eşik ve ölçüm kalitesi (geçerli/beklenen örnek, RSSI medyanı, kalibrasyon
+kimliği, yöntem) imzalı bir mesajla saniyede bir sunucuya gönderilir; kalite alanları da imza
+kapsamındadır.
 
-Sunucu iki tanığı şöyle karşılaştırır (Tablo X.8):
+Sunucu iki tanığı şöyle karşılaştırır (Tablo X.8). Bir uyuşmazlık **teşhis değildir**: iki
+tanığın kapsama alanı aynı değildir (aşağıda), sensörler arızalanabilir. Bu yüzden karar, tek
+olayda kayıt düzeyinde kalır; şüphe ancak tekrar ve bağlamla yükselir (Tablo X.8b).
 
 **Tablo X.8** Ağ Tanıklığı kararları
 
 | Durum | Koşul | Tepki |
 |---|---|---|
-| Doğrulandı | PIR 0 → 1 ve ±3 sn (PIR'ın 3 sn turu dahil) içinde RF hareketi | Hareket olayı "tanık: doğrulandı" |
-| Hayalet hareket | PIR 0 → 1, RF kalibre ve sessiz | Ayrı "hayalet hareket" olayı (ATT&CK for ICS T0832); hareket ve fiziksel sızma alarmı bastırılmaz, "doğrulanmamış / düşük güven" işaretlenir |
-| PIR körleme | RF ≥ 5 sn belirgin hareket, PIR hep 0 | "PIR körleme" olayı (T0815) |
-| Tanık yok | Kart eski sürüm ya da RF kesik | Kural devre dışı; hiçbir karar verilmez |
+| Doğrulandı | PIR 0 → 1 ve ±3 sn (PIR'ın 3 sn turu dahil) içinde geçerli bir RF hareket örneği | Hareket olayı "tanık: doğrulandı" |
+| PIR uyuşmazlığı | PIR 0 → 1, RF ölçüm kalitesi yeterli ve geçerli örneklerin hepsi sessiz | Bilgi kaydı; hareket olayı "tanık: uyuşmazlık" |
+| RF uyuşmazlığı | RF ≥ 5 sn ardışık belirgin hareket, PIR o sürede hep 0 | Bilgi kaydı |
+| Tanık zayıf | Pencerede geçerli CSI örneği beklenenin %60'ının altında, RSSI < −85 dBm, kalibrasyon yok/geçersiz ya da bağlantı/kalibrasyon yeni (ilk 10 sn) | Karar verilmez; **"hareket yok" denmez**, neden panelde gösterilir |
+| Kanıt yok | Pencerede hiç RF örneği yok ya da kart eski sürüm | Karar verilmez |
+
+**Tablo X.8b** Tırmanma
+
+| Düzey | Koşul | Olay |
+|---|---|---|
+| Bilgi | Tek uyuşmazlık | `pir_uyusmazligi` / `rf_uyusmazligi` kaydı |
+| Uyarı (orta) | Aynı türden 10 dk içinde ≥ 3 uyuşmazlık | `hayalet_hareket` / `sensor_korleme` (ATT&CK for ICS T0832 / T0815) |
+| Kritik | Uyuşmazlık + 120 sn içinde ağda yeni cihaz + mesai dışı ya da gece modu | "Fiziksel sızma şüphesi" (T1200), "kesin teşhis değil, yerinde kontrol edin" |
+
+Eşiklerin gerekçesi: kapsama farkından gelen yanlış uyuşmazlıklar seyrek ve rastgele olmalıdır;
+10 dakikada üç tekrar bir saldırganın ya da kalıcı bir arızanın sürekliliğini ayırır. Kritik düzey
+üç ayrı işaretin (iki tanığın çelişmesi, ağa yeni donanım, kimsenin olmaması gereken saat)
+çakışmasını ister. Eşikler ön değerdir; ölçümle güncellenecektir (SOZLESMELER §4.4).
 
 ATT&CK for ICS eşlemesi etki düzeyindedir: T0832 (Manipulation of View) ve T0815 (Denial of
 View) operatörün süreç görüntüsünü hedefler; teknik sayfalarında fiziksel sensör geçmez. Tanık
-bilinçli olarak **alarmı bastırmaz**: yanlış bir "hayalet" kararı gerçek bir girişi
+bilinçli olarak **alarmı bastırmaz**: yanlış bir uyuşmazlık kararı gerçek bir girişi
 susturmamalıdır.
+
+**Kapsama farkı.** PIR yalnızca merceğinin gördüğü koniyi kapsar; RF tanığı kart ile erişim
+noktası arasındaki yayılım yollarını ve çevresini görür (duvar arkası dahil olabilir, hattan uzak
+köşeler zayıf). PIR'ın görmediği bir yolda yürümek RF uyuşmazlığı, RF'nin zayıf olduğu bir köşede
+PIR'ın önünden geçmek PIR uyuşmazlığı üretebilir. Bu bir sınırlılıktır ve ölçümde ayrı
+senaryolarla sayılır.
 
 ### X.6.3 Değerlendirme
 
-Otomatik testler (T27–T31) imzalı RF mesajı ve sayaç, hayalet, körleme, tanık yok ve eski
-firmware durumlarını kapsar; tamamı başarılıdır. Gerçek kartta ölçüm `scripts/tanik_deneme.py`
-ile etiketli 20 saniyelik denemelerle yapılır (normal yürüyüş, yavaş yürüyüş, cam/kavanoz
-körleme, boş oda, hayalet vekili). Hayalet denemesi için lazer kullanılmamış, PIR'ın önüne kısa
-süre ılık bir nesne yaklaştırılarak zararsız bir vekil kullanılmıştır.
+Otomatik testler (T27–T33) imzalı RF mesajı ve sayaç, uyuşmazlık kararları, tanık zayıf, kanıt
+yok, eski firmware, tırmanma (bilgi → uyarı → kritik şüphe) ve imzalı kalite alanlarını kapsar;
+tamamı başarılıdır. Gerçek kartta ölçüm `scripts/tanik_deneme.py` ile yapılır. Deney birimi tek
+bir **denemedir** (paket değil); senaryolar normal yürüyüş, yavaş yürüyüş, cam/kavanoz körleme,
+boş oda, PIR'ın görmediği RF yolu ve RF'nin zayıf olduğu PIR alanıdır, senaryo başına hedef 50
+deneme. Eşikler kalibrasyon oturumunda sabitlenip dosyaya kaydedilir; test oturumunda
+değiştirilmez. Sıfır hata görülen oranlar için %95 üst sınır "3/n kuralı" ile verilir. Hayalet
+hareket gerçek kartta üretilmez (lazer kullanılmaz); kayıtlı boş oda RF verisi üzerine sentetik
+PIR kenarları eklenerek karar mantığı sınanır ve bu sonuç **yazılım doğrulaması** olarak ayrı
+raporlanır.
 
 **Tablo X.9** Ağ Tanıklığı ölçümleri (`results/tanik_olcum.md`)
 
 | Gösterge | Sonuç |
 |---|---|
-| Gerçek harekette doğrulama oranı (yürüyüş / yavaş yürüyüş) | *ölçüm bekleniyor* |
-| Gerçek harekette yanlış "hayalet" oranı | *ölçüm bekleniyor* |
-| Körleme tespit oranı (cam / kavanoz) | *ölçüm bekleniyor* |
-| Hayalet vekili tespit oranı | *ölçüm bekleniyor* |
-| Boş odada RF yanlış hareket (saniye başına, dakikada) | *ölçüm bekleniyor* |
-| RF gecikmesi (ilk PIR → ilk RF hareketi) | *ölçüm bekleniyor* |
+| Gerçek harekette doğrulama oranı, TPR (yürüyüş / yavaş yürüyüş) | *ölçüm bekleniyor* |
+| Gerçek harekette yanlış PIR uyuşmazlığı oranı | *ölçüm bekleniyor* |
+| Körlemede RF uyuşmazlığı oranı (cam / kavanoz) | *ölçüm bekleniyor* |
+| Kapsama farkı senaryolarında uyuşmazlık oranı | *ölçüm bekleniyor* |
+| Boş odada saat başı yanlış alarm (60 dk) | *ölçüm bekleniyor* |
+| Gecikme: CSI → skor / skor → sunucu / toplam (medyan, P95, maks) | *ölçüm bekleniyor* |
+| Sentetik hayalet (yazılım doğrulaması) | *ölçüm bekleniyor* |
 
-Maliyet: firmware 1.5.0 RAM %26,1, flash %69,2 (derleme çıktısı); CSI işleme ana döngüde
+Maliyet: firmware 1.5.0 RAM %26,3, flash %69,3 (derleme çıktısı); CSI işleme ana döngüde
 saniyede bir yapılır, geri çağırma yalnızca 128 baytlık kopya yapar. Kart saniyede bir ek imzalı
 mesaj gönderir; imza sayacının kalıcı belleğe yazılma aralığı bu yüzden ~16 dakikadan ~8 dakikaya
 iner.
@@ -288,8 +326,10 @@ rozetleriyle gösterilir; rozetler ilgili teknik sayfasına bağlanır. Ayrıca 
 bütünlük sayaçları (imzalı kabul, imzasız kabul, imza reddi, tekrar oynatma) ve görülen ATT&CK
 teknikleri listelenir. Yönetici rolündeki kullanıcı, bellek içeriği silinen bir kartın imza
 sayacını panelden sıfırlayabilir. Ağ Tanıklığı için düğüm başına "Tanıklar" kartı PIR ile RF
-skorunu son 60 saniyelik mini grafikte eşik çizgisiyle gösterir; rozet (Doğrulandı / Hayalet /
-Körleme / Tanık yok) dijital ikizdeki düğüm etiketlerinde de görünür.
+skorunu son 60 saniyelik mini grafikte eşik çizgisiyle, ölçüm kalitesini (geçerli örnek oranı,
+RSSI, kalibrasyon kimliği) ayrı bir satırda gösterir; geçersiz örnekler grafikte ayrı işaretlenir.
+Rozet (Doğrulandı / PIR uyuşmazlığı / RF uyuşmazlığı / Tanık zayıf / Kanıt yok) dijital ikizdeki
+düğüm etiketlerinde de görünür.
 
 ## X.8 Değerlendirme
 
@@ -326,7 +366,7 @@ dışındaki adreslere bağlanmayı reddeder.
 | T24 | İmza ve tekrar oynatma (birim + canlı) | 24/24 |
 | T25 | Fiziksel tutarlılık (gerçek veri + canlı; 17.12.2026, eşik 3000, 3098 → 1112 ve 3716 → 1380 şüpheli değil vakaları dahil) | 20/20 (ilk sürüm 15/15) |
 | T26 | Saldırı demosu uçtan uca | 8/8 |
-| T27–T31 | Ağ Tanıklığı: RF imza/sayaç, hayalet, körleme, tanık yok, eski firmware (birim + canlı) | 5/5 |
+| T27–T33 | Ağ Tanıklığı: RF imza/sayaç, uyuşmazlık kararları, tanık zayıf/kanıt yok, eski firmware, tırmanma ve sızma şüphesi, imzalı kalite (birim + canlı) | 7/7 |
 
 Tüm otomatik test seti (T1–T12, T17–T18, T20–T26) yeni katmanla birlikte çalıştırılmış ve
 **22/22** başarılı olmuştur. İlk çalıştırmada bir test (T6) başarısız olmuştur: test, iç işleyiciye
@@ -362,7 +402,8 @@ altındadır.
 - **Fiziksel olarak ele geçirilen düğüm.** Kartı ele geçirip flash bellekten imza anahtarını da
   okuyan bir saldırgan, fiziksel olarak *makul* sahte değerler (örneğin sürekli temiz hava)
   imzalayıp gönderebilir; bu durum tespit edilemez. Çözüm olarak ESP32'nin flash şifreleme ve
-  Secure Boot özellikleri ile aynı odada bağımsız ikinci bir sensörle çapraz doğrulama
+  Secure Boot özellikleri ile aynı odada farklı fiziksel prensiple çalışan ikinci bir sensörle
+  (ayrı kartta) çapraz doğrulama
   önerilmektedir.
 - **Ağ nöbetçisinin görünürlüğü.** Nöbetçi yalnızca bulunduğu bilgisayara gelen ve yayın
   paketlerini görür; kablosuz ağda başka iki cihaz arasındaki tek-hedefli ARP zehirlemesi
@@ -375,8 +416,13 @@ altındadır.
   damgası penceresiyle sınırlı).
 - **Ağ Tanığı da hedef alınabilir.** Wi-Fi algılamayı yanıltan çalışmalar (CSI'ye sahte desen
   enjeksiyonu, yansıtıcı yüzeylerle kanal oynatma) RF tanığını da kandırabilir; erişim noktasının
-  yeri değişirse skor değişir. İki bağımsız tanığı aynı anda kandırmak daha zordur ama olanaksız
-  değildir. Ölçümler tek oda, tek kart ve telefon erişim noktasıyla yapılmıştır.
+  yeri değişirse skor değişir. Farklı fiziksel prensiple çalışan iki tanığı aynı anda kandırmak
+  daha zordur ama olanaksız değildir; iki tanık aynı kartta olduğundan kartı ele geçiren ikisini
+  birden etkiler. Ölçümler tek oda, tek kart ve telefon erişim noktasıyla yapılmıştır.
+- **PIR ve RF kapsaması aynı değildir.** Kapsama farkı saldırı olmayan uyuşmazlıklar üretir;
+  tırmanma eşiği bunu sınırlar ama ortadan kaldırmaz. Uyuşmazlık tek başına teşhis değildir.
+- **802.11bf uygulanmamıştır.** Çalışma, standartlaşan WLAN sensing yaklaşımını sıradan bir
+  Wi-Fi bağlantısının CSI'siyle araştırır; standart algılama protokolleri gelecek çalışmadır.
 - **Yük testi.** Ölçeklenebilirlik testi (T19) imzalı sürümle yeniden çalıştırılmamıştır;
   ölçülen doğrulama maliyeti nedeniyle sonucun belirgin değişmesi beklenmemektedir.
 

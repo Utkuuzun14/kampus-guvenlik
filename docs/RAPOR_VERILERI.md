@@ -1195,7 +1195,7 @@ T20–T26: **22/22**. İlk çalıştırmada T6 düştü (test imzasız mesaj kul
 ### Sınırlılıklar
 - Kartı fiziksel olarak ele geçirip flash'tan imza anahtarını okuyan saldırgan, fiziksel olarak
   *makul* sahte değerler imzalayabilir; bu tespit edilemez. Önlem: flash şifreleme + Secure Boot,
-  bağımsız ikinci sensörle çapraz kontrol.
+  farklı fiziksel prensiple çalışan ikinci sensörle (ayrı kartta) çapraz kontrol.
 - Ağ nöbetçisi mesajları imzasız (ayrı hesap ve ACL ile korunur).
 - Backend sayacı ≤ 1 sn gecikmeyle diske yazar: çökme anındaki son ≤ 1 sn'lik mesajlar bir kez
   tekrar oynatılabilir (zaman damgası penceresiyle sınırlı).

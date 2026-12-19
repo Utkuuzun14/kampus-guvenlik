@@ -38,6 +38,7 @@ Testler: T1–T23 otomatik (hepsi başarılı), T13–T16 elle donanım testleri
 | 12.12.2026 | Güvenlik sertleştirmesi: MQTT TLS, düğüm başına hesap + ACL, HTTPS, HttpOnly oturum; firmware 1.3.0 gerçek kartta doğrulandı |
 | 14.12.2026 | **Mesaj bütünlüğü ve sahte veri tespiti:** firmware 1.4.0 (HMAC-SHA256 imza + NVS'de monoton sayaç), backend doğrulama ve tekrar oynatma reddi (ATT&CK for ICS T0856/T0830), gerçek veriden türetilen fiziksel tutarlılık kuralları ("şüpheli veri"), `scripts/saldiri_demo.py`, panelde "Siber-Fiziksel" bölümü, T24–T26 |
 | 19.12.2026 | **Ağ Tanıklığı (dal `ag-tanikligi`, main'e birleştirilmedi):** CSI uygulanabilirlik denemesi (50 paket/sn); firmware 1.5.0 (Wi-Fi CSI hareket skoru, 30 sn kalibrasyon, "0" butonu ile yeniden kalibrasyon, imzalı `.../rf`); backend PIR ↔ RF karşılaştırma (doğrulandı / hayalet hareket T0832 / PIR körleme T0815 / tanık yok); panelde Tanıklar kartı ve rozetler; T27–T31; `scripts/tanik_deneme.py` |
+| 19.12.2026 | **Ağ Tanıklığı karar modeli (dal `ag-tanikligi`):** uyuşmazlık teşhis değil — durumlar doğrulandı / PIR uyuşmazlığı / RF uyuşmazlığı / tanık zayıf / kanıt yok; tırmanma: tek → bilgi, 10 dk'da ≥ 3 → uyarı (orta, T0832/T0815), + yeni cihaz + mesai dışı/gece → kritik "fiziksel sızma şüphesi" (T1200); imzalı tanık kalitesi (geçerli/beklenen örnek, RSSI, kalibrasyon kimliği, yöntem) ve panelde kalite satırı; hareket sırasında kalibrasyon alınmaz; ATT&CK v19: T0856 → T1692.002; ölçüm aracı deneme birimli, eşikler sabit, gecikme alanları; belge dili (802.11bf uygulanmadı, "farklı fiziksel prensiple çalışan ikinci tanık", kapsama farkı sınırlılığı); T27–T33 |
 | 13.12.2026 | **Siber-fiziksel katman:** ağ nöbetçisi (yeni cihaz, ARP zehirleme, ağ taraması), fiziksel sızma korelasyonu, MITRE ATT&CK eşlemesi, panelde "Ağ" kartı; gerçek denemeler (fiziksel sızma alarmı 38–48 ms) ve 60 dk kararlılık izlemesi |
 
 ## 18 Aralık 2026: Arayüz v2, diğer sayfalar (dal arayuz-sayfalar)
@@ -116,9 +117,11 @@ Davranış, backend ve mevcut hook'lar değişmedi; CSP `script-src 'self'` koru
 
 - [ ] **Ağ Tanıklığı (19.12.2026):** firmware 1.5.0'ı karta yüklemek (onay bekliyor; yedek
       `firmware/yedek/firmware-1.4.0.bin`), ardından `scripts/tanik_deneme.py` ile denemeler
-      (her etiketten en az 3: yuruyus, yavas, cam, bos, hayalet) → `results/tanik_olcum.md`;
-      sonuçla `TANIK_*` / `KORLEME_*` eşiklerini ve rapor Tablo X.9'u güncellemek; hoca onayından
-      sonra `ag-tanikligi` dalını main'e birleştirmek.
+      (deneme birimli; senaryo başına hedef 50: yuruyus, yavas, cam, bos, pir_disi_rf_yolu,
+      rf_disi_pir_alani; önce kalibrasyon oturumu ve `--esikleri-sabitle`, sonra test oturumu;
+      60 dk boş oda izleme) → `results/tanik_olcum.md`; sonuçla rapor Tablo X.9'u güncellemek;
+      hoca onayından sonra `ag-tanikligi` dalını main'e birleştirmek. Rehber:
+      `docs/TANIK_OLCUM_REHBERI.md`.
 
 - [x] **Firmware 1.4.0 karta yüklendi** (14.12.2026): 10 dk kopma 0, 777/777 imza doğrulandı,
       yeniden başlatmada sayaç geri gitmedi, imza ~380 µs/mesaj.

@@ -1,5 +1,5 @@
 // Ağ Tanıklığı (firmware 1.5.0): kartın kendi Wi-Fi bağlantısının CSI'sinden hareket skoru.
-// PIR'dan bağımsız ikinci hareket tanığı. Ayrıntı: docs/SOZLESMELER.md §3.2, docs/GUVENLIK.md.
+// PIR'dan farklı fiziksel prensiple (radyo yayılımı) çalışan ikinci hareket tanığı. Ayrıntı: docs/SOZLESMELER.md §3.2, docs/GUVENLIK.md.
 #pragma once
 #include <Arduino.h>
 

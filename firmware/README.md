@@ -40,7 +40,8 @@ biçimde yayınlar (`docs/SOZLESMELER.md` §2–§3); backend ve panel değişme
 
 ## Ağ Tanıklığı (firmware 1.5.0)
 
-Kart kendi Wi-Fi bağlantısının CSI'sinden PIR'dan bağımsız bir hareket skoru üretir
+Kart kendi Wi-Fi bağlantısının CSI'sinden, PIR'dan farklı fiziksel prensiple çalışan ikinci
+tanık olarak bir hareket skoru üretir
 (`src/rf_tanik.cpp`, ayarlar `include/pinler.h` `RF_*`). Ek donanım yok.
 
 - Wi-Fi'ye bağlanınca ağ geçidine 50 Hz ping başlar (~50 CSI paketi/sn); skor her 1 sn imzalı

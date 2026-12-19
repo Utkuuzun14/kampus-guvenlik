@@ -16,7 +16,7 @@
  *   - Bütünlük (1.4.0, SOZLESMELER §3.1): her yayın (LWT dahil) "sayac" ve "imza" alanı taşır.
  *     imza = HMAC-SHA256(düğüm anahtarı, konu + "\n" + gövde); gövde sayaç ve zamanı içerir.
  *     Sayaç NVS'de saklanır, yeniden başlatmada geri gitmez (bkz. "Mesaj imzası")
- *   - Ağ Tanıklığı (1.5.0, SOZLESMELER §3.2): Wi-Fi CSI'den PIR'dan bağımsız hareket skoru,
+ *   - Ağ Tanıklığı (1.5.0, SOZLESMELER §3.2): Wi-Fi CSI'den hareket skoru (PIR'dan farklı prensipli ikinci tanık),
  *     her 1 sn imzalı .../rf (src/rf_tanik.cpp). "0" butonu 3 sn: yeniden kalibrasyon
  * Wi-Fi: iki ağ (gizli.h WIFI_*, WIFI2_*); broker adresi mDNS (<MQTT_MDNS>.local),
  * çözülemezse ağın MQTT_HOST/MQTT_HOST2'si. Ağda broker yoksa diğer ağa geçilir.

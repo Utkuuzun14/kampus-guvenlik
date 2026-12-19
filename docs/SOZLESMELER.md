@@ -151,8 +151,8 @@ alan daha taşır; yukarıdaki şemalar bunların öncesindeki gövdedir:
 
 ### 3.2 Ağ Tanıklığı — `.../rf` (firmware 1.5.0, 19.12.2026)
 
-Kart, kendi Wi-Fi bağlantısının kanal durum bilgisinden (CSI) PIR'dan bağımsız bir hareket
-skoru üretir ve her 1 sn yayınlar (QoS 1, retain yok, §3.1 imza + sayaç):
+Kart, kendi Wi-Fi bağlantısının kanal durum bilgisinden (CSI) PIR'dan farklı fiziksel prensiple
+çalışan ikinci tanık olarak bir hareket skoru üretir ve her 1 sn yayınlar (QoS 1, retain yok, §3.1 imza + sayaç):
 
 ```json
 {"dugum":"dugum1","skor":0.412,"esik":0.287,"hareket":1,"kalibrasyon":"tamam","kalibrasyon_id":"3fa1-1","yontem":"csi","paket":50,"gecerli_ornek":49,"beklenen_ornek":50,"rssi_medyan":-54,"pencere_ms":1012,"hesap_us":1830,"zaman":1797247205,"zaman_ms":1797247205123,"sayac":40213,"imza":"…"}
