@@ -18,6 +18,10 @@ tetiklenir:
   - dugum2 (Spor Kompleksi): en düşük duman seviyesi
   - dugum3 (Yurt Binası): 3-5 dk'da bir bağlantısı kopar (LWT tetiklenir),
     30-60 sn sonra geri bağlanıp "online" yayınlar
+  - Ağ Tanıklığı (firmware 1.5.0 gibi): dugum2 ve dugum3 her 1 sn .../rf yayınlar
+    (skor, eşik, hareket, kalibrasyon). Açılışta 30 sn "kalibrasyon sürüyor". PIR hareketi
+    üretildiğinde RF de o tur ve sonraki ~3 sn hareket gösterir (gerçek hareket: iki tanık
+    uyumlu). dugum1 rf üretmez (gerçek kartın adı). Hayalet/körleme yalnızca senaryo.py ile.
 
 Demo kontrolü: her düğüm kampus/demo/<dugum>/senaryo konusunu dinler
 (backend bu konuyu dinlemez):
@@ -51,6 +55,18 @@ YAYIN_ARALIGI = 3  # saniye (kaç saniyede bir okuma yayınlanır)
 DUMAN_TEPE_ARALIGI = (600, 900)
 DUMAN_TEPE_OLCUM = (2, 3)
 KONTROL_KONU = "kampus/demo/{dugum}/senaryo"
+# Ağ Tanıklığı (rf): hangi düğümler, kalibrasyon süresi, sabit odada skor dağılımı, eşik
+RF_DUGUMLER = ("dugum2", "dugum3")
+RF_ARALIGI = 1.0
+RF_KALIBRASYON_SN = 30
+RF_SAKIN = (0.08, 0.20)
+RF_HAREKET = (0.45, 0.85)
+RF_ESIK = 0.30
+def rf_kal_id(dugum):
+    """Kalibrasyon kimliği (firmware: açılış öneki + kalibrasyon no). str.format negatif indeksi
+    desteklemediği için ("{dugum[-1]}" → TypeError) düz fonksiyon."""
+    return f"5a{dugum[-1]}0-1"
+RF_HAREKET_SURE = 6.0   # PIR hareketinden sonra RF'nin hareket göstermeye devam ettiği süre
 
 # Düğüm profilleri. p_hareket: her 3 sn'lik turda hareket=1 olasılığı.
 # rssi: ortalama sinyal (dBm); ip: belge amaçlı adres (RFC 5737).
@@ -124,10 +140,16 @@ def baglantiyi_kopar(client):
         sock.close()
 
 
+_yayin_kilit = threading.Lock()
+
+
 def imzali_yayinla(client, dugum, sensor, mesaj):
-    """Düğüm adına imzalı yayın (firmware 1.4.0 ile aynı biçim)."""
+    """Düğüm adına imzalı yayın (firmware 1.4.0 ile aynı biçim). Kilit: aynı düğümü iki iş
+    parçacığı (ölçüm + rf) yayınlarken sayaç sırası yayın sırasıyla aynı kalsın; yoksa
+    küçük sayaç sonra varıp "tekrar oynatma" diye reddedilirdi."""
     konu = _konu(dugum, sensor)
-    return client.publish(konu, ortak.imzali(dugum, konu, mesaj), qos=1)
+    with _yayin_kilit:
+        return client.publish(konu, ortak.imzali(dugum, konu, mesaj), qos=1)
 
 
 def durum_yayinla(client, dugum, online=True):
@@ -141,6 +163,22 @@ def durum_yayinla(client, dugum, online=True):
 def olcum_yayinla(client, dugum, sensor, deger):
     mesaj = {"dugum": dugum, "sensor": sensor, "deger": deger, "zaman": int(time.time())}
     return imzali_yayinla(client, dugum, sensor, mesaj)
+
+
+def rf_yayinla(client, dugum, skor, hareket, kalibrasyon="tamam", esik=RF_ESIK, kal_kalan=None):
+    """Ağ Tanıklığı mesajı (firmware 1.5.0 .../rf biçimi, docs/SOZLESMELER.md §3.2)."""
+    mesaj = {"dugum": dugum, "skor": round(skor, 3),
+             "esik": esik if kalibrasyon == "tamam" else 0.0,
+             "hareket": 1 if (hareket and kalibrasyon == "tamam") else 0,
+             "kalibrasyon": kalibrasyon}
+    if kal_kalan is not None:
+        mesaj["kal_kalan"] = kal_kalan
+    paket = random.randint(47, 52)
+    mesaj.update({"kalibrasyon_id": rf_kal_id(dugum), "yontem": "csi",
+                  "paket": paket, "gecerli_ornek": paket - random.randint(0, 2),
+                  "beklenen_ornek": 50, "rssi_medyan": random.randint(-62, -50),
+                  "zaman": int(time.time())})
+    return imzali_yayinla(client, dugum, "rf", mesaj)
 
 
 def saglik_yayinla(client, dugum, rssi, uptime, bos_bellek, surum, ip, neden="guc"):
@@ -167,6 +205,9 @@ class SahteDugum(threading.Thread):
         self.baslangic = time.monotonic()
         self.rssi = float(profil["rssi"])
         self.saglik_zamani = 0.0
+        # Ağ Tanıklığı: ayrı iş parçacığı her 1 sn rf yayınlar (yalnızca RF_DUGUMLER)
+        self.rf_hareket_bitis = 0.0
+        self.rf_kal_bas = time.monotonic()
 
     def kontrol(self, komut):
         tur = komut.get("komut")
@@ -207,6 +248,8 @@ class SahteDugum(threading.Thread):
     def tur(self):
         duman = self.duman_uret()
         hareket = 1 if random.random() < self.p["p_hareket"] else 0
+        if hareket:
+            self.rf_hareket_bitis = time.monotonic() + RF_HAREKET_SURE
         for sensor, deger in (("duman", duman), ("hareket", hareket), ("alev", 0)):
             olcum_yayinla(self.client, self.dugum, sensor, deger)
         isaret = " (eşik üstü)" if duman > config.ESIK_DUMAN else ""
@@ -222,6 +265,24 @@ class SahteDugum(threading.Thread):
                        int(time.monotonic() - self.baslangic),
                        random.randint(176000, 184000), "sahte-1.2.0", self.p["ip"])
 
+    def rf_dongu(self):
+        """Her 1 sn rf; duraklatılmışken (senaryo) ve kopukken yayınlamaz."""
+        while not self.dur.wait(RF_ARALIGI):
+            c = self.client
+            if c is None or not c.is_connected() or time.monotonic() < self.duraklat_bitis:
+                continue
+            kal_gecen = time.monotonic() - self.rf_kal_bas
+            hareket = time.monotonic() < self.rf_hareket_bitis
+            skor = random.uniform(*(RF_HAREKET if hareket else RF_SAKIN))
+            try:
+                if kal_gecen < RF_KALIBRASYON_SN:
+                    rf_yayinla(c, self.dugum, skor, 0, "suruyor",
+                               kal_kalan=int(RF_KALIBRASYON_SN - kal_gecen))
+                else:
+                    rf_yayinla(c, self.dugum, skor, hareket)
+            except Exception as e:  # kopma anında yayın hatası: sonraki saniye yeniden
+                log(self.dugum, f"rf yayınlanamadı: {e}")
+
     def kopma(self, bekle):
         baglantiyi_kopar(self.client)
         log(self.dugum, f"bağlantı koptu (LWT bekleniyor), {bekle:.0f} sn sonra geri bağlanacak")
@@ -232,6 +293,8 @@ class SahteDugum(threading.Thread):
 
     def run(self):
         self.baglan()
+        if self.dugum in RF_DUGUMLER:
+            threading.Thread(target=self.rf_dongu, name=f"{self.dugum}-rf", daemon=True).start()
         kopma_zamani = None
         if self.p["kopma"]:
             kopma_zamani = time.monotonic() + random.uniform(*self.p["kopma"][0])

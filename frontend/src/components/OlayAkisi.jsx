@@ -4,6 +4,7 @@ import DurumRozeti from "./DurumRozeti";
 import DurumIlerlet from "./DurumIlerlet";
 import KuralRozeti from "./KuralRozeti";
 import AttackRozeti from "./AttackRozeti";
+import OlayTanikRozeti from "./OlayTanikRozeti";
 import BilesikEtiket from "./BilesikEtiket";
 import BosDurum from "./BosDurum";
 
@@ -14,6 +15,7 @@ const detayYap = (o, konumlar) => {
   if (o.sensor === "duman") return `${o.dugum} · ${o.deger}`;
   if (o.sensor === YANGIN_TEYIT) return `${o.dugum} · duman ${o.deger ?? "?"} + alev`;
   if (o.sensor === FIZIKSEL_SIZMA) return `${o.dugum} · hareket + yeni cihaz`;
+  if (o.sensor === "sizma_supheli") return `${o.dugum} · tanık uyuşmazlığı + yeni cihaz`;
   const konum = konumlar[o.dugum];
   return `${o.dugum} · ${konum ?? SENSOR_AD[o.sensor] ?? o.sensor}`;
 };
@@ -52,6 +54,7 @@ export default function OlayAkisi({ olaylar, konumlar, onGuncellendi, onDetay })
                   <span className="bolum-alt">{detayYap(o, konumlar)}</span>
                   <KuralRozeti kural={o.kural} />
                   <AttackRozeti olay={o} />
+                  <OlayTanikRozeti olay={o} />
                 </div>
                 {akistaMi(o) && (
                   <div className="akis-durum">

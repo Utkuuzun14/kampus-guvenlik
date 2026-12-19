@@ -279,20 +279,22 @@ def ag_olayi(tur, mac, ip, neden=None, sayi=None, eski_mac=None):
 _sizma = {}
 
 
-def sizma_korelasyonu(durum, tur, olay_id, dugum, simdi, pencere):
+def sizma_korelasyonu(durum, tur, olay_id, dugum, simdi, pencere,
+                      turler=("hareket", "yeni_cihaz")):
     """
     Saf korelasyon adımı; `durum` sözlüğünü yerinde günceller.
-    tur: "hareket" | "yeni_cihaz". Eşleşme varsa (hareket_dugumu, [önceki_id, bu_id])
-    döner; yoksa None. Eşleşen iki olay listeden çıkar (bir olay iki alarm üretmez).
-    Penceresi dolan bekleyenler atılır. Eşleşme pencere içindeki EN YENİ karşı olaydır.
+    tur: turler'den biri (varsayılan "hareket" | "yeni_cihaz"). Eşleşme varsa
+    (düğüm_olayının_düğümü, [önceki_id, bu_id]) döner; yoksa None. Eşleşen iki olay listeden
+    çıkar (bir olay iki alarm üretmez). Penceresi dolan bekleyenler atılır. Eşleşme pencere
+    içindeki EN YENİ karşı olaydır.
     """
-    diger = "yeni_cihaz" if tur == "hareket" else "hareket"
-    for anahtar in ("hareket", "yeni_cihaz"):
+    diger = turler[1] if tur == turler[0] else turler[0]
+    for anahtar in turler:
         durum[anahtar] = [k for k in durum.get(anahtar, []) if simdi - k[0] <= pencere]
     adaylar = durum[diger]
     if adaylar:
         eslesen = adaylar.pop()  # en yeni
-        hareket_dugumu = dugum if tur == "hareket" else eslesen[2]
+        hareket_dugumu = dugum if tur == turler[0] else eslesen[2]
         return hareket_dugumu, [eslesen[1], olay_id]
     durum[tur].append((simdi, olay_id, dugum))
     return None
@@ -307,6 +309,37 @@ def sizmaya_bildir(tur, olay_id, dugum=None, kaynak=None):
     with _kilit:
         durum = _sizma.setdefault(kapsam, {})
         return sizma_korelasyonu(durum, tur, olay_id, dugum, _saat(), config.SIZMA_PENCERE_SN)
+
+
+# Fiziksel sızma şüphesi (Ağ Tanıklığı tırmanması, SOZLESMELER §4.4): bir düğümde PIR–RF
+# uyuşmazlığı + ağda yeni cihaz, SIZMA_PENCERE_SN içinde, sıra fark etmez. Kritik olay yalnızca
+# mesai dışı / gece (suphe_olayi); mesaide eşleşme yalnızca kaydedilir.
+_suphe = {}
+SUPHE_TURLERI = ("uyusmazlik", "yeni_cihaz")
+
+
+def suphe_bildir(tur, olay_id, dugum=None, kaynak=None):
+    """tur: "uyusmazlik" (dugum = uyuşmazlığın düğümü) | "yeni_cihaz" (kaynak = nöbetçi)."""
+    kapsam = "test" if (kaynak or dugum) in config.TEST_DUGUMLERI else "canli"
+    with _kilit:
+        durum = _suphe.setdefault(kapsam, {})
+        return sizma_korelasyonu(durum, tur, olay_id, dugum, _saat(), config.SIZMA_PENCERE_SN,
+                                 SUPHE_TURLERI)
+
+
+def suphe_olayi(dugum, uyusmazlik_turu, mod=None, simdi=None):
+    """
+    (kritik mi, kural, mesaj). Mesai dışı / gece → kritik "sizma_supheli"; mesaide None.
+    """
+    etkin = etkin_mod(mod or mod_getir(), simdi or simdi_yerel())
+    if etkin not in ("gece", "mesai_disi"):
+        return False, None, None
+    konum = config.DUGUM_KONUMLARI.get(dugum) or dugum
+    neden = ("PIR hareket bildirdi, Ağ Tanığı görmedi" if uyusmazlik_turu == "pir_uyusmazligi"
+             else "Ağ Tanığı hareket gördü, PIR görmedi")
+    return True, "korelasyon_tanik", (
+        f"FİZİKSEL SIZMA ŞÜPHESİ: PIR–RF uyuşmazlığı ({neden}) + ağda yeni cihaz ({konum}) · "
+        f"{buyuk_harf(MOD_AD[etkin])} MODUNDA · kesin teşhis değil, yerinde kontrol edin")
 
 
 def buyuk_harf(metin):

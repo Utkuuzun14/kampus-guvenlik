@@ -57,6 +57,7 @@
   --sf-sizma: #f472b6;      /* fiziksel sızma (korelasyon) */
   --sf-imza: #38bdf8;       /* imza / tekrar oynatma reddi */
   --sf-supheli: #fbbf24;    /* şüpheli veri (fiziksel tutarlılık) */
+  --sf-tanik: #a3e635;      /* Ağ Tanıklığı: hayalet hareket, PIR körleme */
 
   /* ---- Yazı tipleri ---- */
   --font-genel: "IBM Plex Sans", system-ui, sans-serif;

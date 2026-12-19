@@ -193,13 +193,13 @@ Komutlar proje kökünden, backend venv aktifken çalıştırılır.
      `test_dugum` test hesabını kullanır; gerçek düğüme dokunmaz, e-posta üretmez.
    - **Göster:** zaman çizelgesine ~1 sn içinde beş olay düşer, ekranda her birinin süresi (ms)
      yazar:
-     - imzasız "duman=0" → **İmzasız mesaj reddedildi** (yüksek, **ATT&CK T0856**),
-     - yanlış anahtarla imzalı mesaj → **Geçersiz imza reddedildi** (yüksek, T0856),
-     - gerçek mesajın aynısı tekrar → **Tekrar oynatma reddedildi** (yüksek, **T0830**),
-     - imzası doğru ama 3300 → 120 tek örnekte düşüş ve duman=5000 → **Şüpheli veri** (orta, T0856).
+     - imzasız "duman=0" → **İmzasız mesaj reddedildi** (yüksek, **ATT&CK T1692.002**),
+     - yanlış anahtarla imzalı mesaj → **Geçersiz imza reddedildi** (yüksek, T1692.002),
+     - gerçek mesajın aynısı tekrar → **Tekrar oynatma reddedildi** (yüksek, T1692.002),
+     - imzası doğru ama 3300 → 120 tek örnekte düşüş ve duman=5000 → **Şüpheli veri** (orta, T1692.002).
 
      Üstteki **Mesaj bütünlüğü** tablosunda `test_dugum`'un "İmza reddi" ve "Tekrar" sayıları
-     artar; **ATT&CK** kartında T0856 ve T0830 görünür.
+     artar; **ATT&CK** kartında T1692.002 (Unauthorized Message: Reporting Message) görünür.
    - **Anlatılacak nokta:** TLS kanalı korur, kaynağı korumaz. Her mesaj düğüme özel anahtarla
      imzalı (HMAC-SHA256) ve yeniden başlatmada bile geri gitmeyen bir sayaç taşır; sahte ya da
      tekrar oynatılmış değer **kural motoruna hiç girmez**. Şüpheli veri ise alarmı bastırmaz:
@@ -211,11 +211,39 @@ Komutlar proje kökünden, backend venv aktifken çalıştırılır.
      (4095) bile ~2800 eder.
    - **Not:** aynı tür olay 30 sn'de bir yazılır (sel koruması); demoyu 30 sn içinde tekrarlarsan
      betik kalan süreyi kendisi bekler. Demodan sonra kayıtları silmek için: `--temizle`.
-7. **Bağlantı kopması (LWT):** `python scripts/senaryo.py kopma dugum3`
+7. **Ağ Tanıklığı (gerçek kart, firmware 1.5.0):** kart Wi-Fi'sinin kanal bilgisinden (CSI)
+   PIR'dan farklı fiziksel prensiple çalışan ikinci bir hareket tanığı üretir. Uyuşmazlık teşhis
+   değildir: tek uyuşmazlık bilgi kaydı, 10 dk'da ≥ 3 tekrar uyarı, + yeni cihaz + mesai dışı/gece
+   kritik "fiziksel sızma şüphesi" (ayrıntı: docs/SOZLESMELER.md §4.4, docs/GUVENLIK.md §4.5).
+   - **Kalibrasyon:** telefonu (erişim noktası) kartla aynı yükseklikte ~2 m uzağa koy; yürüyüş
+     ikisinin arasındaki hattı kesmeli. Panelde Siber-Fiziksel → **Tanıklar** kartında `dugum1`
+     rozeti "Kalibrasyon" iken (kart açılışında 30 sn) **odadan çık** (hareketsiz oturmak eşiği
+     yükseltir), telefon yerinde dursun. Yeniden kalibrasyon: kartın **"0" butonunu 3 sn basılı
+     tut**. Rozet "İzleniyor" olur, kesikli çizgi eşiktir; eşik 0,85'in üstündeyse yeniden
+     kalibre et. Konuşma akışı: `docs/SUNUM_NOTLARI_AG_TANIKLIGI.md`.
+   - **Normal:** PIR'ın önünden yürü → RF eğrisi eşiğin üstüne çıkar, PIR bloğu yanar, rozet
+     **Doğrulandı**; olay akışındaki hareket olayında "Tanık: doğrulandı".
+   - **Körleme (cam/kavanoz):** PIR'ın önüne şeffaf cam ya da plastik kavanoz koy, arkasında
+     ~10 sn yürü → PIR hep 0, RF hareket görür → rozet **RF uyuşmazlığı**, olay akışında bilgi
+     kaydı. Tek uyuşmazlık teşhis değildir; 10 dk içinde 3 kez tekrarlarsan **olası PIR körleme**
+     uyarısı (orta, ATT&CK T0815) doğar. Kavanozu kaldır.
+   - **Hayalet (SİMÜLASYON):** gerçek kartta lazer **kullanılmaz**.
+     `python scripts/senaryo.py hayalet dugum2` → sahte düğümde PIR 3 kez "hareket" der, RF sessiz
+     kalır → 3 bilgi kaydı (**PIR uyuşmazlığı**) ve ardından **olası hayalet hareket** uyarısı
+     (orta, **ATT&CK T0832**); hareket olayları "Tanık: uyuşmazlık" etiketi alır.
+     Ekranda betiğin "SİMÜLASYON" yazdığını göster.
+   - **Tanık zayıf:** telefonu (erişim noktası) uzaklaştır ya da kartı yeniden kalibre et → rozet
+     **Tanık zayıf**, kalite satırında neden; bu durumda sistem "hareket yok" demez.
+   - **Anlatılacak nokta:** imza mesajın kaynağını korur, sensörün gördüğünü korumaz. Işık ve
+     cam radyo yayılımını değiştirmez, insan vücudu değiştirir. PIR ve RF aynı alanı kapsamaz
+     (sınırlılık); bu yüzden uyuşmazlık teşhis değil, tekrar ve bağlamla tırmanan bir işarettir.
+     Tanık alarmı bastırmaz, yalnızca güven etiketi ekler. Kalan risk: RF tanığı da hedef alınabilir (Wi-Fi algılama sahteciliği).
+   - Simüle körleme (kartsız): `python scripts/senaryo.py korleme dugum3`.
+8. **Bağlantı kopması (LWT):** `python scripts/senaryo.py kopma dugum3`
    → Yurt Binası düğümü DISCONNECT göndermeden düşer, broker LWT yayınlar: "Aktif düğüm
    2/3", dugum3 çizgisi sönük gri. 30 sn sonra geri gelir ve 3/3 olur.
-8. **Testler (isteğe bağlı):** üreteci ve ağ nöbetçisini kapatıp
-   `python scripts/test_senaryolari.py` (T1-T26, sonuçlar `docs/TEST_SONUCLARI.md`). Script kendi geçici admin ve
+9. **Testler (isteğe bağlı):** üreteci ve ağ nöbetçisini kapatıp
+   `python scripts/test_senaryolari.py` (T1-T33, sonuçlar `docs/TEST_SONUCLARI.md`). Script kendi geçici admin ve
    operatörünü oluşturup sonda siler; test süresince modu mesai_disi yapar ve sonunda
    senin seçtiğin moda geri alır. `scripts/olcum.py` de aynı şekilde geçici bir
    operatör kullanır.

@@ -40,6 +40,7 @@ Kök önek: `kampus/guvenlik`. Her sensör düğümünün bir `dugum_id`'si vard
 | `kampus/guvenlik/<dugum_id>/alev`    | yukarı | ESP32 | KY-026 alev durumu |
 | `kampus/guvenlik/<dugum_id>/durum`   | yukarı | ESP32 | Cihaz çevrimiçi/çevrimdışı (LWT bunu kullanır) |
 | `kampus/guvenlik/<dugum_id>/saglik`  | yukarı | ESP32 | Cihaz sağlığı (bağlanınca ve 30 sn'de bir) |
+| `kampus/guvenlik/<dugum_id>/rf`      | yukarı | ESP32 (1.5.0+) | Ağ Tanıklığı: Wi-Fi CSI hareket skoru, 1 sn'de bir (§3.2) |
 | `kampus/guvenlik/<dugum_id>/alarm`   | aşağı  | backend | Merkezi servisin ürettiği alarm kararı |
 | `kampus/guvenlik/ag/olay`     | yukarı | ağ nöbetçisi | Ağ tespiti: yeni cihaz / ARP zehirleme / tarama (§3, §4.1) |
 | `kampus/guvenlik/ag/envanter` | yukarı | ağ nöbetçisi | Görülen cihazlar, 30 sn'de bir |
@@ -148,6 +149,47 @@ alan daha taşır; yukarıdaki şemalar bunların öncesindeki gövdedir:
   `sensor_gecmis`'e de yazılmaz. Kabul edilen son sayaç `imza_sayaclari` tablosunda saklanır.
 - Ağ nöbetçisi (`ag`, `test_ag`) bu denetimin dışındadır (ayrı hesap ve ACL; GUVENLIK.md §7).
 
+### 3.2 Ağ Tanıklığı — `.../rf` (firmware 1.5.0, 19.12.2026)
+
+Kart, kendi Wi-Fi bağlantısının kanal durum bilgisinden (CSI) PIR'dan farklı fiziksel prensiple
+çalışan ikinci tanık olarak bir hareket skoru üretir ve her 1 sn yayınlar (QoS 1, retain yok, §3.1 imza + sayaç):
+
+```json
+{"dugum":"dugum1","skor":0.412,"esik":0.287,"hareket":1,"kalibrasyon":"tamam","kalibrasyon_id":"3fa1-1","yontem":"csi","paket":50,"gecerli_ornek":49,"beklenen_ornek":50,"rssi_medyan":-54,"pencere_ms":1012,"hesap_us":1830,"zaman":1797247205,"zaman_ms":1797247205123,"sayac":40213,"imza":"…"}
+```
+
+- `skor` (0–1): son 1 sn penceresinde alt taşıyıcı genliklerinin dalgalanması (yöntem:
+  `firmware/src/rf_tanik.cpp` başlığı). `esik` (0–1): sabit oda kalibrasyonundan; kalibrasyon
+  bitmeden `0`. `hareket`: `skor >= esik` ve kalibrasyon `tamam` ise 1.
+- `kalibrasyon`: `suruyor` (açılışta 30 sn ya da "0" butonu 3 sn basılınca; `kal_kalan` = kalan
+  sn) | `tamam` | `gecersiz` (120 sn'de 30 temiz pencere toplanamadı, §4.4) | `yok`. `tamam`
+  dışında `hareket` daima 0'dır.
+- **İmzalı tanık kalitesi** (1.5.0, hepsi §3.1 HMAC kapsamında; değiştirilirse `imza_gecersiz`):
+  - `kalibrasyon_id` (metin ≤ 24): `<açılışta rastgele 4 hex>-<kalibrasyon no>`; eşiğin hangi
+    kalibrasyondan geldiğini söyler. Değişirse backend yeni referans sayar (ısınma, §4.4).
+  - `yontem`: `csi` (bu sürümde tek yöntem; adım 0 denemesinde CSI çalıştı:
+    `results/tanik_csi_deneme.txt`). Bilinmeyen yöntem geçersiz örnektir.
+  - `paket`: pencerede alınan CSI paketi; `gecerli_ornek`: aykırı paket filtresinden geçen paket
+    (10'dan azsa 0 ve skor güncellenmez); `beklenen_ornek`: yayın aralığı / ping aralığı (50).
+    Yetersiz pencere de yayınlanır (`skor` 0, `hareket` 0): backend onu sessiz kesintiden
+    ("kanıt yok") ayırıp "tanık zayıf" sayar.
+  - `rssi_medyan` (dBm): penceredeki CSI paketlerinin RSSI medyanı.
+  - Ölçüm alanları (karar mantığı kullanmaz, `scripts/tanik_deneme.py` gecikme raporu için;
+    HMAC kapsamındadır): `pencere_ms` = penceredeki en eski CSI paketinin alınmasından skorun
+    hazır olmasına geçen süre (1 sn pencere dahil, kart saati); `hesap_us` = pencere işleme süresi;
+    `zaman_ms` = yayın anının NTP epoch milisaniyesi (saat yoksa 0). Skor→backend gecikmesi
+    laptop varış zamanı − `zaman_ms` ile hesaplanır; iki saat NTP ile eşitlendiğinden ±onlarca ms
+    belirsizlik taşır ve raporda böyle belirtilir.
+  - Backend bir örneği yalnızca `kalibrasyon=tamam`, `yontem` biliniyor, alanlar geçerli tamsayı,
+    `kalibrasyon_id` var, `gecerli_ornek ≥ TANIK_ORNEK_ORAN (0,6) × beklenen_ornek` ve
+    `rssi_medyan ≥ TANIK_RSSI_EN_AZ (−85)` ise **geçerli** sayar. Geçersiz örnek ne hareketi
+    doğrular ne de "hareket yok" kanıtıdır; nedeni panelde gösterilir. Kalite alanı olmayan
+    mesaj biçim olarak kabul edilir ama örneği geçersizdir. Eşik gerekçesi: adım 0'da sabit
+    odada 49–51/50 paket ve −52…−64 dBm görüldü; %60 ve −85 dBm normal çalışmayı geçersiz
+    saymayacak, belirgin bozulmayı yakalayacak kadar geniş tutuldu.
+- Mesaj `sensor_gecmis`'e yazılmaz (saniyede bir); backend son 120 sn'yi bellekte tutar (§4.4).
+- Eski firmware (1.4.0) bu konuyu yayınlamaz; backend o düğümde tanık kurallarını kapatır.
+
 ### Ağ olayı — `kampus/guvenlik/ag/olay`
 ```json
 { "dugum": "ag", "olay": "arp_zehirleme", "mac": "aa:bb:cc:dd:ee:ff", "ip": "192.168.43.1",
@@ -206,6 +248,9 @@ aşamasında güncellenebilir (yapılandırma dosyasından okunur).
 | ARP zehirleme | ağ nöbetçisi | IP'nin MAC'i değişti (özellikle ağ geçidi), aynı MAC çok IP, gratuitous ARP seli | kritik | Olay kaydı + e-posta |
 | Ağ taraması | ağ nöbetçisi | bir cihazdan kısa sürede çok farklı hedefe ARP isteği | yuksek | Olay kaydı + e-posta |
 | Fiziksel sızma | korelasyon | bir düğümde hareket olayı + ağda yeni cihaz, `SIZMA_PENCERE_SN` (120) içinde, sıra fark etmez | kritik | Bileşik olay + alarm konusu + e-posta ("FİZİKSEL SIZMA") |
+| PIR / RF uyuşmazlığı | Ağ Tanığı | tek uyuşmazlık (§4.4) | bilgi | Kayıt (oluşurken çözülür); hareket olayına `tanik` etiketi, alarm bastırılmaz |
+| Tekrarlayan uyuşmazlık | Ağ Tanığı | aynı tür 10 dk'da ≥ 3 (§4.4) | orta | `hayalet_hareket` / `sensor_korleme` olayı (operatör akışı) |
+| Fiziksel sızma şüphesi | korelasyon | uyuşmazlık + ağda yeni cihaz, 120 sn, mesai dışı/gece (§4.4) | kritik | Bileşik olay + alarm konusu + e-posta ("FİZİKSEL SIZMA ŞÜPHESİ") |
 
 Alarm seviyeleri: `bilgi < uyari < orta < yuksek < kritik`
 
@@ -228,6 +273,11 @@ bunu rozet olarak gösterir. Kod: `backend/app/kurallar.py`.
 | ag_taramasi | §4.1 | — | yuksek | `ag_tarama` |
 | fiziksel_sizma | hareket + yeni cihaz, 120 sn | mesai | kritik | `korelasyon` |
 | fiziksel_sizma | hareket + yeni cihaz, 120 sn | mesai_disi / gece | kritik | `korelasyon_mesai_disi` |
+| pir_uyusmazligi | PIR 0 → 1, RF kalitesi yeterli ve sessiz (§4.4) | — | bilgi | `tanik_pir_uyusmazligi` |
+| rf_uyusmazligi | RF ≥ 5 sn belirgin hareket, PIR 0 (§4.4) | — | bilgi | `tanik_rf_uyusmazligi` |
+| hayalet_hareket | pir_uyusmazligi 10 dk'da ≥ 3 | — | orta | `tanik_hayalet` |
+| sensor_korleme | rf_uyusmazligi 10 dk'da ≥ 3 | — | orta | `tanik_korleme` |
+| sizma_supheli | uyuşmazlık + yeni cihaz, 120 sn | mesai_disi / gece | kritik | `korelasyon_tanik` |
 
 Eski kayıtlarda `kural` boştur (NULL); panel rozet göstermez.
 Hareket mesajı uygulanan kuralı da yazar: `Hareket algılandı · gece modu`,
@@ -286,15 +336,31 @@ karşılığı yoktur; `attack` boş kalır (uydurma eşleme yapılmaz). Eski ka
 
 ### 4.2 Mesaj bütünlüğü ve şüpheli veri (ATT&CK for ICS)
 
-Sensör ölçümü bir süreç ölçümü olduğundan bu olaylar ATT&CK for ICS'e eşlenir. T0830 sayfası
-14.12.2026'da okundu (ICS, v20.1, taktik Collection). T0856 sayfası o gün boş döndü; ad T0830
-sayfasındaki bağlantıdan doğrulandı, taktik burada yazılmadı.
+Sensör ölçümü bir süreç ölçümü olduğundan bu olaylar ATT&CK for ICS'e eşlenir.
+
+**Güncellik denetimi (19.12.2026, attack.mitre.org, içerik v20.1).** Doğrulanan:
+- v18.1 → v19.0 değişiklik kaydı (`docs/changelogs/v18.1-v19.0/changelog.json`, `ics-attack`
+  bölümü): **T0856 Spoof Reporting Message** ve T0855 Unauthorized Command Message `revocations`
+  altında; **T1692 Unauthorized Message**, T1692.001 Command Message ve **T1692.002 Reporting
+  Message** `additions` altında. `/techniques/T0856/` sayfası `/techniques/T1692/002`'ye yönlenir.
+- T1692.002 sayfası: ICS, taktikler Evasion ve Impair Process Control, sürüm 1.0, oluşturma
+  20.04.2026, son değişiklik 13.10.2026. Tanım: kontrol sistemi ortamında savunmayı atlatmak ve
+  süreç kontrolünü bozmak için sahte rapor mesajı gönderme (sayfa kendisi "T0856'nın yerine" demez;
+  yer değiştirme değişiklik kaydı ve yönlendirmeyle doğrulandı).
+- T0830 Adversary-in-the-Middle: kaldırılmamış (sürüm 2.0, son değişiklik 13.10.2026, taktik
+  Collection). Tanımı AiTM konumundaki saldırganın trafiği "block, log, modify, or inject"
+  edebileceğini söyler; "replay" kelimesi yalnızca bir azaltım (M0813) metninde geçer.
+- T0832 Manipulation of View (v1.0) ve T0815 Denial of View (v1.1): kaldırılmamış, v19.0'da
+  değişmemiş (son değişiklik 15.04.2025).
 
 | Olay | Teknik | Gerekçe |
 |---|---|---|
-| `imza_yok`, `imza_gecersiz` | [T0856 Spoof Reporting Message](https://attack.mitre.org/techniques/T0856/) | Düğüm adına imzasız ya da sahte imzalı ölçüm: operatöre/kurala sahte durum raporu |
-| `tekrar_oynatma` | [T0830 Adversary-in-the-Middle](https://attack.mitre.org/techniques/T0830/) | Trafiği yakalayıp yeniden enjekte etmek; sayfa AiTM'nin trafiği değiştirme/enjekte etme yetisini tanımlar |
-| `supheli_veri` | [T0856](https://attack.mitre.org/techniques/T0856/) (olası) | İmzası doğru ama fiziksel olarak tutarsız ölçüm (§4.3): ele geçirilmiş düğümün sahte raporu olabilir; arıza da olabilir, mesajda "olası" denir |
+| `imza_yok`, `imza_gecersiz` | [T1692.002 Unauthorized Message: Reporting Message](https://attack.mitre.org/techniques/T1692/002/) | Düğüm adına imzasız ya da sahte/değiştirilmiş imzalı ölçüm: operatöre/kurala yetkisiz durum raporu. Önceki eşleme T0856 v19.0'da bu tekniğe taşındı |
+| `tekrar_oynatma` | [T1692.002](https://attack.mitre.org/techniques/T1692/002/) | Yeniden gönderilen eski gerçek mesaj, şu an için yetkisiz bir rapor mesajıdır. **T0830 değerlendirmesi:** T0830 hâlâ geçerli ama saldırganın *konumunu* (araya girme) anlatır ve tanımı tekrar oynatmayı açıkça anmaz; sistem bu konumu değil yalnızca mesajı gözlemler (yakalama broker erişimiyle de olabilir). Bu yüzden olaya gözlemlenen davranışın tekniği yazılır; T0830 olası ön koşul olarak raporda anılır |
+| `supheli_veri` | [T1692.002](https://attack.mitre.org/techniques/T1692/002/) (olası) | İmzası doğru ama fiziksel olarak tutarsız ölçüm (§4.3): ele geçirilmiş düğümün yetkisiz raporu olabilir; arıza da olabilir, mesajda "olası" denir |
+
+19.12.2026'dan önce yazılmış olaylarda `attack` alanı T0856 / T0830 olarak kalır (geçmiş
+değiştirilmez); panel adı backend'den alır, T0856 "v19'da kaldırıldı → T1692.002" diye görünür.
 
 ### 4.3 Fiziksel tutarlılık (şüpheli veri)
 
@@ -302,7 +368,7 @@ Kod: `backend/app/tutarlilik.py`. İmzası doğru (ya da imzası zorunlu olmayan
 `hareket`, `alev` ölçümü kural motorundan önce denetlenir. Tutarsızlık **alarmı bastırmaz**:
 ölçüm kurala yine girer (ör. `duman=5000` hem eşik alarmı hem şüpheli veri üretir); şüphe ayrı
 olaydır: `sensor="supheli_veri"`, `seviye="orta"`, `kural="tutarlilik_<tür>"`, `deger` = ölçüm,
-ATT&CK T0856 (olası). Aynı düğüm + tür için 30 sn içinde ikinci olay yazılmaz.
+ATT&CK T1692.002 (olası). Aynı düğüm + tür için 30 sn içinde ikinci olay yazılmaz.
 
 | Tür | Koşul | Eşik kaynağı |
 |---|---|---|
@@ -312,6 +378,95 @@ ATT&CK T0856 (olası). Aynı düğüm + tür için 30 sn içinde ikinci olay yaz
 
 Artış için sınır yoktur: gerçek gaz tek örnekte +2845 yaptı. Türetme ve veri:
 `results/tutarlilik_esikleri.md`, `results/tutarlilik_ham.csv` (`scripts/tutarlilik_esik.py`).
+
+### 4.4 Ağ Tanıklığı (PIR ↔ Wi-Fi CSI, firmware 1.5.0)
+
+Kod: `backend/app/tanik.py` (saf fonksiyonlar + kilitli durum), `backend/app/mqtt_dinleyici.py`
+(`_rf_isle`, `_tanik_pir`, `_tanik_kararlari`, `_uyusmazlik_olayi`, `_suphe_kontrol`),
+`backend/app/kurallar.py` (`suphe_bildir`, `suphe_olayi`). Kart, PIR'dan **farklı fiziksel prensiple
+çalışan ikinci bir tanık** yayınlar (§3.2): PIR kızılötesi ısı değişimini, RF tanığı Wi-Fi kanalının
+insan gövdesiyle değişen yayılımını (CSI) ölçer. Amaç: PIR'a dışarıdan sahte girdi (ör. PhantomMotion,
+NDSS 2026) ve PIR'ın önünün kapatılması (körleme) gibi durumları **şüphe** olarak öne çıkarmak.
+
+**Karar modeli: tanık kesin teşhis koymaz.** "Hayalet = saldırı" denmez: iki sensörün kapsama alanı
+aynı değildir (aşağıda "Kapsama farkı"), PIR ya da RF arızalanabilir. Uyuşmazlık tek başına yalnızca
+kayıttır; şüphe tekrar ve bağlamla yükselir. **Tanık hiçbir alarmı bastırmaz**: hareket ve sızma
+olayları yine oluşur, yalnızca güven etiketi (`olaylar.tanik`) alır.
+
+| Durum | Koşul | `olaylar.tanik` | Sonuç |
+|---|---|---|---|
+| `dogrulandi` | PIR `0 → 1` (sunucuya varış `t`) ve `[t − TUR − PENCERE, t + PENCERE]` içinde **geçerli** bir RF örneği `hareket=1` | `dogrulandi` | panel: "Tanık: doğrulandı" |
+| `pir_uyusmazligi` | aynı pencerede RF **kalitesi yeterli** (aşağıda) ve geçerli örneklerin hepsi `hareket=0` | `uyusmazlik` | bilgi kaydı `pir_uyusmazligi` (`iliskili=[hareket_id]`, `deger` = en yüksek skor × 1000) → tırmanma |
+| `rf_uyusmazligi` | RF en az `KORLEME_SURE_SN` ardışık geçerli saniye **belirgin** hareket (`hareket=1` ve `skor ≥ esik + KORLEME_SKOR_PAY × (1 − esik)`; ≤ 2 sn boşluk sayılır), PIR o koşu boyunca (bir tur önceden itibaren) en az bir ölçüm göndermiş ve hep 0 | — | bilgi kaydı `rf_uyusmazligi` (`deger` = süre sn), koşu başına bir kez → tırmanma |
+| `tanik_zayif` | pencerede RF var ama ölçüm kalitesi yetersiz: geçerli örnek `KAPSAMA × pencere` altında, kalibrasyon yok/sürüyor/geçersiz ya da bağlantı yeni kuruldu (`TANIK_ISINMA_SN`) | `zayif` | **hiçbir sonuç çıkarılmaz**; "hareket yok" denmez, uyuşmazlık kaydı üretilmez. Panel: "Tanık zayıf (karar yok)" + neden |
+| `kanit_yok` | pencerede hiç RF örneği yok (RF kesildi) | `yok` | sonuç yok; panel "Tanık: kanıt yok" |
+| (kural kapalı) | düğüm son 120 sn içinde hiç RF yayınlamadı (eski firmware) | — | `tanik` yazılmaz; panel "Tanık yok" |
+
+**Tırmanma** (düğüm başına, türler ayrı sayılır):
+
+| Basamak | Koşul | Olay | Seviye | Gerekçe |
+|---|---|---|---|---|
+| 1. Bilgi | her `pir_uyusmazligi` / `rf_uyusmazligi` | `pir_uyusmazligi` / `rf_uyusmazligi`, `kural=tanik_<tür>` | bilgi (oluşurken çözülür, operatör akışına girmez) | Tek uyuşmazlık kapsama farkı ya da anlık ölçüm hatası olabilir; iz bırakılır, operatör meşgul edilmez |
+| 2. Uyarı | aynı tür son `TANIK_TEKRAR_PENCERE_SN` (600) içinde ≥ `TANIK_TEKRAR_ESIK` (3) | `hayalet_hareket` (PIR) / `sensor_korleme` (RF), `kural=tanik_hayalet`/`tanik_korleme`, `iliskili` = son bilgi kaydı (+ hareket) | orta | Kapsama farkından gelen yanlış uyuşmazlık rastgele ve seyrek olmalı; 10 dk'da 3 tekrar, bir saldırganın (ya da kalıcı bir arızanın) sürekliliğini ayırır. `uyari` seviyesi sistemde oluşurken çözüldüğü için operatöre ulaşan en düşük seviye olan `orta` kullanılır. Düğüm başına `TANIK_OLAY_BEKLEME_SN` (60) içinde bir kez; aradakiler `(+N benzer)` |
+| 3. Kritik | herhangi bir uyuşmazlık kaydı + ağda yeni cihaz (`yeni_cihaz`), sıra fark etmez, `SIZMA_PENCERE_SN` (120) içinde, etkin mod `mesai_disi` ya da `gece` | `sizma_supheli` (`kural=korelasyon_tanik`, `iliskili=[uyuşmazlık_id, yeni_cihaz_id]`, ATT&CK T1200), mesaj "FİZİKSEL SIZMA ŞÜPHESİ … kesin teşhis değil, yerinde kontrol edin" | kritik | Üç bağımsız işaretin (iki tanığın çelişmesi, ağa yeni donanım, kimsenin olmaması gereken saat) çakışması rastlantıyla zor açıklanır. Pencere fiziksel sızmayla aynı (120 sn: odaya girip cihaz takma süresi). Mesai saatinde eşleşme yalnızca loglanır |
+
+Çift alarm olmaz: yeni cihaz önce hareket korelasyonuna (`fiziksel_sizma`) girer; bir sızma olayını
+açıkladıysa uyuşmazlıkla ikinci kez eşleşmez. Hareketi zaten bir `fiziksel_sizma`'ya bağlı PIR
+uyuşmazlığı da şüphe korelasyonuna girmez; o sızma olayının mesajına
+` · Ağ Tanığı bu hareketi görmedi (PIR–RF uyuşmazlığı, kesin teşhis değil)` (zayıfsa
+` · Ağ Tanığı ölçümü zayıf (karar verilemedi)`) eklenir.
+
+Karar pencere kapanınca verilir (`t + PENCERE + GECİKME`; RF gelmese de zamanlayıcı kapatır).
+Zamanlar sunucuya varıştır; durum bellektedir (backend yeniden başlarsa ilk 120 sn eski firmware
+gibi davranır, tırmanma sayaçları sıfırlanır).
+
+**Kalibrasyon referansı hareket sırasında güncellenmez** (firmware): PIR son 4 sn içinde HIGH olduysa
+o pencere kalibrasyona alınmaz; 120 sn'de 30 temiz pencere toplanamazsa kalibrasyon `gecersiz` olur
+(hareket hep 0, örnekler geçersiz, 60 sn sonra kendiliğinden yeniden). Kalibrasyon bitince eşik
+sabittir; çalışma sırasında uyarlamalı güncelleme yoktur (bir saldırgan referansı yavaşça kaydıramaz).
+
+**Kapsama farkı (sınırlılık):** PIR yalnızca merceğinin gördüğü koniyi (tipik ~110°, birkaç metre)
+kapsar; RF tanığı kart ile erişim noktası arasındaki yayılım yollarını ve çevresini görür (duvar
+arkası dahil olabilir, kart–erişim noktası hattından uzak köşeler zayıf). Bu yüzden PIR'ın görmediği
+bir yolda yürümek `rf_uyusmazligi`, RF'nin zayıf olduğu bir köşede PIR'ın önünden geçmek
+`pir_uyusmazligi` üretebilir. Bu uyuşmazlıklar saldırı değildir; tırmanma eşiği bu nedenle vardır ve
+ölçüm aracında ayrı senaryolarla (`pir_disi_rf_yolu`, `rf_disi_pir_alani`) sayılır.
+
+**Eşikler (ön değer, `.env` ile değişir; ölçümle güncellenecek: `results/tanik_olcum.md`,
+`scripts/tanik_deneme.py`)**
+
+| Ayar | Değer | Gerekçe |
+|---|---|---|
+| `TANIK_PENCERE_SN` | 3 | İstenen ±3 sn eşleşme. RF 1 Hz yayınlanır; 1 sn'lik pencere + MQTT gecikmesi (ms düzeyi, `docs/RAPOR_VERILERI.md`) bu payın içinde kalır |
+| `TANIK_TUR_SN` | 3 | PIR mesajı 3 sn'lik turun herhangi bir anındaki hareketi bildirir (firmware `YAYIN_ARALIGI_MS`); pencere geriye bir tur daha uzanır |
+| `TANIK_GECIKME_SN` | 1,5 | Pencerenin son RF mesajının gelmesi için bir RF periyodu + pay |
+| `TANIK_RF_ZAMAN_ASIMI_SN` | 5 | Art arda 5 RF mesajı gelmezse tanık "yok" (tek kayıp mesaj tanığı düşürmez) |
+| `TANIK_KAPSAMA_ORAN` | 0,6 | 9 sn'lik pencerede en az 6 geçerli örnek; azsa `tanik_zayif` (kesinti uyuşmazlık sanılmasın) |
+| `TANIK_ISINMA_SN` | 10 | RF bağlantısı (ilk örnek ya da > 5 sn kesintiden sonra) yeni kurulduysa pencere eksik/kararsız olabilir; ilk 10 sn'yi kapsayan pencere `tanik_zayif` |
+| `TANIK_TEKRAR_PENCERE_SN` | 600 | Tırmanma penceresi (10 dk): kısa bir saldırı/deneme dizisini kapsar, gün içindeki seyrek kapsama uyuşmazlıklarını biriktirmez |
+| `TANIK_TEKRAR_ESIK` | 3 | 1 ya da 2 uyuşmazlık kapsama farkıyla açıklanabilir; 3 tekrar sürekliliktir. Ölçümde boş/yürüyüş senaryolarındaki saatlik yanlış uyuşmazlık oranıyla doğrulanacak (`results/tanik_olcum.md`) |
+| `KORLEME_SURE_SN` | 5 | RF uyuşmazlığı için "≥ 5 sn RF hareket, PIR 0"; geriye bir tur ile en az 2 PIR ölçümü kapsanır |
+| `KORLEME_SKOR_PAY` | 0,3 | Eşiğin hemen üstündeki gürültü uyuşmazlık saydırmasın; yalnızca belirgin hareket. Skor 0–1 arasında olduğundan pay, eşiğin üstündeki aralığın kesridir (eşik 0,82 → sınır 0,874). 19.12'de gerçek kartta görülen düzeltme: eski `1,3 × eşik` kuralı eşik > 0,77 iken hiç sağlanamıyordu (kalibrasyon eşiği 0,82 → sınır 1,07) |
+| `TANIK_OLAY_BEKLEME_SN` | 60 | Uyarı (orta) olayı: saldırı sürerken olay seli olmasın (imza olaylarıyla aynı yaklaşım); bilgi kayıtları her uyuşmazlıkta yazılır |
+
+Kart tarafı (firmware `pinler.h`): kalibrasyon 30 sn; eşik = medyan + 4 × 1,4826 × MAD (en az
+medyan × 1,5), skora çevrilip [0,10; 0,95] aralığına sıkıştırılır. Kalibrasyon sırasında oda boş
+ve erişim noktası (telefon) yerinde olmalı; erişim noktası hareket ederse RF de değişir.
+
+**ATT&CK for ICS eşlemesi** (19.12.2026'da teknik sayfalarından okundu: T0832 v1.0, T0815 v1.1; ikisi de v19.0'da değişmedi, §4.2).
+İki teknik de operatörün süreç görüntüsünü hedefler; sayfalarda fiziksel sensör geçmez. Eşleme
+**etki düzeyindedir** (operatörün gördüğü hareket durumu sahte/eksik), birebir değildir.
+
+| Olay | Teknik | Taktik | Gerekçe |
+|---|---|---|---|
+| `hayalet_hareket` | [T0832 Manipulation of View](https://attack.mitre.org/techniques/T0832/) | Impact | Tekrarlayan PIR uyuşmazlığı: olası sahte PIR girdisiyle operatöre olmayan hareket gösterilir (olası) |
+| `sensor_korleme` | [T0815 Denial of View](https://attack.mitre.org/techniques/T0815/) | Impact | Tekrarlayan RF uyuşmazlığı: PIR körleştirilirse operatör gerçek hareketi göremez (olası, zayıf eşleme) |
+| `pir_uyusmazligi`, `rf_uyusmazligi` | — | — | Tek uyuşmazlık gözlemdir, teşhis değil: eşlenmez |
+| `sizma_supheli` | [T1200 Hardware Additions](https://attack.mitre.org/techniques/T1200/) | Initial Access | Bileşenlerden biri ağa yeni donanım; `fiziksel_sizma` ile aynı |
+
+**Kalan risk:** RF tanığı da hedef alınabilir (Wi-Fi algılama sahteciliği / CSI enjeksiyonu,
+erişim noktasını oynatma, kanalı karıştırma). İki tanığı aynı anda kandırmak tek sensörü
+kandırmaktan zordur ama imkânsız değildir (`docs/GUVENLIK.md`).
 
 ### Güvenlik modu
 - Değerler (ASCII): `otomatik` | `mesai` | `mesai_disi` | `gece`. Varsayılan `otomatik`.
@@ -408,12 +563,14 @@ Her anlamlı olay (alarm dahil) buraya bir satır olarak yazılır.
 | `kural` | TEXT NULL | olayı üreten kural (§4 kural tablosu): `histerezis`, `mesai`, `mesai_disi`, `gece_modu`, `korelasyon`, `baglanti`, `sinyal` |
 | `iliskili` | TEXT NULL | bileşik olayı tetikleyen olay id'leri, JSON liste (ör. `"[412, 413]"`); API'de dizi olarak döner |
 | `attack` | TEXT NULL | MITRE ATT&CK teknik kimliği (§4.1), ör. `T1557.002`; karşılığı yoksa NULL. API ayrıca `attack_ad` (teknik adı) döndürür |
+| `tanik` | TEXT NULL | Ağ Tanıklığı kararı (§4.4): `dogrulandi` / `dogrulanmamis` / `yok`; hareket ve bağlı fiziksel sızma olaylarında. Eski firmware ve diğer olaylarda NULL |
 
 `sensor` alanı bileşik olayda `yangin_teyit` ya da `fiziksel_sizma` olur (§4). Ağ olaylarının
 `dugum`'u `ag`'dır. `kural` ayrıca `ag_yeni_cihaz`, `ag_arp`, `ag_tarama`, `korelasyon_mesai_disi`
-değerlerini alır.
+değerlerini alır. Ağ Tanıklığı: `sensor` = `hayalet_hareket` / `sensor_korleme`, `kural` =
+`tanik_hayalet` / `tanik_korleme` (§4.4).
 
-Durum, `kural`, `iliskili` ve `attack` kolonları kayıpsız göçle eklenir: backend açılışta `PRAGMA table_info`
+Durum, `kural`, `iliskili`, `attack` ve `tanik` kolonları kayıpsız göçle eklenir: backend açılışta `PRAGMA table_info`
 ile eksik kolonları bulur ve yalnızca onları `ALTER TABLE ADD COLUMN` ile ekler
 (tablo silinmez, idempotent). Kolonlar ilk kez eklendiğinde mevcut kayıtlar bir
 kez kapatılır: `bilgi`/`uyari` → `cozuldu` (`onaylayan='sistem'`), `orta+` →
@@ -528,6 +685,9 @@ ister; yoksa/bozuksa/süresi dolmuşsa 401, rol yetmiyorsa 403 (§9).
 - `GET /api/gecmis?sensor=duman&dugum=dugum1&limit=50` → bir sensörün son ham okumaları (eski → yeni)
 - `GET /api/cihaz-sagligi`, `GET /api/cihaz-sagligi/{dugum}/gecmis` → cihaz sağlığı (§6.3)
 - `GET /api/ag` → ağ nöbetçisi ve görülen cihazlar (§6.4)
+- `GET /api/tanik` → düğüm başına Ağ Tanıklığı durumu (§4.4): `tanik` (`var` / `kalibrasyon` / `yok`),
+  `rf_var` (son 120 sn'de RF geldi mi), `karar` (son 60 sn; `dogrulandi` / `hayalet` / `yok` / `korleme`),
+  `son` (son RF örneği), `pir`, son 60 sn'lik `rf_seri` `[[zaman, skor, hareket], …]` ve `pir_seri`
 - `GET /api/saglik` (token istemez) → `{"durum": "calisiyor", "mqtt": "bagli" | "kopuk"}`.
   `mqtt`, backend'in broker bağlantısıdır; paneldeki "Broker" ışığı buna bakar.
   Tek bir düğümün kopması bu değeri etkilemez.
@@ -588,6 +748,13 @@ Her sağlık mesajında (§6.3'teki özet nesnesi, `konum` ve `cevrimici` hariç
 ```json
 { "tip": "saglik", "veri": { "dugum": "dugum1", "son": { ... }, ... } }
 ```
+
+Her RF mesajında (Ağ Tanıklığı, §4.4; `GET /api/tanik` öğesiyle aynı, seriler hariç):
+```json
+{ "tip": "tanik", "veri": { "dugum": "dugum1", "tanik": "var", "rf_var": true, "karar": "dogrulandi",
+                           "son": { "skor": 0.41, "esik": 0.29, "hareket": 1, "kalibrasyon": "tamam", ... }, "pir": 1 } }
+```
+Tanık kararı bir olayı güncellediğinde `olay_guncelleme` gönderilir (`tanik` alanı dolar).
 
 Ağ envanteri ya da nöbetçi durumu değişince (§6.4 ile aynı nesne):
 ```json

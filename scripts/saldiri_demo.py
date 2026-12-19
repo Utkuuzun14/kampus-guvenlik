@@ -9,10 +9,10 @@ Hesap: test hesabı `test_dugum` (guvenlik/dugumler.env). Gerçek düğüm parol
 gerçek düğümün konusuna yazılmaz (ACL de izin vermez). test_dugum olayları e-posta üretmez.
 
 Senaryolar (her biri ayrı ölçülür: yayın → panelin WebSocket'ine olayın varışı):
-  a) İmzasız sahte "duman=0"            → imza_yok (T0856), ölçüm kayda/kurala girmez
-  b) Yanlış anahtarla imzalı "duman=0"   → imza_gecersiz (T0856), kayda girmez
+  a) İmzasız sahte "duman=0"            → imza_yok (T1692.002), ölçüm kayda/kurala girmez
+  b) Yanlış anahtarla imzalı "duman=0"   → imza_gecersiz (T1692.002), kayda girmez
   c) Gerçek (imzalı) bir mesajın aynısını yeniden yayınlama → ilki kabul, tekrar
-     tekrar_oynatma (T0830), kayıt sayısı artmaz
+     tekrar_oynatma (T1692.002), kayıt sayısı artmaz
   d) Fiziksel olarak olanaksız değerler (imzası doğru: ele geçirilmiş düğüm senaryosu),
      ayrı ölçülür: d1) 3300 → 120 tek örnekte düşüş (hiz), d2) 5000 ADC dışı (aralik)
      → supheli_veri; alarm bastırılmaz (eşik/normale dönüş olayları yine oluşur)

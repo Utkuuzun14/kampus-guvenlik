@@ -11,6 +11,11 @@ karışmaz. Üreteç çalışmıyorsa yangın ve hareket senaryoları yine çal�
     python scripts/senaryo.py hareket dugum2   # izinsiz giriş: art arda hareket (seviye moda göre)
     python scripts/senaryo.py hareket dugum2 --mod gece   # modu gece yapar (yüksek), sonra geri alır
     python scripts/senaryo.py kopma dugum3     # LWT ile düşer, 30 sn sonra geri gelir
+    python scripts/senaryo.py hayalet dugum2   # SİMÜLASYON: 3 kez PIR hareket der, RF sessiz → uyarı
+    python scripts/senaryo.py korleme dugum2   # SİMÜLASYON: 3 kez RF hareket, PIR 0 → uyarı
+
+hayalet/korleme Ağ Tanıklığı (firmware 1.5.0) senaryolarıdır ve SİMÜLASYONDUR: PIR ve RF
+mesajları bu betikten gelir. Gerçek kartta hayalet hareket için lazer KULLANILMAZ.
 
 --mod API'ye giriş yapar: backend/.env'de SENARYO_KULLANICI ve SENARYO_PAROLA
 (admin rolünde bir kullanıcı) tanımlı olmalı. MQTT senaryoları giriş istemez.
@@ -117,6 +122,72 @@ def olcum(client, dugum, duman, hareket=0, alev=0):
     time.sleep(ADIM)
 
 
+def rf(client, dugum, skor, hareket):
+    """Tek Ağ Tanıklığı örneği (kalibre)."""
+    sv.rf_yayinla(client, dugum, skor, hareket)
+
+
+def rf_belirgin():
+    """Körleme demosunda RF skor aralığı: backend'in "belirgin" sınırının (tanik.belirgin_esik:
+    eşik + KORLEME_SKOR_PAY × (1 − eşik)) güvenle üstü. sv.RF_HAREKET (0,45–0,85) eşik 0,30'da
+    sınırın (0,51) altına düşebildiği için 5 sn'lik belirgin koşu her zaman oluşmuyordu."""
+    sinir = sv.RF_ESIK + config.KORLEME_SKOR_PAY * (1.0 - sv.RF_ESIK)
+    return (min(sinir + 0.08, 0.9), 0.92)
+
+
+def tanik_turu(client, dugum, hareket, rf_skor, rf_hareket, etiket=""):
+    """Bir PIR turu (3 sn): ölçüm, sonra 1 sn arayla 3 RF örneği."""
+    for sensor, deger in (("duman", random.randint(150, 400)), ("hareket", hareket), ("alev", 0)):
+        sv.olcum_yayinla(client, dugum, sensor, deger)
+    for _ in range(ADIM):
+        skor = random.uniform(*rf_skor)
+        rf(client, dugum, skor, rf_hareket)
+        time.sleep(1)
+    print(f"  {time.strftime('%H:%M:%S')}  PIR={hareket}  RF skor≈{skor:.2f} "
+          f"hareket={rf_hareket}{etiket}", flush=True)
+
+
+def hayalet(client, dugum, tekrar=None):
+    """
+    SİMÜLASYON. Karar modeli (SOZLESMELER §4.4) tek uyuşmazlığı bilgi kaydı sayar; uyarı için
+    aynı düğümde 10 dk'da en az TANIK_TEKRAR_ESIK uyuşmazlık gerekir. Bu yüzden PIR kenarı
+    TANIK_TEKRAR_ESIK kez tekrarlanır (her biri 9 sn sessiz RF penceresiyle).
+    """
+    tekrar = tekrar or config.TANIK_TEKRAR_ESIK
+    print(f"[hayalet] SİMÜLASYON (lazer kullanılmaz): {dugum} PIR'ı {tekrar} kez hareket "
+          "bildirecek, Ağ Tanığı (RF) sessiz kalacak → ilk uyuşmazlıklar 'pir_uyusmazligi' (bilgi), "
+          f"{config.TANIK_TEKRAR_ESIK}. kez 'hayalet_hareket' (uyarı, orta).")
+    kontrol(client, dugum, "duraklat", sure=40 + 12 * tekrar)
+    try:
+        for _ in range(6):   # bağlantı ısınması (10 sn) + pencere için sessiz RF kapsaması
+            tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
+        for i in range(tekrar):
+            tanik_turu(client, dugum, 1, sv.RF_SAKIN, 0,
+                       f"  ← SİMÜLE PIR girdisi {i + 1}/{tekrar}")
+            for _ in range(3):
+                tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
+    finally:
+        kontrol(client, dugum, "devam")
+
+
+def korleme(client, dugum, tekrar=None):
+    """SİMÜLASYON: TANIK_TEKRAR_ESIK kez 6 sn belirgin RF hareketi, PIR hep 0 (arada 3 sn sessiz)."""
+    tekrar = tekrar or config.TANIK_TEKRAR_ESIK
+    print(f"[körleme] SİMÜLASYON: {dugum} Ağ Tanığı {tekrar} kez ~6 sn belirgin hareket görecek, "
+          "PIR hep 0 kalacak (cam/kavanozla körlenmiş gibi) → ilk uyuşmazlıklar 'rf_uyusmazligi' "
+          f"(bilgi), {config.TANIK_TEKRAR_ESIK}. kez 'sensor_korleme' (uyarı, orta).")
+    kontrol(client, dugum, "duraklat", sure=30 + 9 * tekrar)
+    try:
+        tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
+        for i in range(tekrar):
+            for _ in range(2):
+                tanik_turu(client, dugum, 0, rf_belirgin(), 1,
+                           f"  ← SİMÜLE körlenmiş PIR {i + 1}/{tekrar}")
+            tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
+    finally:
+        kontrol(client, dugum, "devam")
+
+
 def yangin(client, dugum):
     print(f"[yangın] {dugum}: duman 30 sn'de yükselip eşiği ({config.ESIK_DUMAN}) aşacak, "
           f"{ADIM} sn sonra alev (korelasyon penceresi {config.KORELASYON_PENCERE_SN} sn → "
@@ -149,9 +220,14 @@ def hareket(client, dugum):
           f"(seviye güvenlik moduna göre: mesai bilgi, mesai dışı orta, gece yüksek).")
     kontrol(client, dugum, "duraklat", sure=60)
     try:
-        for _ in range(8):
-            olcum(client, dugum, random.randint(150, 400), hareket=1)
-        olcum(client, dugum, random.randint(150, 400), hareket=0)
+        if dugum in sv.RF_DUGUMLER:   # Ağ Tanığı da hareketi görür: "tanık: doğrulandı"
+            for _ in range(8):
+                tanik_turu(client, dugum, 1, sv.RF_HAREKET, 1)
+            tanik_turu(client, dugum, 0, sv.RF_SAKIN, 0)
+        else:
+            for _ in range(8):
+                olcum(client, dugum, random.randint(150, 400), hareket=1)
+            olcum(client, dugum, random.randint(150, 400), hareket=0)
     finally:
         kontrol(client, dugum, "devam")
 
@@ -184,7 +260,7 @@ def kopma(client, dugum, sure=30):
 
 def main():
     ap = argparse.ArgumentParser(description="Demo senaryoları")
-    ap.add_argument("senaryo", choices=["yangin", "hareket", "kopma"])
+    ap.add_argument("senaryo", choices=["yangin", "hareket", "kopma", "hayalet", "korleme"])
     ap.add_argument("dugum", help="ör. dugum1")
     ap.add_argument("--sure", type=int, default=30, help="kopma süresi (sn, varsayılan 30)")
     ap.add_argument("--mod", choices=MODLAR,
@@ -221,6 +297,12 @@ def main():
             sonuc = 0
         elif arg.senaryo == "hareket":
             hareket(client, arg.dugum)
+            sonuc = 0
+        elif arg.senaryo == "hayalet":
+            hayalet(client, arg.dugum)
+            sonuc = 0
+        elif arg.senaryo == "korleme":
+            korleme(client, arg.dugum)
             sonuc = 0
         else:
             sonuc = kopma(client, arg.dugum, arg.sure)

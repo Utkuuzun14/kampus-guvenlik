@@ -32,6 +32,7 @@ _YENI_KOLONLAR = [
     ("kural", "TEXT"),      # olayı üreten kural: histerezis, gece_modu, korelasyon...
     ("iliskili", "TEXT"),   # bileşik olayın tetikleyen olay id'leri, JSON liste "[412, 413]"
     ("attack", "TEXT"),     # MITRE ATT&CK teknik kimliği (app/attack.py), ör. "T1557.002"
+    ("tanik", "TEXT"),      # Ağ Tanıklığı: dogrulandi | uyusmazlik | zayif | yok (eski: dogrulanmamis) §4.4
 ]
 
 _AKIS_YER = ",".join("?" * len(AKIS_SEVIYELERI))  # SQL IN (...) yer tutucuları
@@ -220,7 +221,8 @@ def _olay_dict(satir):
     return olay
 
 
-def olay_ekle(dugum, sensor, deger, seviye, mesaj, zaman=None, kural=None, iliskili=None):
+def olay_ekle(dugum, sensor, deger, seviye, mesaj, zaman=None, kural=None, iliskili=None,
+              tanik=None):
     """
     olaylar tablosuna bir kayıt ekler ve eklenen kaydı (dict) döndürür.
     kural: olayı üreten kural etiketi; iliskili: tetikleyen olay id'leri (liste).
@@ -238,10 +240,10 @@ def olay_ekle(dugum, sensor, deger, seviye, mesaj, zaman=None, kural=None, ilisk
         cur = conn.execute(
             "INSERT INTO olaylar (dugum, sensor, deger, seviye, mesaj, zaman, "
             "durum, onaylayan, goruldu_zaman, mudahale_zaman, cozuldu_zaman, kural, iliskili, "
-            "attack) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "attack, tanik) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (dugum, sensor, deger, seviye, mesaj, zaman,
              durum, onaylayan, kapanis, kapanis, kapanis,
-             kural, json.dumps(iliskili) if iliskili else None, teknik),
+             kural, json.dumps(iliskili) if iliskili else None, teknik, tanik),
         )
         yeni_id = cur.lastrowid
     return {
@@ -250,8 +252,20 @@ def olay_ekle(dugum, sensor, deger, seviye, mesaj, zaman=None, kural=None, ilisk
         "durum": durum, "onaylayan": onaylayan, "goruldu_zaman": kapanis,
         "mudahale_zaman": kapanis, "cozuldu_zaman": kapanis, "not_metni": None,
         "kural": kural, "iliskili": list(iliskili) if iliskili else None,
-        "attack": teknik, "attack_ad": attack.ad(teknik),
+        "attack": teknik, "attack_ad": attack.ad(teknik), "tanik": tanik,
     }
+
+
+def olay_tanik_yaz(olay_id, tanik, mesaj_ek=None):
+    """Olayın Ağ Tanıklığı kararını yazar (mesaj_ek verilirse mesajın sonuna eklenir).
+    Güncellenen olayı (dict) döndürür; olay yoksa None."""
+    with baglanti() as conn:
+        if mesaj_ek:
+            conn.execute("UPDATE olaylar SET tanik = ?, mesaj = COALESCE(mesaj, '') || ? "
+                         "WHERE id = ?", (tanik, mesaj_ek, olay_id))
+        else:
+            conn.execute("UPDATE olaylar SET tanik = ? WHERE id = ?", (tanik, olay_id))
+    return olay_getir(olay_id)   # WS olay_guncelleme ile aynı biçim (adımlarıyla)
 
 
 def olay_getir(olay_id):

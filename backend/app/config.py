@@ -43,6 +43,7 @@ MQTT_KONULAR = [
     ("kampus/guvenlik/+/alev", 1),
     ("kampus/guvenlik/+/durum", 1),
     ("kampus/guvenlik/+/saglik", 1),
+    ("kampus/guvenlik/+/rf", 1),       # Ağ Tanıklığı (firmware 1.5.0)
     # Ağ nöbetçisi (scripts/ag_nobetcisi.py); ag/durum yukarıdaki +/durum ile gelir
     ("kampus/guvenlik/ag/olay", 1),
     ("kampus/guvenlik/ag/envanter", 1),
@@ -126,6 +127,37 @@ KORELASYON_PENCERE_SN = int(os.getenv("KORELASYON_PENCERE_SN", "10"))
 # Fiziksel sızma: bir düğümde hareket olayı ve ağda yeni cihaz olayı bu kadar saniye
 # içinde (sıra fark etmeksizin) gelirse bileşik kritik "fiziksel_sizma" olayı.
 SIZMA_PENCERE_SN = float(os.getenv("SIZMA_PENCERE_SN", "120"))
+# ---------------- Ağ Tanıklığı (firmware 1.5.0, docs/SOZLESMELER.md §4.4) ----------------
+# Ön değerler: gerekçe SOZLESMELER §4.4; ölçümle güncellenecek (results/tanik_olcum.md).
+# PIR 0 → 1 mesajının çevresinde RF hareketi aranan pencere: [t - TUR - PENCERE, t + PENCERE].
+# PIR mesajı 3 sn'lik turun herhangi bir anındaki hareketi bildirir (firmware YAYIN_ARALIGI_MS).
+TANIK_PENCERE_SN = float(os.getenv("TANIK_PENCERE_SN", "3"))
+TANIK_TUR_SN = float(os.getenv("TANIK_TUR_SN", "3"))
+# Pencere kapandıktan sonra son RF mesajı için beklenen ek pay (MQTT gecikmesi)
+TANIK_GECIKME_SN = float(os.getenv("TANIK_GECIKME_SN", "1.5"))
+# Bu süre RF mesajı gelmezse düğümde "tanık yok" (RF her 1 sn gelir)
+TANIK_RF_ZAMAN_ASIMI_SN = float(os.getenv("TANIK_RF_ZAMAN_ASIMI_SN", "5"))
+# PIR uyuşmazlığı demek için penceredeki saniyelerin en az bu oranında GEÇERLİ RF örneği olmalı;
+# azsa karar "tanik_zayif" (hareket yok denmez)
+TANIK_KAPSAMA_ORAN = float(os.getenv("TANIK_KAPSAMA_ORAN", "0.6"))
+# İmzalı tanık kalitesi (rf mesajındaki gecerli_ornek / beklenen_ornek, rssi_medyan): bir RF örneği
+# ancak pencerede beklenen CSI paketlerinin en az bu oranı geçerliyse ve sinyal bu dBm'den güçlüyse
+# "geçerli" sayılır. Adım 0 denemesi: sabit odada 49–51/50 paket, RSSI −52…−64 dBm.
+TANIK_ORNEK_ORAN = float(os.getenv("TANIK_ORNEK_ORAN", "0.6"))
+TANIK_RSSI_EN_AZ = int(os.getenv("TANIK_RSSI_EN_AZ", "-85"))
+# RF bağlantısı (ilk örnek ya da kesintiden sonra) bu kadar sn yeni sayılır: o pencerede "tanik_zayif"
+TANIK_ISINMA_SN = float(os.getenv("TANIK_ISINMA_SN", "10"))
+# Tırmanma: aynı türden uyuşmazlık bu pencerede en az ESIK kez → uyarı (hayalet / körleme olayı)
+TANIK_TEKRAR_PENCERE_SN = float(os.getenv("TANIK_TEKRAR_PENCERE_SN", "600"))
+TANIK_TEKRAR_ESIK = int(os.getenv("TANIK_TEKRAR_ESIK", "3"))
+# RF uyuşmazlığı (körleme şüphesi): RF en az bu kadar ardışık saniye belirgin hareket, PIR hep 0.
+# Belirgin: skor >= eşik + PAY × (1 − eşik). Skor 0–1 aralığında olduğundan pay, eşiğin üstünde kalan
+# aralığın kesridir (eski "KAT × eşik" kuralı eşik > 0,77'de hiç sağlanamıyordu).
+KORLEME_SURE_SN = int(os.getenv("KORLEME_SURE_SN", "5"))
+KORLEME_SKOR_PAY = float(os.getenv("KORLEME_SKOR_PAY", "0.3"))
+# Uyarı seviyesindeki hayalet / körleme olayı düğüm başına bu kadar sn'de bir (aradakiler sayılır)
+TANIK_OLAY_BEKLEME_SN = float(os.getenv("TANIK_OLAY_BEKLEME_SN", "60"))
+
 # Ağ nöbetçisinden bu süre haber gelmezse panelde "çevrimdışı" (envanter 30 sn'de bir gelir)
 AG_CEVRIMDISI_SN = float(os.getenv("AG_CEVRIMDISI_SN", "90"))
 

@@ -30,6 +30,26 @@
 // Yalnızca LED'in "alarm" yanıp sönmesi için (karar backend'de verilir, §4).
 #define LED_ESIK_DUMAN  1800
 
+// --- Ağ Tanıklığı (1.5.0): CSI hareket skoru, src/rf_tanik.cpp ---
+// 0: CSI/ping kapalı, .../rf yayınlanmaz (1.4.0 davranışı)
+#define RF_AKTIF            1
+#define PIN_BUTON           0        // kartın "0" (BOOT) butonu, basılıyken LOW
+#define BUTON_UZUN_MS       3000UL   // 3 sn basılı tut → yeniden kalibrasyon
+#define RF_PING_ARALIGI_MS  20       // ağ geçidine 50 Hz ping: her yanıt bir CSI paketi (adım 0: ~50/sn)
+#define RF_YAYIN_ARALIGI_MS 1000UL   // .../rf her 1 sn
+#define RF_KALIBRASYON_SN   30       // açılışta sabit oda süresi (geçerli pencere sayısı)
+#define RF_SKOR_OLCEK       0.10f    // skor = 1 - exp(-ham/ÖLÇEK); ham = alt taşıyıcı std medyanı
+#define RF_AYKIRI_KAT       3.0f     // paket uzaklığı > 3 × medyan → aykırı, atılır
+#define RF_ESIK_MAD_KAT     4.0f     // eşik = medyan + 4 × 1.4826 × MAD (sabit odada)
+#define RF_ESIK_MEDYAN_KAT  1.5f     // ... ve en az medyanın 1,5 katı
+#define RF_ESIK_EN_AZ       0.10f    // skor eşiği alt/üst sınırı
+#define RF_ESIK_EN_COK      0.95f
+// Kalibrasyon referansı hareket sırasında güncellenmez: son PIR=HIGH'dan bu kadar ms içindeki
+// pencereler kalibrasyona alınmaz. Kalibrasyon bitince eşik sabittir (uyarlamalı güncelleme yok).
+#define RF_KAL_PIR_SUSKU_MS 4000UL
+#define RF_KAL_EN_UZUN_SN   120      // bu sürede 30 temiz pencere toplanamazsa kalibrasyon "gecersiz"
+#define RF_KAL_TEKRAR_SN    60       // "gecersiz"den sonra kendiliğinden yeniden deneme
+
 // --- Teşhis modu ---
 // 1: Wi-Fi/MQTT'ye bağlanmaz; her 500 ms GPIO 1–14 dijital ve GPIO 1–10 analog
 // değerlerini tek satırda yazar (kablo/besleme kontrolü için).

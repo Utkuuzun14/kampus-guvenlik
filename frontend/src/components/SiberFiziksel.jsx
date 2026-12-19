@@ -6,7 +6,7 @@ import { saatBicim, tarihSaatBicim, seviyeAnahtari } from "../hesaplar";
 import { SENSOR_AD, SEVIYE_AD, SIBER_KATEGORI, SIBER_KATEGORI_AD } from "../sabitler";
 
 const GOSTERILEN = 40;
-const FILTRELER = ["hepsi", "ag", "sizma", "butunluk", "supheli"];
+const FILTRELER = ["hepsi", "ag", "sizma", "butunluk", "supheli", "tanik"];
 
 // Siber-fiziksel zaman çizelgesi: ağ olayları, fiziksel sızmalar, imza/tekrar retleri ve
 // şüpheli veri tek listede, ATT&CK etiketleriyle. Üstte düğüm başına bütünlük sayaçları
@@ -121,7 +121,7 @@ export default function SiberFiziksel({ olaylar, butunluk, konumlar, admin, simd
         <div className="sf-cizelge-ust">
         <div className="baslik-grup">
           <span className="bolum-baslik">Zaman çizelgesi</span>
-          <span className="bolum-alt">Ağ, fiziksel sızma, imza/tekrar retleri ve şüpheli veri tek akışta</span>
+          <span className="bolum-alt">Ağ, fiziksel sızma, imza/tekrar retleri, şüpheli veri ve ağ tanığı tek akışta</span>
         </div>
         <div className="sf-filtreler" role="group" aria-label="Olay türü">
           {FILTRELER.map((f) => (

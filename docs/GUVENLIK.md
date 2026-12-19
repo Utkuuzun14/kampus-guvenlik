@@ -31,6 +31,7 @@ Son güncelleme: 14 Aralık 2026. Otomatik doğrulama: T21 (`scripts/test_guvenl
 | Ağ nöbetçisi hesabını (`ag`) ele geçiren | Sahte ağ alarmı, gerçek alarmı bastırma | Laptoptan parola okuma | ACL: yalnızca `kampus/guvenlik/ag/#`; düğüm olayı uyduramaz (backend `ag/hareket` vb. konuları yok sayar), alanlar backend'de doğrulanır |
 | Düğümü ele geçiren (fiziksel erişim) | Diğer düğümler adına yayın, backend'i düşürme | Flash'tan parola okuma | Düğüm başına hesap, ACL, sabit istemci kimliği (§4.2); düğüme özel imza anahtarı: başka düğüm adına imza atılamaz (§4.4) |
 | Düğümü ele geçiren / düğüm hesabının parolasını öğrenen | Kendi adına sahte ölçüm ("duman=0"), yakalanmış mesajı yeniden gönderme | Flash ya da hesap parolası | İmza + monoton sayaç (§4.4); fiziksel tutarlılık denetimi (SOZLESMELER §4.3) |
+| Sensörün önüne/karşısına fiziksel müdahale eden | PIR'a olmayan hareket göstermek ya da gerçek hareketi gizlemek | PIR'a uzaktan ışık/IR enjeksiyonu (ör. PhantomMotion, NDSS 2026), PIR önünü cam/plastikle kapatma (körleme) | Ağ Tanıklığı: kartın kendi Wi-Fi CSI'si, farklı fiziksel prensiple çalışan ikinci tanık; tek uyuşmazlık bilgi kaydı, 10 dk'da ≥ 3 tekrar "olası hayalet hareket" / "olası PIR körleme" uyarısı, + yeni cihaz + mesai dışı/gece "fiziksel sızma şüphesi" (§4.5, SOZLESMELER §4.4; ATT&CK for ICS T0832 / T0815, yakın eşleme) |
 | Ağdaki yetkisiz istemci | Sahte alarm, dinleme | Anonim ya da sızmış ortak parola | Anonim kapalı, ortak hesap kaldırıldı (§4.2) |
 | Kötü niyetli web sitesi | Operatörün oturumuyla işlem | CSRF, siteler arası WebSocket, DNS rebinding | SameSite=Strict, Origin ve Host denetimi (§4.3) |
 | Panele betik enjekte eden | Oturum çalma | XSS | Token JavaScript'e görünmez, sıkı CSP (§4.3) |
@@ -116,7 +117,7 @@ backend bunu gerçek ölçümden ayıramıyordu. Bu katman iki savunma ekler:
   zamanı içerir. Backend imzayı sabit zamanlı karşılaştırır, sayacı son kabul edilenden büyük
   değilse tekrar oynatma sayar. İmzasız, yanlış imzalı ya da tekrar oynatılan mesaj kural
   motoruna ve geçmişe **girmez**; yerine yüksek seviyeli güvenlik olayı yazılır
-  (ATT&CK for ICS T0856 / T0830). Olay seli: aynı düğüm + tür için 30 sn'de bir olay, aradaki
+  (ATT&CK for ICS T1692.002; 19.12.2026 öncesi T0856 / T0830, SOZLESMELER §4.2). Olay seli: aynı düğüm + tür için 30 sn'de bir olay, aradaki
   retler sayılır.
 - **Anahtarlar:** ana anahtar yalnızca `backend/.env`'de (`IMZA_ANA_ANAHTAR`); karta yalnızca
   kendi türetilmiş anahtarı yazılır (`gizli.h`, gitignore). `scripts/guvenlik_kur.py` üretir,
@@ -147,6 +148,46 @@ backend bunu gerçek ölçümden ayıramıyordu. Bu katman iki savunma ekler:
   oluşmadı (eski 1650 eşiği 3 yanlış pozitif verirdi). × 1,5 kuralı artık 3550 verirdi; eşik
   bilinçli olarak 3000'de tutuldu, gerekçe oransal üst sınır: %68 × 4095 ≈ 2800 < 3000. Pay
   daralmıştır (1,28); daha hızlı bir gerçek düşüş görülürse oransal kurala geçmek gerekir.
+
+### 4.5 Ağ Tanıklığı: PIR'a karşı fiziksel saldırılar (19.12.2026)
+
+İmza ve sayaç mesajın **kaynağını** korur, ama sensörün **gördüğünü** korumaz: imzalı ve
+geçerli bir PIR mesajı yine de sahte bir uyarandan doğmuş olabilir. İki fiziksel saldırı:
+
+- **Hareket enjeksiyonu:** PIR'ın piroelektrik algılayıcısına uzaktan modüle ışık/ısı vererek
+  olmayan hareket gösterilir (PhantomMotion, NDSS 2026). Sonuç: sahte alarm; alarm yorgunluğu
+  ya da dikkat dağıtma.
+- **Körleme:** PIR uzak kızılötesini geçirmeyen bir şeyle (cam, şeffaf plastik kavanoz)
+  kapatılır; görünür ışıkta fark edilmez, PIR hep 0 der. Sonuç: gerçek girişte alarm yok.
+
+**Savunma** (firmware 1.5.0, `firmware/src/rf_tanik.cpp`, `backend/app/tanik.py`): standartlaşan
+WLAN sensing yaklaşımını (IEEE 802.11bf) düşük maliyetli siber-fiziksel güvenlikte araştırıyoruz;
+802.11bf protokolleri uygulanmamıştır. Kart kendi Wi-Fi bağlantısının kanal durum bilgisinden (CSI,
+ağ geçidine 50 Hz ping, ~50 paket/sn) bir hareket skoru üretir: PIR'dan **farklı fiziksel prensiple
+çalışan ikinci tanık** (insan vücudu radyo yayılımını değiştirir, ışık ve cam değiştirmez). Skor ve
+ölçüm kalitesi (geçerli/beklenen örnek, RSSI, kalibrasyon kimliği, yöntem) imzalı `.../rf`
+konusuyla 1 sn'de bir gelir (§4.4'teki imza + sayaç aynen geçerli).
+
+Backend PIR 0 → 1 kenarını ±3 sn RF penceresiyle karşılaştırır: doğrulandı, PIR uyuşmazlığı, RF
+uyuşmazlığı (RF ≥ 5 sn belirgin, PIR hep 0), **tanık zayıf** (örnek az, sinyal zayıf, kalibrasyon
+yok/geçersiz ya da bağlantı yeni; bu durumda asla "hareket yok" denmez) ya da kanıt yok.
+Uyuşmazlık **teşhis değildir**: tek uyuşmazlık bilgi kaydı, aynı türden 10 dk'da ≥ 3 uyuşmazlık
+uyarı (orta: "olası hayalet hareket" / "olası PIR körleme"), uyuşmazlık + 120 sn içinde ağda yeni
+cihaz + mesai dışı/gece modu kritik "fiziksel sızma şüphesi". Tanık **alarmı bastırmaz**: hareket
+ve fiziksel sızma olayları yine oluşur, yalnızca güven etiketi alır. Hareket sırasında (PIR son
+4 sn) kalibrasyon referansı güncellenmez. Eski firmware RF yayınlamaz: kurallar kapalı, panel
+"Tanık yok" gösterir.
+
+**Sınırlılık — kapsama farkı:** PIR merceğinin konisini, RF kart–erişim noktası yayılım yollarını
+görür; ikisi aynı alanı kapsamaz ve saldırı olmayan uyuşmazlıklar doğar. Tırmanma eşiği bunun
+için vardır. Ayrıntı ve eşik gerekçeleri: SOZLESMELER §4.4; ölçümler: `results/tanik_olcum.md`.
+
+**Neden yeni donanım yok:** CSI ESP32-S2'nin hazır Arduino kütüphanelerinde açık
+(`CONFIG_ESP32_WIFI_CSI_ENABLED`); platform değişmedi. Adım 0 denemesi: `results/tanik_csi_deneme.txt`.
+
+**Demo güvenliği:** gerçek kartta hayalet hareket için lazer kullanılmaz; hayalet senaryosu
+`scripts/senaryo.py hayalet <dugum>` ile **simüle** edilir (sahte düğümde, PIR ve RF mesajları
+betikten; uyarı düzeyine ulaşmak için 3 kez tekrarlanır, çıktı "SİMÜLASYON" etiketlidir). Gerçek kartta ölçüm için zararsız vekil: PIR önüne kısa süre ılık bir nesne.
 
 ## 5. Doğrulama
 
@@ -249,7 +290,9 @@ Git'e girmeyenler: `guvenlik/`, `backend/.env`, `firmware/include/gizli.h`, `ca_
 | Risk | Etki | Olası önlem |
 |---|---|---|
 | Karta fiziksel erişimle flash'tan Wi-Fi ve `dugum1` parolası okunabilir | ACL sayesinde etki tek düğümle sınırlı; Wi-Fi parolası açığa çıkar | Flash şifreleme + Secure Boot |
-| Ele geçirilen düğüm kendi adına sahte ölçüm yollayabilir | O bölgede yanlış/eksik alarm | **Kısmen azaltıldı (14.12.2026, §4.4):** yalnızca MQTT parolasını bilen saldırgan artık imzasız/yanlış imzalı veri ya da yakalanmış mesajın tekrarını gönderemez (red + T0856/T0830 olayı); fiziksel olarak olanaksız değerler "şüpheli veri" olur. **Kalan:** kartı fiziksel olarak ele geçirip flash'tan imza anahtarını da okuyan saldırgan, fiziksel olarak *makul* sahte değerler (ör. sürekli temiz hava ≈ 180) imzalayıp gönderebilir; bu tespit edilemez. Önlem: flash şifreleme + Secure Boot (anahtar okunamaz), aynı odada ikinci bağımsız sensörle çapraz kontrol |
+| Ele geçirilen düğüm kendi adına sahte ölçüm yollayabilir | O bölgede yanlış/eksik alarm | **Kısmen azaltıldı (14.12.2026, §4.4):** yalnızca MQTT parolasını bilen saldırgan artık imzasız/yanlış imzalı veri ya da yakalanmış mesajın tekrarını gönderemez (red + T0856/T0830 olayı); fiziksel olarak olanaksız değerler "şüpheli veri" olur. **Kalan:** kartı fiziksel olarak ele geçirip flash'tan imza anahtarını da okuyan saldırgan, fiziksel olarak *makul* sahte değerler (ör. sürekli temiz hava ≈ 180) imzalayıp gönderebilir; bu tespit edilemez. Önlem: flash şifreleme + Secure Boot (anahtar okunamaz), aynı odada farklı fiziksel prensiple çalışan ikinci sensörle (ayrı kartta) çapraz kontrol |
+| **Ağ Tanığının kendisi hedef alınabilir** (19.12.2026, §4.5) | Wi-Fi algılamayı yanıltma (CSI'ye sahte desen enjekte eden verici, yansıtıcı yüzeyle kanal oynatma), erişim noktasını hareket ettirme ya da kanalı karıştırma; tanık sahte "hareket" ya da sahte "sessizlik" üretebilir | İki tanığı aynı anda kandırmak tek sensörden zordur ama olanaksız değil; iki tanık aynı kartta olduğundan kartı ele geçiren ikisini birden etkiler. Kanal karıştırılırsa RF kesilir ya da örnek sayısı düşer → karar "kanıt yok" / "tanık zayıf" ("hareket yok" ya da uyuşmazlık denmez). Önlem: birden çok bağlantı/erişim noktası, sabit erişim noktası, uzun vadede üçüncü, yine farklı prensipli tanık (kamera, mmWave) |
+| Ağ Tanığı tek oda, tek kart, telefon erişim noktasıyla ölçüldü | Erişim noktası (telefon) hareket ederse RF de değişir: yanlış "doğrulandı" ya da körleme; farklı odada eşik değişebilir | Sabit erişim noktası; her kurulumda 30 sn kalibrasyon ("0" butonu 3 sn); eşikler `scripts/tanik_deneme.py` ölçümleriyle güncellenir |
 | Ağ nöbetçisi (`ag`) mesajları imzasız | `ag` parolası çalınırsa sahte ağ olayı | Nöbetçiye de imza; ACL ve alan doğrulaması şimdilik tek önlem |
 | Backend sayaç tablosu ≤ 1 sn gecikmeyle yazılır | Backend çökerse son ≤ 1 sn'lik mesajlar bir kez tekrar oynatılabilir (zaman damgası ±600 sn ile sınırlı) | Her mesajda yazmak (yazma yükü 2 katı) |
 | NTP yoksa kart sertifika tarihini denetlemeden bağlanır (CA ve ad yine denetlenir) | Süresi dolmuş sunucu anahtarı kullanılabilir | Saat olmadan bağlanmamak (NTP'siz ağda sistem durur) |

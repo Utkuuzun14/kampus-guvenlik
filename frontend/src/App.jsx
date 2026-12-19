@@ -29,11 +29,13 @@ import Kullanicilar from "./components/Kullanicilar";
 import CihazSagligi from "./components/CihazSagligi";
 import AgKarti from "./components/AgKarti";
 import SiberFiziksel from "./components/SiberFiziksel";
+import TanikKarti from "./components/TanikKarti";
 import useDugumler, { useDumanSerisi } from "./hooks/useDugumler";
 import { useMudahaleIstatistigi, olayGetir } from "./hooks/useOlayDurumu";
 import useCihazSagligi from "./hooks/useCihazSagligi";
 import useAg from "./hooks/useAg";
 import useButunluk from "./hooks/useButunluk";
+import useTanik, { tanikRozeti } from "./hooks/useTanik";
 import useGuvenlikModu from "./hooks/useGuvenlikModu";
 import useOturum from "./hooks/useOturum";
 import useSayfa from "./hooks/useSayfa";
@@ -84,6 +86,7 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
   const saglik = useCihazSagligi();
   const agDurumu = useAg();
   const butunluk = useButunluk();
+  const tanik = useTanik();
 
   // Detaydaki ilişkili olay bağlantısı: listede varsa oradan, yoksa API'den
   const iliskiliAc = async (id) => {
@@ -171,6 +174,7 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
         setBaglanti("canli");
         saglik.yenile();
         agDurumu.yenile();
+        tanik.yenile();
         mod.yenile(); // kopukken kaçan mod değişikliği
       };
 
@@ -190,6 +194,8 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
             saglik.uygula(mesaj.veri);
           } else if (mesaj.tip === "ag" && mesaj.veri) {
             agDurumu.uygula(mesaj.veri);
+          } else if (mesaj.tip === "tanik" && mesaj.veri) {
+            tanik.uygula(mesaj.veri);
           } else if (mesaj.tip === "mod" && mesaj.veri) {
             mod.uygula(mesaj.veri);
           }
@@ -295,10 +301,10 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
     .sort((a, b) => b.zaman - a.zaman || b.id - a.id);
   const bant = bantOlayi(acikAlarmlar);
 
-  // Dijital ikizde saldırı izi: son 5 dk'da çözülmemiş fiziksel sızma → hedef düğüm ve
+  // Dijital ikizde saldırı izi: son 5 dk'da çözülmemiş fiziksel sızma (ya da şüphesi) → hedef düğüm ve
   // ilişkili "yeni cihaz" olayındaki maskeli MAC (backend aa:bb:cc:xx:xx:xx biçiminde yazar)
   const sizmaAktif = pencereIcinde(kaynak, simdiSn, TEHDIT_PENCERE_SN)
-    .find((o) => o.sensor === FIZIKSEL_SIZMA && tehditteMi(o));
+    .find((o) => (o.sensor === FIZIKSEL_SIZMA || o.sensor === "sizma_supheli") && tehditteMi(o));
   const macBul = (o) => String(o?.mesaj ?? "").match(/MAC ([0-9a-fx?]{2}(?::[0-9a-fx?]{2}){5})/i)?.[1];
   const yabanci = sizmaAktif
     ? { mac: macBul(sizmaAktif) ?? macBul(siberOlaylar.find((o) => o.sensor === "yeni_cihaz"
@@ -405,12 +411,14 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
                       <Iskelet className="ikiz-iskelet" genislik="100%" yukseklik="auto" />
                     ) : <KampusIkizi aci={ikizAci} dugumler={dugumListesi} alarmdakiler={alarmdakiler}
                       esik={esik} yabanci={yabanci} saldiriHedefi={sizmaAktif?.dugum ?? null}
+                      taniklar={Object.fromEntries(tanik.liste.map((d) => [d.dugum, tanikRozeti(d)]))}
                       onSec={(id) => { setSeciliDugum(id); window.location.hash = "kampus"; }} />}
                   </div>
                 </article>
                 <CanliAkis olaylar={olaylar} konumlar={konumlar} onDetay={setSeciliOlay} yukleniyor={yukleniyor} />
               </section>
               <SiberSerit olaylar={siberOlaylar} konumlar={konumlar} ag={agDurumu.ag} simdiSn={simdiSn} />
+              <TanikKarti liste={tanik.liste} konumlar={konumlar} simdiSn={simdiSn} kompakt />
               <div className="sunum-gizle">
                 <VeriHatti durumlar={hatDurumlari} />
               </div>
@@ -434,6 +442,7 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
               <SiberFiziksel olaylar={siberOlaylar} butunluk={butunluk.liste} konumlar={konumlar}
                 admin={admin} simdi={simdi} onDetay={setSeciliOlay}
                 onButunlukYenile={butunluk.yenile} />
+              <TanikKarti liste={tanik.liste} konumlar={konumlar} simdiSn={simdiSn} />
               <AgKarti ag={agDurumu.ag} simdiSn={simdiSn} />
             </>
           )}

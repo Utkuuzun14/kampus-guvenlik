@@ -8,6 +8,9 @@ topic read kampus/guvenlik/+/duman
 topic read kampus/guvenlik/+/alev
 topic read kampus/guvenlik/+/durum
 topic read kampus/guvenlik/+/saglik
+# Ağ Tanıklığı (firmware 1.5.0): CSI hareket skoru; düğüm kendi rf konusuna
+# "pattern write kampus/guvenlik/%u/#" ile yazar
+topic read kampus/guvenlik/+/rf
 topic write kampus/guvenlik/+/alarm
 # Ağ nöbetçisi (scripts/ag_nobetcisi.py, hesap "ag"); ag/durum yukarıdaki +/durum ile
 topic read kampus/guvenlik/ag/olay
