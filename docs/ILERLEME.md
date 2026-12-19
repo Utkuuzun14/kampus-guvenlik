@@ -121,7 +121,8 @@ Davranış, backend ve mevcut hook'lar değişmedi; CSP `script-src 'self'` koru
 - [ ] **Ağ Tanıklığı ölçümleri (19.12.2026):** `scripts/tanik_deneme.py` ile denemeler
       (deneme birimli; senaryo başına hedef 50: yuruyus, yavas, cam, bos, pir_disi_rf_yolu,
       rf_disi_pir_alani; önce kalibrasyon oturumu ve `--esikleri-sabitle`, sonra test oturumu;
-      60 dk boş oda izleme) → `results/tanik_olcum.md`; sonuçla rapor Tablo X.9'u güncellemek;
+      60 dk boş oda izleme; boş oda gerekir, zaman darsa rehberdeki kısaltılmış plan ~1,5 saat;
+      19.12'de PIR tutma süresi ve telefon yeri düzeltildi) → `results/tanik_olcum.md`; sonuçla rapor Tablo X.9'u güncellemek;
       hoca onayından sonra `ag-tanikligi` dalını main'e birleştirmek. Rehber:
       `docs/TANIK_OLCUM_REHBERI.md`.
 

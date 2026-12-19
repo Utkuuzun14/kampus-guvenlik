@@ -313,6 +313,15 @@ raporlanır.
 | Gecikme: CSI → skor / skor → sunucu / toplam (medyan, P95, maks) | *ölçüm bekleniyor* |
 | Sentetik hayalet (yazılım doğrulaması) | *ölçüm bekleniyor* |
 
+**Kurulum gözlemleri (19.12.2026, ölçüm değildir).** İlk gerçek kart denemeleri RF tanığının
+kuruluma duyarlı olduğunu gösterdi. Yürüme yolu kart ile erişim noktası arasındaki hattı
+kesmediğinde yürüyüş skoru boş odadan ayırt edilemedi (medyan 0,65'e karşı 0,64); yol hattı dik
+kestiğinde geçişlerde skor 0,79–0,88'e çıktı, boşta ~0,59'da kaldı. Odada hareketsiz oturulan
+kalibrasyonlarda eşik 0,90–0,93, oda boşken 0,82 oldu: nefes ve küçük kıpırtı CSI'yi
+oynatmaktadır. PIR'ın tutma süresi uzunken kalibrasyon kendini "geçersiz" saydı (kalibrasyonu
+PIR'ın hareket gördüğü pencerelerden koruyan kural beklendiği gibi çalıştı) ve denemelerde
+0 → 1 kenarı oluşmadı. Bu yüzden ölçüm rehberine dört kurulum kuralı eklendi.
+
 Maliyet: firmware 1.5.0 RAM %26,3, flash %69,3 (derleme çıktısı); CSI işleme ana döngüde
 saniyede bir yapılır, geri çağırma yalnızca 128 baytlık kopya yapar. Kart saniyede bir ek imzalı
 mesaj gönderir; imza sayacının kalıcı belleğe yazılma aralığı bu yüzden ~16 dakikadan ~8 dakikaya
@@ -419,6 +428,10 @@ altındadır.
   yeri değişirse skor değişir. Farklı fiziksel prensiple çalışan iki tanığı aynı anda kandırmak
   daha zordur ama olanaksız değildir; iki tanık aynı kartta olduğundan kartı ele geçiren ikisini
   birden etkiler. Ölçümler tek oda, tek kart ve telefon erişim noktasıyla yapılmıştır.
+- **RF tanığı kuruluma duyarlıdır.** Erişim noktasının yeri, yürüme yolunun hattı kesip
+  kesmediği ve kalibrasyonda odanın boş olması sonucu belirgin biçimde değiştirir. Kart ya da
+  erişim noktası yer değiştirince yeniden kalibrasyon gerekir; sabit bir erişim noktası (telefon
+  yerine kablolu AP) bu duyarlılığı azaltır.
 - **PIR ve RF kapsaması aynı değildir.** Kapsama farkı saldırı olmayan uyuşmazlıklar üretir;
   tırmanma eşiği bunu sınırlar ama ortadan kaldırmaz. Uyuşmazlık tek başına teşhis değildir.
 - **802.11bf uygulanmamıştır.** Çalışma, standartlaşan WLAN sensing yaklaşımını sıradan bir

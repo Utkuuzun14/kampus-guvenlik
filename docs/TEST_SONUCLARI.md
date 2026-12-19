@@ -56,6 +56,16 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
 | T33 | İmzalı tanık kalitesi — 19 Aralık 2026 | `gecerli_ornek`/`beklenen_ornek`/`rssi_medyan`/`kalibrasyon_id`/`yontem`; değiştirilmiş kalite alanı, eksik alan, az örnek, zayıf sinyal, bilinmeyen yöntem | kalite alanı değişirse imza reddi; geçersiz örnek nedeniyle işaretlenir ve karar `tanik_zayif`; `/api/tanik` kalite özeti | 16/16 kontrol | BAŞARILI |
 
 ## Notlar
+- **19 Aralık 2026, 17:24–18:30 — kurulum gözlemleri (ölçüm değil):** ikinci 5 yürüyüş denemesinin
+  hepsi "kanıt yok" çıktı. Nedenler kurulumdaydı, yazılımda değil: (1) HC-SR501'in tutma süresi
+  uzundu, PIR denemeler arasında ve oda boşken de HIGH kalıyordu; kalibrasyon 9 "geçersiz" oldu
+  (120 sn'de 12 temiz pencere, 109'u PIR yüzünden atlandı). Kart burada doğru davrandı. Tx ve Sx
+  vidaları saat yönünün tersine çevrildikten sonra PIR açılıştaki ~30 sn'lik ısınmanın ardından
+  LOW'a düştü ve boş odada 85 sn tetiklenmedi. (2) Yürüme yolu kart–telefon hattını kesmiyordu
+  (deneme medyanı 0,65, ön kayıt 0,64). Telefon yol hattı dik kesecek biçimde konunca geçişlerde
+  skor 0,79–0,88'e, boşta ~0,59'a indi. (3) Odada oturarak yapılan kalibrasyonlarda eşik 0,90–0,93,
+  odadan çıkılarak yapılanda 0,82 çıktı. Bu kurallar `docs/TANIK_OLCUM_REHBERI.md` başına eklendi;
+  denemeler `results/tanik_arsiv/20261219-1727_kurulum/` altında.
 - **19 Aralık 2026, 17:10–17:40 — ilk gerçek kart denemelerinde bulunan iki kusur:** (1) RF
   uyuşmazlığının "belirgin" koşulu `skor ≥ 1,3 × eşik`, skor 0–1 aralığında olduğu için eşik > 0,77
   iken hiç sağlanamıyordu (kalibrasyon eşiği 0,82 → sınır 1,07; körleme tespit edilemezdi).
