@@ -92,6 +92,10 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
   `tekrar_oynatma` ile reddediyordu: 18.12 17:31'de bir betik dugum1 adına saat tabanlı sayaçla
   yayın yapmıştı. Yönetici sayaç sıfırlamasıyla (`DELETE /api/butunluk/dugum1/sayac`) giderildi;
   sıfırlamadan önce kaydedilmiş LWT'nin tek reddi beklenen yan etkidir.
+- **20 Aralık 2026, ~15:10–15:35 — tam çalıştırma (T1–T37, dal `kalici-kalibrasyon`, firmware
+  1.5.1 kalıcı kalibrasyon):** 33/33 BAŞARILI (T27–T33: 11, 12, 9, 16, 7, 7, 18; yeni T34–T37: 12,
+  10, 5, 8 kontrol). Sahte üreteç kapalı; gerçek kart (henüz 1.5.0) bağlıydı, testler yalnızca
+  `test_dugum` ve `test_ag` adına yayın yaptı. Firmware 1.5.1 derlendi (uyarısız), karta yüklenmedi.
 - **20 Aralık 2026, 00:00–00:12 — tam çalıştırma (T1–T33, dal `ag-tanikligi`, sahte üreteç
   RF ve körleme demosu düzeltmeleri sonrası):** 29/29 BAŞARILI (T21 32/32, T24 24/24, T25 20/20,
   T26 8/8, T27–T33: 11, 12, 9, 16, 7, 7, 18 kontrol). Sahte üreteç kapalı; gerçek kart (1.5.0)
