@@ -65,6 +65,14 @@ tanık olarak bir hareket skoru üretir
   1.5.0'a dönünce `rfkal` kaydı yok sayılır, açılışta yine 30 sn kalibrasyon yapılır):
   `python ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s2 --port COM8 write_flash 0x10000 firmware/yedek/firmware-1.5.0.bin`
   (yalnızca uygulama bölümü yazılır, NVS ve imza sayacı korunur).
+- **Yükleme (20.12.2026'da 1.5.1 böyle yüklendi):** `pio run -t upload` önce 1200 bps sıfırlama
+  gönderir; bu S2'yi indirme modundan çıkarıp "Could not open COMx" hatası verdirir. Güvenilir yol:
+  kartı **"0" basılıyken RST'ye basarak** (ya da "0" basılıyken USB takarak) indirme moduna al
+  (COM7), sonra `python -m platformio run` ile derle ve
+  `python ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s2 --port COM7 --before no_reset --after hard_reset write_flash 0x10000 .pio/build/lolin_s2_mini/firmware.bin`.
+  Sondaki "reset the chip manually" uyarısı hata değildir; RST'ye bas. USB yazma sırasında
+  koparsa ("chip stopped responding") MQ-2'nin 5 V kablosunu çıkarıp yinele, bitince geri tak.
+  Yarım kalan yazma yalnızca uygulamayı bozar; indirme modu ve NVS sağlam kalır.
 
 ## Bağlantı şeması
 

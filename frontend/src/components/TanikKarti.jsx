@@ -148,7 +148,7 @@ export default function TanikKarti({ liste, konumlar, simdiSn, kompakt = false }
                   <span>RF {son ? son.skor.toFixed(2) : "–"}</span>
                   <span>eşik {son?.kalibrasyon === "tamam" ? son.esik.toFixed(2) : "–"}</span>
                   {kompakt && d.kalite?.durum === "zayif" && !d.kalite?.uyari && <span className="tanik-kalite-zayif">kalite zayıf</span>}
-                  {kompakt && d.kalibrasyon?.kaynak && <span className="soluk">kal {d.kalibrasyon.kaynak}</span>}
+                  {kompakt && rozet !== "yok" && d.kalibrasyon?.kaynak && <span className="soluk">kal {d.kalibrasyon.kaynak}</span>}
                 </div>
                 {d.kalite?.uyari && (
                   <div className="tanik-uyari" role="alert">
@@ -156,7 +156,7 @@ export default function TanikKarti({ liste, konumlar, simdiSn, kompakt = false }
                     {!kompakt && <span>: tanık zayıf sayılıyor, uyuşmazlık üretilmez. Kartın "0" butonuna 3 sn basarak yeniden kalibre edin.</span>}
                   </div>
                 )}
-                {!kompakt && <KalibrasyonSatiri kal={d.kalibrasyon} />}
+                {!kompakt && rozet !== "yok" && <KalibrasyonSatiri kal={d.kalibrasyon} />}
                 {!kompakt && <KaliteSatiri k={d.kalite} />}
                 {!kompakt && <span className="tanik-aciklama">{aciklama(d, rozet)}</span>}
               </li>

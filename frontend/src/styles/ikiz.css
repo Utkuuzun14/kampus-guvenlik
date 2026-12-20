@@ -28,6 +28,7 @@
   font: inherit; cursor: pointer; transition: border-color var(--sure-hizli) var(--egri);
 }
 .ikiz-dugum:hover { border-color: var(--vurgu); }
+.ikiz-dugum.secili { border-color: var(--vurgu); box-shadow: 0 0 0 2px color-mix(in srgb, var(--vurgu) 45%, transparent); }
 .ikiz-dugum.alarm { border-color: color-mix(in srgb, var(--kritik) 70%, transparent); box-shadow: var(--isima-kritik); }
 .ikiz-dugum-ad { font: 700 var(--yazi-13) var(--font-mono); }
 .ikiz-dugum-durum { font-size: var(--yazi-12); font-weight: 700; }

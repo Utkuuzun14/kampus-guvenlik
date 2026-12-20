@@ -10,16 +10,14 @@ import OzetKartlari from "./components/OzetKartlari";
 import KpiKartlari from "./components/KpiKartlari";
 import DagilimKarti from "./components/DagilimKarti";
 import { KpiSeridi } from "./components/KpiKart";
-import { kampusKartlari, siberKartlari, olayKartlari, cihazKartlari } from "./components/SayfaKpi";
+import { siberKartlari, olayKartlari, cihazKartlari } from "./components/SayfaKpi";
 import CanliAkis from "./components/CanliAkis";
 import SiberSerit from "./components/SiberSerit";
 import BaglantiSeridi from "./components/BaglantiSeridi";
 import { Iskelet } from "./components/Iskelet";
 import KampusIkizi from "./components/KampusIkizi";
 import VeriHatti from "./components/VeriHatti";
-import KampusHaritasi from "./components/KampusHaritasi";
-import DumanGostergesi from "./components/DumanGostergesi";
-import OlayAkisi from "./components/OlayAkisi";
+import BolgeDetayi from "./components/BolgeDetayi";
 import IsiHaritasi from "./components/IsiHaritasi";
 import SeviyeDagilimi from "./components/SeviyeDagilimi";
 import OlayTablosu from "./components/OlayTablosu";
@@ -337,26 +335,12 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
     siber: acikAlarmlar.filter((o) => SIBER_KATEGORI[o.sensor]).length,
   };
   const BASLIK = {
-    genel: "Komuta Merkezi", kampus: "Kampüs Haritası", siber: "Siber-Fiziksel",
+    genel: "Komuta Merkezi", kampus: "Bölge Detayı", siber: "Siber-Fiziksel",
     olaylar: "Olaylar", cihazlar: "Cihaz Sağlığı", analitik: "Analitik",
   };
 
-  const haritaSatiri = (
-    <section id="harita" className="harita-satiri">
-      <KampusHaritasi
-        dugumler={dugumListesi}
-        alarmdakiler={alarmdakiler}
-        secili={gosterilenDugum}
-        onSec={setSeciliDugum}
-        simdiSn={simdiSn}
-      />
-      <div className="sag-sutun">
-        <DumanGostergesi son={sonDuman?.deger ?? null} veri={dumanSon60} esik={esik} dugum={gosterilenDugum} />
-        <OlayAkisi olaylar={olaylar} konumlar={konumlar}
-          onGuncellendi={guncellemeUygula} onDetay={setSeciliOlay} />
-      </div>
-    </section>
-  );
+  const tanikRozetleri = Object.fromEntries(tanik.liste.map((d) => [d.dugum, tanikRozeti(d)]));
+
 
   return (
     <div className="kabuk">
@@ -411,7 +395,7 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
                       <Iskelet className="ikiz-iskelet" genislik="100%" yukseklik="auto" />
                     ) : <KampusIkizi aci={ikizAci} dugumler={dugumListesi} alarmdakiler={alarmdakiler}
                       esik={esik} yabanci={yabanci} saldiriHedefi={sizmaAktif?.dugum ?? null}
-                      taniklar={Object.fromEntries(tanik.liste.map((d) => [d.dugum, tanikRozeti(d)]))}
+                      taniklar={tanikRozetleri}
                       onSec={(id) => { setSeciliDugum(id); window.location.hash = "kampus"; }} />}
                   </div>
                 </article>
@@ -427,10 +411,13 @@ function Panel({ kullanici, onCikis, sunum, onSunum }) {
 
           {sayfa === "kampus" && (
             <>
-              <KpiSeridi etiket="Kampüs göstergeleri" yukleniyor={yukleniyor} adet={4}
-                kartlar={kampusKartlari({ dugumOzet, alarmdakiler, gosterilenDugum, sonDuman, esik,
-                  olaylar: kaynak, simdiSn, cevrimiciGecmis })} />
-              {haritaSatiri}
+              <BolgeDetayi dugumler={dugumListesi.filter((d) => haritadaMi(d.id))}
+                secili={gosterilenDugum} onSec={setSeciliDugum} alarmdakiler={alarmdakiler}
+                esik={esik} dumanSon60={dumanSon60} saglik={saglik} butunluk={butunluk.liste}
+                taniklar={tanik.liste} olaylar={siberOlaylar} acikAlarmlar={acikAlarmlar}
+                limitDolu={analitik.length >= ANALITIK_LIMIT}
+                gece={["gece", "mesai_disi"].includes(mod.bilgi?.etkin_mod)} simdiSn={simdiSn}
+                onGuncellendi={guncellemeUygula} onDetay={setSeciliOlay} />
             </>
           )}
 
