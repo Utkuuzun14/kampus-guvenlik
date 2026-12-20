@@ -49,6 +49,13 @@
 #define RF_KAL_PIR_SUSKU_MS 4000UL
 #define RF_KAL_EN_UZUN_SN   120      // bu sürede 30 temiz pencere toplanamazsa kalibrasyon "gecersiz"
 #define RF_KAL_TEKRAR_SN    60       // "gecersiz"den sonra kendiliğinden yeniden deneme
+// Kalıcı kalibrasyon (1.5.1): sonuç NVS'de "rfkal" alanına yazılır (imza sayacının "imza" alanından
+// ayrı). Açılışta kayıt varsa kalibrasyon yapılmaz; kayıtlı eşiğin bu ortama uyduğu denetlenir.
+#define RF_KAYIT_SURUM      1        // pencere/skor algoritması değişirse artır: eski kayıt geçersiz olur
+#define RF_ISINMA_SN        10       // açılışta uyum denetimine alınmayan ilk geçerli pencere
+#define RF_UYUM_SAKIN       10       // ardışık bu kadar sakin pencere (skor < eşik) → kayıt "uygun"
+#define RF_UYUM_SN          60       // son bu kadar PIR'sız geçerli pencerenin ...
+#define RF_UYUM_UST_ORAN    0.75f    // ... en az bu kesri eşik üstündeyse → "uymuyor" (gerekçe: rf_tanik.cpp)
 
 // --- Teşhis modu ---
 // 1: Wi-Fi/MQTT'ye bağlanmaz; her 500 ms GPIO 1–14 dijital ve GPIO 1–10 analog
