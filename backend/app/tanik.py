@@ -17,6 +17,12 @@ Sürekli durum:
                    (bir tur önceden itibaren) hep 0
 Düğüm son SAKLA_SN (120 sn) içinde hiç RF yayınlamadıysa (eski firmware) kurallar sessizce kapalı.
 
+Kalıcı kalibrasyon (firmware 1.5.1): rf mesajı kal_kaynak ("kayitli" | "yeni"), kal_zaman ve
+kal_uyum ("denetleniyor" | "uygun" | "uymuyor") taşır. Kayıtlı (NVS'den okunmuş) kalibrasyon bu
+ortamda "uygun" bulunana kadar örnekler geçersizdir (tanık zayıf): eşik doğrulanmadan ne hareket
+doğrulanır ne "hareket yok" denir, yani sahte uyuşmazlık çıkmaz. "uymuyor" iken panel
+"kalibrasyon ortama uymuyor olabilir" uyarısı gösterir. 1.5.0 bu alanları göndermez (eskisi gibi).
+
 Tırmanma (tirmanma): tek uyuşmazlık → bilgi kaydı; aynı türden TEKRAR_PENCERE içinde
 TEKRAR_ESIK ve fazlası → uyarı (hayalet_hareket / sensor_korleme); uyuşmazlık + ağda yeni cihaz
 + mesai dışı/gece → kritik sizma_supheli (kurallar.suphe_bildir, mqtt_dinleyici).
@@ -35,6 +41,9 @@ from app import config
 
 KALIBRASYON = ("suruyor", "tamam", "yok", "gecersiz")
 YONTEMLER = ("csi",)    # bilinen ölçüm yöntemleri; başka yöntem geçersiz örnek
+KAYNAKLAR = ("kayitli", "yeni")                    # kal_kaynak (1.5.1)
+UYUMLAR = ("denetleniyor", "uygun", "uymuyor")     # kal_uyum (1.5.1)
+UYUMSUZ_UYARI = "kalibrasyon ortama uymuyor olabilir"
 SAKLA_SN = 120          # bellekte tutulan RF/PIR geçmişi
 SERI_SN = 60            # panele dönen seri
 KARAR_GOSTER_SN = 60    # son karar panelde bu kadar "güncel" sayılır
@@ -115,9 +124,15 @@ def ayikla(veri, a=None):
         gecerli_n = beklenen = rssi = None
     if not (isinstance(kal_id, str) and 0 < len(kal_id) <= 24):
         kal_id = None
+    kaynak = veri.get("kal_kaynak") if veri.get("kal_kaynak") in KAYNAKLAR else None
+    uyum = veri.get("kal_uyum") if veri.get("kal_uyum") in UYUMLAR else None
+    kal_zaman = veri.get("kal_zaman") if _tam(veri.get("kal_zaman"), 1, 2 ** 32 - 1) else None
     neden = None
     if kal != "tamam":
         neden = f"kalibrasyon {kal}"
+    elif kaynak == "kayitli" and uyum != "uygun":
+        # Kayıtlı eşik bu ortamda doğrulanmadı: örnek ne hareket ne "hareket yok" kanıtı
+        neden = UYUMSUZ_UYARI if uyum == "uymuyor" else "kayıtlı kalibrasyon denetleniyor"
     elif yontem not in YONTEMLER:
         neden = f"bilinmeyen yöntem ({str(yontem)[:12]})"
     elif not kalite_var:
@@ -133,7 +148,8 @@ def ayikla(veri, a=None):
             "hareket": 1 if (hareket == 1 and gecerli) else 0,
             "kal": kal, "yontem": (yontem or "?")[:12], "paket": paket,
             "gecerli_ornek": gecerli_n, "beklenen_ornek": beklenen, "rssi": rssi,
-            "kal_id": kal_id, "gecerli": gecerli, "neden": neden}
+            "kal_id": kal_id, "kal_kaynak": kaynak, "kal_zaman": kal_zaman, "kal_uyum": uyum,
+            "gecerli": gecerli, "neden": neden}
 
 
 # ---------------- Saf adımlar ----------------
@@ -374,7 +390,18 @@ def _kalite(durum, simdi, a):
     return {"durum": "iyi" if neden is None else "zayif", "neden": neden,
             "gecerli_oran": round(gecerli / 10, 2),
             "gecerli_ornek": k["gecerli_ornek"], "beklenen_ornek": k["beklenen_ornek"],
-            "rssi": k["rssi"], "kalibrasyon_id": k["kal_id"], "yontem": k["yontem"]}
+            "rssi": k["rssi"], "kalibrasyon_id": k["kal_id"], "yontem": k["yontem"],
+            "uyari": UYUMSUZ_UYARI if td != "yok" and k.get("kal_uyum") == "uymuyor" else None}
+
+
+def _kalibrasyon(son):
+    """Panel: son örneğin kalibrasyon bilgisi (kaynak, tarih, uyum). 1.5.0'da kaynak None."""
+    if son is None:
+        return None
+    k = son[1]
+    return {"durum": k["kal"], "id": k["kal_id"], "kaynak": k.get("kal_kaynak"),
+            "zaman": k.get("kal_zaman"), "uyum": k.get("kal_uyum"),
+            "uyumsuz": k.get("kal_uyum") == "uymuyor"}
 
 
 def ozet(dugum, seri=True):
@@ -392,6 +419,7 @@ def ozet(dugum, seri=True):
             "karar": karar[0] if karar and simdi - karar[1] <= KARAR_GOSTER_SN else None,
             "karar_zaman": karar[1] if karar else None,
             "kalite": _kalite(durum, simdi, a),
+            "kalibrasyon": _kalibrasyon(son),
             "uyusmazlik_10dk": {t: sum(1 for x in q if simdi - x <= a["tekrar_pencere"])
                                 for t, q in durum["uyusmazlik"].items()},
             "son": None if son is None else {

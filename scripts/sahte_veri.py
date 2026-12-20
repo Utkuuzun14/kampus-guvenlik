@@ -66,6 +66,7 @@ def rf_kal_id(dugum):
     """Kalibrasyon kimliği (firmware: açılış öneki + kalibrasyon no). str.format negatif indeksi
     desteklemediği için ("{dugum[-1]}" → TypeError) düz fonksiyon."""
     return f"5a{dugum[-1]}0-1"
+RF_KAL_ZAMAN = int(time.time()) + RF_KALIBRASYON_SN   # sahte kalibrasyonun bittiği an (yaklaşık)
 RF_HAREKET_SURE = 6.0   # PIR hareketinden sonra RF'nin hareket göstermeye devam ettiği süre
 
 # Düğüm profilleri. p_hareket: her 3 sn'lik turda hareket=1 olasılığı.
@@ -166,7 +167,7 @@ def olcum_yayinla(client, dugum, sensor, deger):
 
 
 def rf_yayinla(client, dugum, skor, hareket, kalibrasyon="tamam", esik=RF_ESIK, kal_kalan=None):
-    """Ağ Tanıklığı mesajı (firmware 1.5.0 .../rf biçimi, docs/SOZLESMELER.md §3.2)."""
+    """Ağ Tanıklığı mesajı (firmware 1.5.1 .../rf biçimi, docs/SOZLESMELER.md §3.2)."""
     mesaj = {"dugum": dugum, "skor": round(skor, 3),
              "esik": esik if kalibrasyon == "tamam" else 0.0,
              "hareket": 1 if (hareket and kalibrasyon == "tamam") else 0,
@@ -174,6 +175,10 @@ def rf_yayinla(client, dugum, skor, hareket, kalibrasyon="tamam", esik=RF_ESIK, 
     if kal_kalan is not None:
         mesaj["kal_kalan"] = kal_kalan
     paket = random.randint(47, 52)
+    # 1.5.1: sahte düğüm her açılışta kendisi kalibre olur (kaynak "yeni"); kal_zaman = başlangıç
+    tamam = kalibrasyon == "tamam"
+    mesaj.update({"kal_kaynak": "yeni", "kal_zaman": RF_KAL_ZAMAN if tamam else 0,
+                  "kal_uyum": "uygun" if tamam else "yok"})
     mesaj.update({"kalibrasyon_id": rf_kal_id(dugum), "yontem": "csi",
                   "paket": paket, "gecerli_ornek": paket - random.randint(0, 2),
                   "beklenen_ornek": 50, "rssi_medyan": random.randint(-62, -50),

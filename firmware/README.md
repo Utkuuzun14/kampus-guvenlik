@@ -19,7 +19,7 @@ biçimde yayınlar (`docs/SOZLESMELER.md` §2–§3); backend ve panel değişme
 | İmza (1.4.0) | `HMAC-SHA256(düğüm anahtarı, konu + "
 " + gövde)`; gövde = `"imza"` alanından önceki JSON (sayaç ve zaman içinde). LWT dahil her yayın imzalı (`docs/SOZLESMELER.md` §3.1) |
 | Sayaç | her yayında +1, NVS'de saklanan üst sınırla yeniden başlatmada geri gitmez; flash'a 1000 yayında bir yazılır (1.4.0: ~16 dk; 1.5.0'da RF ile ~8 dk) |
-| Ağ Tanıklığı (1.5.0) | `.../rf` her 1 sn: `{"dugum","skor","esik","hareket","kalibrasyon","yontem":"csi","paket","zaman","sayac","imza"}` (`docs/SOZLESMELER.md` §3.2, §4.4) |
+| Ağ Tanıklığı (1.5.0) | `.../rf` her 1 sn: `{"dugum","skor","esik","hareket","kalibrasyon","kalibrasyon_id","kal_kaynak","kal_zaman","kal_uyum","yontem":"csi","paket",...,"zaman","sayac","imza"}` (`kal_*` 1.5.1; `docs/SOZLESMELER.md` §3.2, §4.4) |
 | Yayın kuralı | her 3 sn'de bir tur, sıra: duman → hareket → alev; QoS 1, retain yok |
 | Online | her bağlanışta `.../durum` ← `{"dugum":"dugum1","durum":"online","zaman":<epoch>,"lwt":<LWT sayacı>,...}` (QoS 1) |
 | LWT | `.../durum` ← `{"dugum":"dugum1","durum":"offline","zaman":0,"sayac":<L>,"imza":...}` (QoS 1, retain yok); her bağlanışta yeni sayaçla imzalanır |
@@ -47,12 +47,23 @@ tanık olarak bir hareket skoru üretir
 - Wi-Fi'ye bağlanınca ağ geçidine 50 Hz ping başlar (~50 CSI paketi/sn); skor her 1 sn imzalı
   `.../rf` ile yayınlanır. Seri çıktıda ayrı satır yoktur; 3 sn'lik PIR satırına
   `RF skor/eşik/hareket/kalibrasyon/paket` eklenir.
-- **Kalibrasyon:** açılışta ilk bağlantıda 30 sn. Bu sürede **oda boş, erişim noktası (telefon)
-  yerinde** olmalı. Yeniden kalibrasyon: kartın **"0" butonunu 3 sn basılı tut** (seri çıktı ve
-  durum mesajı gösterir). Bağlantı kopup gelince eşik korunur.
+- **Kalibrasyon (1.5.1: kalıcı):** sonuç (eşik, sabit oda ham medyanı/MAD'ı, ham eşik,
+  `kalibrasyon_id`, zaman damgası) NVS'nin `rfkal` alanına kaydedilir; imza sayacının `imza`
+  alanına dokunulmaz.
+  - Açılışta **kayıt varsa kalibrasyon yapılmaz** (`kal_kaynak: "kayitli"`): ilk 10 geçerli
+    pencere ısınma, sonra **uyum denetimi**: 10 ardışık sakin pencere → `kal_uyum: "uygun"`;
+    son 60 PIR'sız pencerenin %75'i eşik üstünde → `"uymuyor"` (kayıtlı eşik bu ortamın taban
+    gürültüsünün altında kalmış). `"denetleniyor"` ve `"uymuyor"` iken backend tanığı **zayıf**
+    sayar, sahte uyuşmazlık üretmez; panel "kalibrasyon ortama uymuyor olabilir" der.
+  - **Kayıt yoksa** (ilk yükleme ya da kayıt sürümü eski) 1.5.0 gibi ilk bağlantıda 30 sn
+    kalibrasyon yapılır ve kaydedilir (`"yeni"`). Bu sürede **kart-telefon hattında ve PIR
+    alanında hareket olmamalı**, telefon yerinde olmalı.
+  - Yeniden kalibrasyon: kartın **"0" butonunu 3 sn basılı tut** → 30 sn kalibrasyon, bitince
+    kaydın üzerine yazılır. Bağlantı kopup gelince eşik korunur.
 - Eski firmware (1.4.0) `rf` yayınlamaz; backend o düğümde tanık kurallarını kapatır.
-- Geri dönüş: yüklemeden önce alınan yedek `firmware/yedek/firmware-1.4.0.bin` (gitignore):
-  `python ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s2 --port COM8 write_flash 0x10000 firmware/yedek/firmware-1.4.0.bin`
+- Geri dönüş: yüklemeden önce alınan yedek `firmware/yedek/firmware-1.5.0.bin` ya da `-1.4.0.bin` (gitignore;
+  1.5.0'a dönünce `rfkal` kaydı yok sayılır, açılışta yine 30 sn kalibrasyon yapılır):
+  `python ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s2 --port COM8 write_flash 0x10000 firmware/yedek/firmware-1.5.0.bin`
   (yalnızca uygulama bölümü yazılır, NVS ve imza sayacı korunur).
 
 ## Bağlantı şeması

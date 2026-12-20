@@ -56,6 +56,12 @@ function aciklama(d, rozet) {
       : "Bu düğüm RF yayınlamıyor (firmware 1.5.0 öncesi): tanık kuralları kapalı";
   }
   if (rozet === "kalibrasyon") return "Oda kalibrasyonu sürüyor (30 sn hareketsiz)";
+  if ((rozet === "tanik_zayif" || rozet === "zayif") && d.kalite?.uyari) {
+    return "Karar verilmiyor: kayıtlı eşik bu ortamda doğrulanamadı, \"hareket yok\" sonucu da çıkarılmaz";
+  }
+  if ((rozet === "tanik_zayif" || rozet === "zayif") && d.kalibrasyon?.uyum === "denetleniyor") {
+    return "Kayıtlı kalibrasyon bu ortamda denetleniyor (hatta ~10 sn hareketsizlik yeter): o zamana kadar karar verilmiyor";
+  }
   if (rozet === "tanik_zayif" || rozet === "zayif") {
     return `RF ölçüm kalitesi yetersiz${d.kalite?.neden ? ` (${d.kalite.neden})` : ""}: karar verilmiyor, "hareket yok" sonucu çıkarılmaz`;
   }
@@ -79,7 +85,33 @@ function KaliteSatiri({ k }) {
       {k.rssi != null && <span className="mono">{k.rssi} dBm</span>}
       {k.kalibrasyon_id && <span className="mono soluk">kal {k.kalibrasyon_id}</span>}
       {k.yontem && <span className="mono soluk">{k.yontem}</span>}
-      {k.neden && <span className="tanik-kalite-neden">{k.neden}</span>}
+      {k.neden && k.neden !== k.uyari && <span className="tanik-kalite-neden">{k.neden}</span>}
+    </div>
+  );
+}
+
+// Kalıcı kalibrasyon (firmware 1.5.1): kaynak (kayıtlı / yeni), kalibrasyon tarihi, ortama uyum.
+// Kayıtlı kalibrasyon "uygun" bulunana kadar backend tanığı zayıf sayar.
+const UYUM_AD = { denetleniyor: "uyum denetleniyor", uygun: "ortama uygun", uymuyor: "ortama uymuyor" };
+
+function kalTarih(z) {
+  if (!z) return "tarih yok";
+  return new Date(z * 1000).toLocaleString("tr-TR", {
+    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+}
+
+function KalibrasyonSatiri({ kal }) {
+  if (!kal || kal.durum !== "tamam") return null;
+  if (!kal.kaynak) {
+    return <div className="tanik-kalibrasyon soluk">Kalibrasyon: açılışta yapıldı (firmware 1.5.0, kaydedilmez)</div>;
+  }
+  return (
+    <div className={`tanik-kalibrasyon uyum-${kal.uyum ?? "yok"}`}
+      title="Kalibrasyon kaynağı: kayıtlı = kartın hafızasından (NVS) okundu, yeni = bu açılışta ölçüldü">
+      <span className="tanik-kalibrasyon-baslik">Kalibrasyon: {kal.kaynak === "kayitli" ? "kayıtlı" : "yeni"}</span>
+      <span className="mono">{kalTarih(kal.zaman)}</span>
+      {kal.uyum && <span className="tanik-kalibrasyon-uyum">{UYUM_AD[kal.uyum] ?? kal.uyum}</span>}
     </div>
   );
 }
@@ -115,8 +147,16 @@ export default function TanikKarti({ liste, konumlar, simdiSn, kompakt = false }
                   <span>PIR {d.pir ? "1" : "0"}</span>
                   <span>RF {son ? son.skor.toFixed(2) : "–"}</span>
                   <span>eşik {son?.kalibrasyon === "tamam" ? son.esik.toFixed(2) : "–"}</span>
-                  {kompakt && d.kalite?.durum === "zayif" && <span className="tanik-kalite-zayif">kalite zayıf</span>}
+                  {kompakt && d.kalite?.durum === "zayif" && !d.kalite?.uyari && <span className="tanik-kalite-zayif">kalite zayıf</span>}
+                  {kompakt && d.kalibrasyon?.kaynak && <span className="soluk">kal {d.kalibrasyon.kaynak}</span>}
                 </div>
+                {d.kalite?.uyari && (
+                  <div className="tanik-uyari" role="alert">
+                    ⚠ {d.kalite.uyari.charAt(0).toLocaleUpperCase("tr-TR") + d.kalite.uyari.slice(1)}
+                    {!kompakt && <span>: tanık zayıf sayılıyor, uyuşmazlık üretilmez. Kartın "0" butonuna 3 sn basarak yeniden kalibre edin.</span>}
+                  </div>
+                )}
+                {!kompakt && <KalibrasyonSatiri kal={d.kalibrasyon} />}
                 {!kompakt && <KaliteSatiri k={d.kalite} />}
                 {!kompakt && <span className="tanik-aciklama">{aciklama(d, rozet)}</span>}
               </li>
