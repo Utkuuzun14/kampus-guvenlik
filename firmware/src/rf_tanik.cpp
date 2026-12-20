@@ -20,6 +20,30 @@
  *    kirlettiği az sayıda pencereye karşı da gürbüzdür. RF_KAL_EN_UZUN_SN içinde yeterli temiz
  *    pencere toplanamazsa kalibrasyon "gecersiz" olur (hareket=0, RF_KAL_TEKRAR_SN sonra yeniden).
  *    Kalibrasyon bitince eşik sabittir; çalışma sırasında uyarlamalı güncelleme yapılmaz.
+ *
+ * Kalıcı kalibrasyon (1.5.1):
+ *  - Kalibrasyon bitince eşik, sabit oda ham medyanı/MAD'ı, ham eşik, kalibrasyon kimliği ve zaman
+ *    damgası NVS'nin "rfkal" alanına tek kayıt olarak yazılır (imza sayacının "imza" alanına
+ *    dokunulmaz). Açılışta geçerli kayıt varsa kalibrasyon YAPILMAZ, kayıtlı eşik kullanılır
+ *    (kaynak "kayitli"); kayıt yoksa ya da bozuksa 1.5.0 gibi 30 sn kalibrasyon yapılıp kaydedilir
+ *    (kaynak "yeni"). "0" butonu 3 sn → yeni kalibrasyon, bitince kaydın üzerine yazılır.
+ *  - Uyum denetimi (yalnız kayıtlı kalibrasyonda): ilk RF_ISINMA_SN geçerli pencere atlanır, PIR'ın
+ *    son RF_KAL_PIR_SUSKU_MS içinde HIGH olduğu pencereler değerlendirilmez (gerçek hareket).
+ *      "uygun"   : RF_UYUM_SAKIN (10) ardışık pencere skor < eşik. Kayıtlı eşik bu ortamın sakin
+ *                  taban gürültüsünün üstünde demektir.
+ *      "uymuyor" : son RF_UYUM_SN (60) PIR'sız pencerenin en az %75'i eşik üstünde. Gerekçe: eşik,
+ *                  kalibrasyon ortamında medyan + 4 × gürbüz σ (1,4826·MAD) idi; sakin ve uyan bir
+ *                  ortamda tek pencerenin eşiği aşması nadirdir (normal
+ *                  dağılımda ~%0,003; CSI'nin kalın kuyruklarıyla da birkaç yüzdeyi geçmemeli).
+ *                  60 sn'nin 45'inde aşılması, 60 sn'lik medyanın kayıtlı tabanın 4 σ'dan çok
+ *                  üstüne çıktığı, yani taban gürültüsünün değiştiği anlamına gelir (başka oda,
+ *                  telefon/kart yeri değişti, metal yüzey). PIR'ın görmediği gerçek hareket bu
+ *                  kadar sürekli olamaz; olursa da yanlış uyarı yalnızca "tanık zayıf" demektir.
+ *      Arada kalan durum (eşik üstü %75'ten az ama 10 ardışık sakin pencere yok) "denetleniyor"
+ *      kalır. "denetleniyor" ve "uymuyor" iken backend örnekleri geçersiz sayar (tanık zayıf):
+ *      kayıtlı eşik bu ortamda doğrulanmadan ne "hareket var" ne "hareket yok" kanıtı üretilir,
+ *      yani sahte uyuşmazlık çıkmaz. "uymuyor" iken hareket=0 yayınlanır; sonra 10 ardışık sakin
+ *      pencere görülürse (ortam sakinleşti) "uygun"a döner. Kalıcı çözüm: "0" 3 sn.
  */
 #include "rf_tanik.h"
 
@@ -28,6 +52,8 @@
 #include <ping/ping_sock.h>
 #include <math.h>
 #include <esp_timer.h>
+#include <Preferences.h>
+#include <time.h>
 
 #include "pinler.h"
 
@@ -35,6 +61,23 @@
 #define CSI_BAYT 128          // LLTF
 #define ALT_TASIYICI 51
 #define EN_AZ_PAKET 10        // daha azsa pencere geçersiz (skor güncellenmez)
+#define NVS_ALAN "rfkal"      // imza sayacının "imza" alanından ayrı
+#define NVS_ANAHTAR "kal"
+#define SAAT_GECERLI 1700000000UL
+
+// NVS kaydı (1.5.1). Alan sırası/boyutu değişirse RF_KAYIT_SURUM artırılmalı.
+struct RfKayit {
+  uint32_t surum;
+  float olcek;          // RF_SKOR_OLCEK: farklıysa skorlar karşılaştırılamaz, kayıt geçersiz
+  float esik;           // skor eşiği (0–1)
+  float esikHam;
+  float medyan;         // sabit oda ham medyanı
+  float mad;
+  uint32_t zaman;       // epoch sn, saat yoksa 0
+  uint16_t pencere;     // kalibrasyondaki geçerli pencere
+  uint16_t atlanan;     // PIR yüzünden atlanan pencere
+  char kimlik[12];      // kalibrasyon_id
+};
 
 static portMUX_TYPE halkaKilit = portMUX_INITIALIZER_UNLOCKED;
 static int8_t halka[HALKA][CSI_BAYT];
@@ -62,8 +105,12 @@ static bool pirGoruldu = false;
 static int8_t kopya[HALKA][CSI_BAYT];
 static int8_t kopyaRssi[HALKA];
 static uint32_t enEskiMs = 0;
-static uint16_t acilisNo = 0;          // kalibrasyon kimliği öneki (açılışta rastgele)
-static char kalKimlik[16] = "";
+static char kalKimlik[12] = "";
+static bool zamanBekliyor = false;     // kalibrasyon saat gelmeden bitti: zaman sonra yazılacak
+static uint16_t isinmaKalan = 0;       // uyum denetimine alınmayacak geçerli pencere
+static bool uyumUstHalka[RF_UYUM_SN];  // son RF_UYUM_SN PIR'sız pencere: eşik üstü mü
+static float uyumHamHalka[RF_UYUM_SN];
+static uint16_t uyumYaz = 0;
 static float norm[HALKA][ALT_TASIYICI];
 static float uzak[HALKA];
 static float gecici[HALKA > ALT_TASIYICI ? HALKA : ALT_TASIYICI];
@@ -96,18 +143,111 @@ const RfDurum &rfDurum() { return durum; }
 
 const char *rfKalKimligi() { return kalKimlik; }
 
+const char *rfKaynakMetni(RfKaynak k) {
+  switch (k) {
+    case RF_KAYNAK_KAYITLI: return "kayitli";
+    case RF_KAYNAK_YENI:    return "yeni";
+    default:                return "yok";
+  }
+}
+
+const char *rfUyumMetni(RfUyum u) {
+  switch (u) {
+    case RF_UYUM_DENETLENIYOR: return "denetleniyor";
+    case RF_UYUM_UYGUN:        return "uygun";
+    case RF_UYUM_UYMUYOR:      return "uymuyor";
+    default:                   return "yok";
+  }
+}
+
+static uint32_t saatSn() {
+  time_t t = time(nullptr);
+  return t >= (time_t)SAAT_GECERLI ? (uint32_t)t : 0;
+}
+
+static bool kayitYaz() {
+  RfKayit k = {};
+  k.surum = RF_KAYIT_SURUM;
+  k.olcek = RF_SKOR_OLCEK;
+  k.esik = durum.esik;
+  k.esikHam = durum.esikHam;
+  k.medyan = durum.refMedyan;
+  k.mad = durum.refMad;
+  k.zaman = durum.kalZaman;
+  k.pencere = kalSay;
+  k.atlanan = durum.kalAtlanan;
+  strncpy(k.kimlik, kalKimlik, sizeof(k.kimlik) - 1);
+  Preferences p;
+  if (!p.begin(NVS_ALAN, false)) {
+    Serial.println("[RF] !! NVS (rfkal) açılamadı: kalibrasyon kaydedilmedi");
+    return false;
+  }
+  bool ok = p.putBytes(NVS_ANAHTAR, &k, sizeof(k)) == sizeof(k);
+  p.end();
+  Serial.printf("[RF] Kalibrasyon %s NVS'ye %s (zaman %lu)\n", kalKimlik,
+                ok ? "kaydedildi" : "KAYDEDİLEMEDİ", (unsigned long)k.zaman);
+  return ok;
+}
+
+static void uyumSifirla() {
+  durum.uyumPencere = durum.uyumUst = durum.uyumArdisik = 0;
+  uyumYaz = 0;
+}
+
+bool rfKayitliYukle() {
+  RfKayit k = {};
+  Preferences p;
+  if (!p.begin(NVS_ALAN, true)) {          // alan hiç yoksa salt okunur açılış başarısız: kayıt yok
+    Serial.println("[RF] NVS'de kayıtlı kalibrasyon yok: açılışta kalibrasyon yapılacak.");
+    return false;
+  }
+  size_t n = p.getBytesLength(NVS_ANAHTAR) == sizeof(k) ? p.getBytes(NVS_ANAHTAR, &k, sizeof(k)) : 0;
+  p.end();
+  k.kimlik[sizeof(k.kimlik) - 1] = '\0';
+  bool gecerli = n == sizeof(k) && k.surum == RF_KAYIT_SURUM && k.olcek == RF_SKOR_OLCEK &&
+                 isfinite(k.esik) && k.esik >= RF_ESIK_EN_AZ && k.esik <= RF_ESIK_EN_COK &&
+                 isfinite(k.esikHam) && k.esikHam > 0 && isfinite(k.medyan) && k.medyan >= 0 &&
+                 isfinite(k.mad) && k.mad >= 0 && k.kimlik[0] != '\0';
+  if (!gecerli) {
+    Serial.printf("[RF] NVS kalibrasyon kaydı geçersiz/eski (boyut %u, sürüm %lu): yeniden "
+                  "kalibrasyon yapılacak.\n", (unsigned)n, (unsigned long)k.surum);
+    return false;
+  }
+  durum.esik = k.esik;
+  durum.esikHam = k.esikHam;
+  durum.refMedyan = k.medyan;
+  durum.refMad = k.mad;
+  durum.kalZaman = k.zaman;
+  strncpy(kalKimlik, k.kimlik, sizeof(kalKimlik) - 1);
+  durum.kal = RF_KAL_TAMAM;
+  durum.kalKalanSn = 0;
+  durum.kaynak = RF_KAYNAK_KAYITLI;
+  durum.uyum = RF_UYUM_DENETLENIYOR;
+  zamanBekliyor = k.zaman == 0;
+  isinmaKalan = RF_ISINMA_SN;
+  uyumSifirla();
+  Serial.printf("[RF] Kayıtlı kalibrasyon %s kullanılıyor (zaman %lu): eşik %.3f, ham medyan %.4f, "
+                "MAD %.4f. Kalibrasyon yapılmadı; ilk %d sn ısınma, sonra ortama uyum denetimi.\n",
+                kalKimlik, (unsigned long)k.zaman, k.esik, k.medyan, k.mad, RF_ISINMA_SN);
+  return true;
+}
+
 void rfKalibrasyonBaslat() {
   kalSay = 0;
   kalBasMs = millis();
   durum.kalAtlanan = 0;
-  if (acilisNo == 0) acilisNo = (uint16_t)(esp_random() | 1);   // yeniden başlatmada kimlik çakışmasın
   durum.kal = RF_KAL_SURUYOR;
   durum.kalKalanSn = RF_KALIBRASYON_SN;
   durum.hareket = false;
   durum.kalNo++;
-  snprintf(kalKimlik, sizeof(kalKimlik), "%04x-%lu", acilisNo, (unsigned long)durum.kalNo);
-  Serial.printf("[RF] Kalibrasyon %lu başladı: %d sn odada hareket olmasın.\n",
-                (unsigned long)durum.kalNo, RF_KALIBRASYON_SN);
+  durum.kaynak = RF_KAYNAK_YENI;
+  durum.uyum = RF_UYUM_YOK;
+  durum.kalZaman = 0;
+  zamanBekliyor = false;
+  uyumSifirla();
+  snprintf(kalKimlik, sizeof(kalKimlik), "%08lx", (unsigned long)esp_random());
+  Serial.printf("[RF] Kalibrasyon %lu (%s) başladı: %d sn kart-telefon hattında hareket olmasın.\n",
+                (unsigned long)durum.kalNo, kalKimlik, RF_KALIBRASYON_SN);
 }
 
 void rfBaslat() {
@@ -239,11 +379,51 @@ static void kalibrasyonBitir() {
   if (esik < RF_ESIK_EN_AZ) esik = RF_ESIK_EN_AZ;
   if (esik > RF_ESIK_EN_COK) esik = RF_ESIK_EN_COK;
   durum.esik = esik;
+  durum.esikHam = esikHam;
+  durum.refMedyan = med;
+  durum.refMad = mad;
   durum.kal = RF_KAL_TAMAM;
   durum.kalKalanSn = 0;
+  durum.uyum = RF_UYUM_UYGUN;           // bu ortamda ölçüldü
+  durum.kalZaman = saatSn();
+  zamanBekliyor = durum.kalZaman == 0;
   Serial.printf("[RF] Kalibrasyon %lu bitti: sabit oda ham medyan %.4f, MAD %.4f -> eşik ham %.4f, "
                 "skor eşiği %.3f (PIR hareketi yüzünden %u pencere atlandı)\n",
                 (unsigned long)durum.kalNo, med, mad, esikHam, esik, durum.kalAtlanan);
+  kayitYaz();
+}
+
+// Kayıtlı kalibrasyonun ortama uyumu (yalnız kaynak "kayitli"; gerekçe dosya başında).
+// Geçerli pencere ve PIR'sız anda çağrılır.
+static void uyumDenetle(float ham, bool ust) {
+  uyumUstHalka[uyumYaz % RF_UYUM_SN] = ust;
+  uyumHamHalka[uyumYaz % RF_UYUM_SN] = ham;
+  uyumYaz++;
+  durum.uyumPencere = uyumYaz < RF_UYUM_SN ? uyumYaz : RF_UYUM_SN;
+  durum.uyumUst = 0;
+  for (int i = 0; i < durum.uyumPencere; i++) durum.uyumUst += uyumUstHalka[i];
+  durum.uyumArdisik = ust ? 0 : durum.uyumArdisik + 1;
+
+  if (durum.uyumArdisik >= RF_UYUM_SAKIN) {
+    if (durum.uyum != RF_UYUM_UYGUN)
+      Serial.printf("[RF] Kayıtlı kalibrasyon %s ortama UYGUN: %d ardışık sakin pencere "
+                    "(skor < eşik %.3f).\n", kalKimlik, RF_UYUM_SAKIN, durum.esik);
+    durum.uyum = RF_UYUM_UYGUN;
+    return;
+  }
+  if (durum.uyum == RF_UYUM_DENETLENIYOR && durum.uyumPencere >= RF_UYUM_SN &&
+      durum.uyumUst >= RF_UYUM_UST_ORAN * RF_UYUM_SN) {
+    float v[RF_UYUM_SN];
+    memcpy(v, uyumHamHalka, sizeof(v));
+    float med = medyan(v, RF_UYUM_SN);
+    float sigma = 1.4826f * durum.refMad;
+    durum.uyum = RF_UYUM_UYMUYOR;
+    Serial.printf("[RF] !! Kayıtlı kalibrasyon %s ortama UYMUYOR olabilir: son %d sn'nin %u'inde "
+                  "skor eşik üstü; 60 sn ham medyan %.4f, kayıtlı taban %.4f (+%.1f σ), ham eşik "
+                  "%.4f. Tanık zayıf sayılır; \"0\" 3 sn ile yeniden kalibre edin.\n",
+                  kalKimlik, RF_UYUM_SN, durum.uyumUst, med, durum.refMedyan,
+                  sigma > 0 ? (med - durum.refMedyan) / sigma : 0.0f, durum.esikHam);
+  }
 }
 
 bool rfDongu() {
@@ -255,6 +435,13 @@ bool rfDongu() {
   if (durum.kal == RF_KAL_GECERSIZ && simdi - gecersizMs >= RF_KAL_TEKRAR_SN * 1000UL) {
     Serial.println("[RF] Geçersiz kalibrasyon: kendiliğinden yeniden deneniyor.");
     rfKalibrasyonBaslat();
+  }
+  if (zamanBekliyor && durum.kal == RF_KAL_TAMAM && saatSn()) {
+    zamanBekliyor = false;             // kalibrasyon saat gelmeden bitmişti: zaman damgasını yaz
+    if (durum.kaynak == RF_KAYNAK_YENI) {
+      durum.kalZaman = saatSn();
+      kayitYaz();
+    }
   }
   if (simdi - sonPencere < RF_YAYIN_ARALIGI_MS) return false;
   sonPencere = simdi;
@@ -316,5 +503,12 @@ bool rfDongu() {
     }
   }
   durum.hareket = durum.kal == RF_KAL_TAMAM && durum.skor >= durum.esik;
+  if (durum.kal == RF_KAL_TAMAM && durum.kaynak == RF_KAYNAK_KAYITLI &&
+      durum.uyum != RF_UYUM_UYGUN) {
+    bool pirYakin = pirGoruldu && simdi - sonPirMs < RF_KAL_PIR_SUSKU_MS;
+    if (isinmaKalan > 0) isinmaKalan--;          // açılış ısınması: denetime alınmaz
+    else if (!pirYakin) uyumDenetle(ham, durum.hareket);
+    if (durum.uyum == RF_UYUM_UYMUYOR) durum.hareket = false;
+  }
   return true;
 }

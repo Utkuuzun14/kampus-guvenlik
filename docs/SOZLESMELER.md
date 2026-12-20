@@ -149,24 +149,39 @@ alan daha taşır; yukarıdaki şemalar bunların öncesindeki gövdedir:
   `sensor_gecmis`'e de yazılmaz. Kabul edilen son sayaç `imza_sayaclari` tablosunda saklanır.
 - Ağ nöbetçisi (`ag`, `test_ag`) bu denetimin dışındadır (ayrı hesap ve ACL; GUVENLIK.md §7).
 
-### 3.2 Ağ Tanıklığı — `.../rf` (firmware 1.5.0, 19.12.2026)
+### 3.2 Ağ Tanıklığı — `.../rf` (firmware 1.5.0, 19.12.2026; kalıcı kalibrasyon 1.5.1, 20.12.2026)
 
 Kart, kendi Wi-Fi bağlantısının kanal durum bilgisinden (CSI) PIR'dan farklı fiziksel prensiple
 çalışan ikinci tanık olarak bir hareket skoru üretir ve her 1 sn yayınlar (QoS 1, retain yok, §3.1 imza + sayaç):
 
 ```json
-{"dugum":"dugum1","skor":0.412,"esik":0.287,"hareket":1,"kalibrasyon":"tamam","kalibrasyon_id":"3fa1-1","yontem":"csi","paket":50,"gecerli_ornek":49,"beklenen_ornek":50,"rssi_medyan":-54,"pencere_ms":1012,"hesap_us":1830,"zaman":1797247205,"zaman_ms":1797247205123,"sayac":40213,"imza":"…"}
+{"dugum":"dugum1","skor":0.412,"esik":0.287,"hareket":1,"kalibrasyon":"tamam","kalibrasyon_id":"3fa1c07e","kal_kaynak":"kayitli","kal_zaman":1797240000,"kal_uyum":"uygun","yontem":"csi","paket":50,"gecerli_ornek":49,"beklenen_ornek":50,"rssi_medyan":-54,"pencere_ms":1012,"hesap_us":1830,"zaman":1797247205,"zaman_ms":1797247205123,"sayac":40213,"imza":"…"}
 ```
 
 - `skor` (0–1): son 1 sn penceresinde alt taşıyıcı genliklerinin dalgalanması (yöntem:
   `firmware/src/rf_tanik.cpp` başlığı). `esik` (0–1): sabit oda kalibrasyonundan; kalibrasyon
   bitmeden `0`. `hareket`: `skor >= esik` ve kalibrasyon `tamam` ise 1.
-- `kalibrasyon`: `suruyor` (açılışta 30 sn ya da "0" butonu 3 sn basılınca; `kal_kalan` = kalan
-  sn) | `tamam` | `gecersiz` (120 sn'de 30 temiz pencere toplanamadı, §4.4) | `yok`. `tamam`
-  dışında `hareket` daima 0'dır.
+- `kalibrasyon`: `suruyor` (kayıt yoksa açılışta 30 sn ya da "0" butonu 3 sn basılınca;
+  `kal_kalan` = kalan sn) | `tamam` | `gecersiz` (120 sn'de 30 temiz pencere toplanamadı, §4.4) |
+  `yok`. `tamam` dışında `hareket` daima 0'dır.
+- **Kalıcı kalibrasyon** (1.5.1, HMAC kapsamında). Kalibrasyon bitince eşik, sabit oda ham
+  medyanı/MAD'ı, ham eşik, `kalibrasyon_id` ve zaman damgası kartın NVS'sine (`rfkal` alanı; imza
+  sayacının `imza` alanından ayrı) yazılır. Açılışta geçerli kayıt varsa kalibrasyon yapılmaz.
+  - `kal_kaynak`: `kayitli` (NVS'den okundu) | `yeni` (bu açılışta ya da "0" ile ölçüldü,
+    kaydedildi).
+  - `kal_zaman`: kalibrasyonun yapıldığı epoch sn (saat gelmeden bittiyse önce `0`, saat gelince
+    kayda yazılır).
+  - `kal_uyum`: kayıtlı kalibrasyonun bu ortama uyumu. `denetleniyor` (açılışta ilk 10 geçerli
+    pencere ısınma, sonra denetim) | `uygun` (10 ardışık PIR'sız pencerede skor < eşik; yeni
+    kalibrasyon her zaman `uygun`) | `uymuyor` (son 60 PIR'sız pencerenin ≥ %75'i eşik üstü; kart
+    `hareket` 0 yayınlar, 10 ardışık sakin pencere görürse `uygun`a döner) | `yok` (kalibrasyon
+    sürüyor). Gerekçe: §4.4 "Kalıcı kalibrasyon".
+  - 1.5.0 bu alanları göndermez; backend o mesajları eskisi gibi işler.
 - **İmzalı tanık kalitesi** (1.5.0, hepsi §3.1 HMAC kapsamında; değiştirilirse `imza_gecersiz`):
-  - `kalibrasyon_id` (metin ≤ 24): `<açılışta rastgele 4 hex>-<kalibrasyon no>`; eşiğin hangi
-    kalibrasyondan geldiğini söyler. Değişirse backend yeni referans sayar (ısınma, §4.4).
+  - `kalibrasyon_id` (metin ≤ 24): 1.5.1'de kalibrasyon başına rastgele 8 hex (NVS'de saklanır,
+    kayıtlı kalibrasyonla açılışta aynı kalır); 1.5.0'da `<açılışta rastgele 4 hex>-<kalibrasyon
+    no>`. Eşiğin hangi kalibrasyondan geldiğini söyler. Değişirse backend yeni referans sayar
+    (ısınma, §4.4).
   - `yontem`: `csi` (bu sürümde tek yöntem; adım 0 denemesinde CSI çalıştı:
     `results/tanik_csi_deneme.txt`). Bilinmeyen yöntem geçersiz örnektir.
   - `paket`: pencerede alınan CSI paketi; `gecerli_ornek`: aykırı paket filtresinden geçen paket
@@ -180,7 +195,8 @@ Kart, kendi Wi-Fi bağlantısının kanal durum bilgisinden (CSI) PIR'dan farkl�
     `zaman_ms` = yayın anının NTP epoch milisaniyesi (saat yoksa 0). Skor→backend gecikmesi
     laptop varış zamanı − `zaman_ms` ile hesaplanır; iki saat NTP ile eşitlendiğinden ±onlarca ms
     belirsizlik taşır ve raporda böyle belirtilir.
-  - Backend bir örneği yalnızca `kalibrasyon=tamam`, `yontem` biliniyor, alanlar geçerli tamsayı,
+  - Backend bir örneği yalnızca `kalibrasyon=tamam`, kalibrasyon kayıtlıysa `kal_uyum=uygun`,
+    `yontem` biliniyor, alanlar geçerli tamsayı,
     `kalibrasyon_id` var, `gecerli_ornek ≥ TANIK_ORNEK_ORAN (0,6) × beklenen_ornek` ve
     `rssi_medyan ≥ TANIK_RSSI_EN_AZ (−85)` ise **geçerli** sayar. Geçersiz örnek ne hareketi
     doğrular ne de "hareket yok" kanıtıdır; nedeni panelde gösterilir. Kalite alanı olmayan
@@ -379,7 +395,7 @@ ATT&CK T1692.002 (olası). Aynı düğüm + tür için 30 sn içinde ikinci olay
 Artış için sınır yoktur: gerçek gaz tek örnekte +2845 yaptı. Türetme ve veri:
 `results/tutarlilik_esikleri.md`, `results/tutarlilik_ham.csv` (`scripts/tutarlilik_esik.py`).
 
-### 4.4 Ağ Tanıklığı (PIR ↔ Wi-Fi CSI, firmware 1.5.0)
+### 4.4 Ağ Tanıklığı (PIR ↔ Wi-Fi CSI, firmware 1.5.0; kalıcı kalibrasyon 1.5.1)
 
 Kod: `backend/app/tanik.py` (saf fonksiyonlar + kilitli durum), `backend/app/mqtt_dinleyici.py`
 (`_rf_isle`, `_tanik_pir`, `_tanik_kararlari`, `_uyusmazlik_olayi`, `_suphe_kontrol`),
@@ -398,7 +414,7 @@ olayları yine oluşur, yalnızca güven etiketi (`olaylar.tanik`) alır.
 | `dogrulandi` | PIR `0 → 1` (sunucuya varış `t`) ve `[t − TUR − PENCERE, t + PENCERE]` içinde **geçerli** bir RF örneği `hareket=1` | `dogrulandi` | panel: "Tanık: doğrulandı" |
 | `pir_uyusmazligi` | aynı pencerede RF **kalitesi yeterli** (aşağıda) ve geçerli örneklerin hepsi `hareket=0` | `uyusmazlik` | bilgi kaydı `pir_uyusmazligi` (`iliskili=[hareket_id]`, `deger` = en yüksek skor × 1000) → tırmanma |
 | `rf_uyusmazligi` | RF en az `KORLEME_SURE_SN` ardışık geçerli saniye **belirgin** hareket (`hareket=1` ve `skor ≥ esik + KORLEME_SKOR_PAY × (1 − esik)`; ≤ 2 sn boşluk sayılır), PIR o koşu boyunca (bir tur önceden itibaren) en az bir ölçüm göndermiş ve hep 0 | — | bilgi kaydı `rf_uyusmazligi` (`deger` = süre sn), koşu başına bir kez → tırmanma |
-| `tanik_zayif` | pencerede RF var ama ölçüm kalitesi yetersiz: geçerli örnek `KAPSAMA × pencere` altında, kalibrasyon yok/sürüyor/geçersiz ya da bağlantı yeni kuruldu (`TANIK_ISINMA_SN`) | `zayif` | **hiçbir sonuç çıkarılmaz**; "hareket yok" denmez, uyuşmazlık kaydı üretilmez. Panel: "Tanık zayıf (karar yok)" + neden |
+| `tanik_zayif` | pencerede RF var ama ölçüm kalitesi yetersiz: geçerli örnek `KAPSAMA × pencere` altında, kalibrasyon yok/sürüyor/geçersiz, kayıtlı kalibrasyon `denetleniyor`/`uymuyor` ya da bağlantı yeni kuruldu (`TANIK_ISINMA_SN`) | `zayif` | **hiçbir sonuç çıkarılmaz**; "hareket yok" denmez, uyuşmazlık kaydı üretilmez. Panel: "Tanık zayıf (karar yok)" + neden |
 | `kanit_yok` | pencerede hiç RF örneği yok (RF kesildi) | `yok` | sonuç yok; panel "Tanık: kanıt yok" |
 | (kural kapalı) | düğüm son 120 sn içinde hiç RF yayınlamadı (eski firmware) | — | `tanik` yazılmaz; panel "Tanık yok" |
 
@@ -425,6 +441,36 @@ o pencere kalibrasyona alınmaz; 120 sn'de 30 temiz pencere toplanamazsa kalibra
 (hareket hep 0, örnekler geçersiz, 60 sn sonra kendiliğinden yeniden). Kalibrasyon bitince eşik
 sabittir; çalışma sırasında uyarlamalı güncelleme yoktur (bir saldırgan referansı yavaşça kaydıramaz).
 
+**Kalıcı kalibrasyon (1.5.1).** Kalibrasyon evde bir kez yapılır, NVS'de saklanır (§3.2); sunum
+salonunda kart takılınca kayıtlı eşikle çalışır. Kayıtlı eşik başka bir ortamda yanlış olabilir
+(taban gürültüsü telefonun/kartın yeri, yakın metal yüzeyler, oda yansımalarıyla değişir). Bu
+yüzden kart açılışta eşiği **doğrular**, doğrulanana kadar örnekler geçersizdir:
+
+| Kart durumu | Koşul (firmware, PIR'ın son 4 sn'de HIGH olduğu pencereler hariç) | Backend |
+|---|---|---|
+| ısınma | açılıştan sonraki ilk 10 geçerli pencere | `kal_uyum=denetleniyor` → örnek geçersiz, `tanik_zayif` ("kayıtlı kalibrasyon denetleniyor") |
+| `uygun` | 10 **ardışık** pencerede skor < eşik | örnekler geçerli, kurallar normal |
+| `denetleniyor` | henüz ikisi de değil | örnek geçersiz, `tanik_zayif` |
+| `uymuyor` | son 60 pencerenin ≥ 45'inde skor ≥ eşik | örnek geçersiz, `tanik_zayif`; panel/API uyarısı "kalibrasyon ortama uymuyor olabilir" (`kalite.uyari`) |
+
+Değerlerin gerekçesi: eşik kalibrasyon ortamında `medyan + 4 × 1,4826 × MAD` idi, yani taban
+gürültüsünün 4 gürbüz σ üstü. Uyan ve sakin bir ortamda tek pencerenin eşiği aşma olasılığı düşüktür
+(normal dağılımda ~%0,003; CSI'nin kalın kuyruklarıyla bile birkaç yüzde). 60 sn'nin 45'inde
+(%75) aşılıyorsa 60 sn'lik medyan kayıtlı tabanın 4 σ'dan **çok** üstündedir. Bu, eşiğin artık
+taban gürültüsünün altında kaldığı anlamına gelir ("sürekli eşiğin çok üstünde"). PIR'ın görmediği
+gerçek hareket de bu kadar sürekli olamaz; olursa yanlış uyarı yalnızca "tanık zayıf" demektir. 60 sn,
+kapsama farkından gelen kısa hareketleri (birkaç saniye) ayıracak ve sunum öncesi beklemeyi
+uzatmayacak süredir. "Uygun" için 10 ardışık sakin saniye ister: bu, uyan bir eşikte sakin hatta
+neredeyse kesin görülür, uymayan bir eşikte görülmez. Aradaki durumda (ne 10 ardışık sakin ne %75
+eşik üstü) tanık `denetleniyor` kalır, yani karar vermez. **Hiçbir durumda sahte uyuşmazlık
+üretilmez:** doğrulanmamış eşikle ne `dogrulandi` ne `pir_uyusmazligi` ne `rf_uyusmazligi` çıkar.
+Uyumsuz kalibrasyonda çözüm "0" butonu 3 sn (30 sn yeni kalibrasyon, kaydın üzerine yazılır).
+
+Sınırlılık: denetim yalnızca eşiğin **düşük** kaldığı durumu (taban yükselmiş) yakalar. Taban
+düşmüşse (eşik gereğinden yüksek) kart `uygun` der; o zaman yavaş hareket kaçabilir ve
+`pir_uyusmazligi` bilgi kaydı oluşabilir. Tek kayıt tırmanmaz; sunum kurulumu (telefon karttan
+45 cm, sabit) evdekiyle aynı tutulduğu için taban değişimi küçük beklenir.
+
 **Kapsama farkı (sınırlılık):** PIR yalnızca merceğinin gördüğü koniyi (tipik ~110°, birkaç metre)
 kapsar; RF tanığı kart ile erişim noktası arasındaki yayılım yollarını ve çevresini görür (duvar
 arkası dahil olabilir, kart–erişim noktası hattından uzak köşeler zayıf). Bu yüzden PIR'ın görmediği
@@ -450,8 +496,10 @@ bir yolda yürümek `rf_uyusmazligi`, RF'nin zayıf olduğu bir köşede PIR'ın
 | `TANIK_OLAY_BEKLEME_SN` | 60 | Uyarı (orta) olayı: saldırı sürerken olay seli olmasın (imza olaylarıyla aynı yaklaşım); bilgi kayıtları her uyuşmazlıkta yazılır |
 
 Kart tarafı (firmware `pinler.h`): kalibrasyon 30 sn; eşik = medyan + 4 × 1,4826 × MAD (en az
-medyan × 1,5), skora çevrilip [0,10; 0,95] aralığına sıkıştırılır. Kalibrasyon sırasında oda boş
-ve erişim noktası (telefon) yerinde olmalı; erişim noktası hareket ederse RF de değişir.
+medyan × 1,5), skora çevrilip [0,10; 0,95] aralığına sıkıştırılır. Kalibrasyon sırasında kart-telefon
+hattında ve PIR alanında hareket olmamalı (odada başkaları olabilir), erişim noktası (telefon)
+yerinde olmalı; erişim noktası hareket ederse RF de değişir. 1.5.1: `RF_ISINMA_SN` 10,
+`RF_UYUM_SAKIN` 10, `RF_UYUM_SN` 60, `RF_UYUM_UST_ORAN` 0,75.
 
 **ATT&CK for ICS eşlemesi** (19.12.2026'da teknik sayfalarından okundu: T0832 v1.0, T0815 v1.1; ikisi de v19.0'da değişmedi, §4.2).
 İki teknik de operatörün süreç görüntüsünü hedefler; sayfalarda fiziksel sensör geçmez. Eşleme
@@ -685,9 +733,12 @@ ister; yoksa/bozuksa/süresi dolmuşsa 401, rol yetmiyorsa 403 (§9).
 - `GET /api/gecmis?sensor=duman&dugum=dugum1&limit=50` → bir sensörün son ham okumaları (eski → yeni)
 - `GET /api/cihaz-sagligi`, `GET /api/cihaz-sagligi/{dugum}/gecmis` → cihaz sağlığı (§6.3)
 - `GET /api/ag` → ağ nöbetçisi ve görülen cihazlar (§6.4)
-- `GET /api/tanik` → düğüm başına Ağ Tanıklığı durumu (§4.4): `tanik` (`var` / `kalibrasyon` / `yok`),
+- `GET /api/tanik` → düğüm başına Ağ Tanıklığı durumu (§4.4): `tanik` (`var` / `zayif` / `kalibrasyon` / `yok`),
   `rf_var` (son 120 sn'de RF geldi mi), `karar` (son 60 sn; `dogrulandi` / `hayalet` / `yok` / `korleme`),
-  `son` (son RF örneği), `pir`, son 60 sn'lik `rf_seri` `[[zaman, skor, hareket], …]` ve `pir_seri`
+  `son` (son RF örneği), `kalite` (`durum`, `neden`, …, 1.5.1: `uyari` = "kalibrasyon ortama uymuyor
+  olabilir" ya da `null`), `kalibrasyon` (1.5.1: `{durum, id, kaynak: "kayitli"|"yeni"|null, zaman,
+  uyum, uyumsuz}`; 1.5.0'da `kaynak` `null`), `pir`, son 60 sn'lik `rf_seri` `[[zaman, skor, hareket,
+  gecerli], …]` ve `pir_seri`
 - `GET /api/saglik` (token istemez) → `{"durum": "calisiyor", "mqtt": "bagli" | "kopuk"}`.
   `mqtt`, backend'in broker bağlantısıdır; paneldeki "Broker" ışığı buna bakar.
   Tek bir düğümün kopması bu değeri etkilemez.

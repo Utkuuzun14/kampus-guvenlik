@@ -5,14 +5,13 @@ Siber-Fiziksel → **Tanıklar** kartı (örnek görüntü: `docs/ekran/taniklar
 
 ## Hazırlık (sunumdan önce, ~5 dk)
 
-- Telefonu (erişim noktası) kartla aynı yüksekliğe, ~2 m uzağa koy. Kart ile telefonun arasından
-  geçebileceğin boş bir hat olsun; PIR bu hatta baksın.
+- Kurulum evdekiyle aynı: PIR breadboard kenarına bantlı, telefona doğru hafif aşağı bakıyor;
+  telefon (erişim noktası) karttan **45 cm**, sabit. Kâğıt tüp maske isteğe bağlı.
 - PIR'ın iki turuncu vidası saat yönünün tersine çevrili olmalı (19.12'de yapıldı; kart aynı
   modülse dokunma).
-- Kartı tak, **odadan / sunum alanından 1 dk uzaklaş** → rozet "Kalibrasyon" → "İzleniyor".
-  Eşik 0,85'in üstündeyse kalibrasyonda biri hareket etmiştir: "0" butonunu 3 sn bas, yeniden
-  uzaklaş. Komisyon odasında insan varken kalibrasyon yapılamaz; kalibrasyonu odaya girmeden
-  önce yap, sonra kartı ve telefonu kımıldatma.
+- **Salonda kalibrasyon yapılmaz:** kalibrasyon evde bir kez yapıldı, kartın hafızasında
+  (firmware 1.5.1). Kartı tak, ~20 sn hattan ve PIR'ın önünden uzak dur → rozet "İzleniyor",
+  "Kalibrasyon: kayıtlı · <ev tarihi> · ortama uygun". Sonra kartı ve telefonu kımıldatma.
 - Hayalet ve körleme simülasyonları için sahte üreteç açık olsun
   (`scripts\baslat.bat dugum2,dugum3`).
 
@@ -51,11 +50,13 @@ sonra **hayalet_hareket** (orta, T0832).
 - "Bu bir teşhis değil, güven etiketi. Tanık alarmı bastırmaz, yalnızca 'ikinci kaynak da
   gördü mü' bilgisini ekler."
 - "802.11bf standardını uygulamadık; aynı fikrin tek kartlık, ek donanımsız bir uygulaması."
-- "RF tanığı kuruluma duyarlı: erişim noktasının yeri ve kalibrasyonda odanın boş olması
-  sonucu değiştiriyor. Bunu ilk denemelerde ölçerek gördük ve ölçüm rehberine yazdık."
+- "RF tanığı kuruluma duyarlı: erişim noktasının yeri ve kalibrasyonda hattın boş olması
+  sonucu değiştiriyor. Bunu ilk denemelerde ölçerek gördük. Kalibrasyonu evde yapıp kartın
+  hafızasına kaydediyoruz; kart açılışta kayıtlı eşiğin bu ortama uyup uymadığını kendisi
+  denetliyor, uymuyorsa tanık 'zayıf' olur ve sahte uyuşmazlık üretmez."
 - "Wi-Fi tanığı da hedef alınabilir; sızma şüphesi bu yüzden üç bağımsız işareti birlikte
   arar." Ölçüm sonuçları hazırsa Tablo X.9'u göster; değilse "gerçek kart ölçümleri sürüyor,
-  karar mantığı 7 otomatik testle (T27–T33) doğrulandı" de.
+  karar mantığı 11 otomatik testle (T27–T37) doğrulandı" de.
 
 ## Olası sorular
 
@@ -63,6 +64,7 @@ sonra **hayalet_hareket** (orta, T0832).
 |---|---|
 | Neden kamera değil? | Mahremiyet ve maliyet; Wi-Fi tanığı ek donanım istemez, görüntü kaydetmez. |
 | Saldırgan Wi-Fi'yi de bozarsa? | O zaman kalite düşer ve "tanık zayıf" olur; sistem bunu "hareket yok" saymaz. Kalan risk raporda (X.9). |
-| Eşik nasıl belirleniyor? | Açılışta 30 sn boş oda: medyan + 4 × 1,4826 × MAD (aykırı değerlere dayanıklı yayılım). PIR'ın hareket gördüğü pencereler kalibrasyona alınmaz. |
+| Eşik nasıl belirleniyor? | Evde bir kez 30 sn, hat ve PIR alanı boşken: medyan + 4 × 1,4826 × MAD (aykırı değerlere dayanıklı yayılım). PIR'ın hareket gördüğü pencereler kalibrasyona alınmaz. Sonuç kartın hafızasına kaydedilir. |
+| Burada kalibrasyon yapmadınız, eşik bu salona uyuyor mu? | Kart açılışta denetliyor: 10 ardışık sakin saniyede skor eşiğin altındaysa "ortama uygun"; 60 sn'nin %75'inde eşik üstündeyse "uymuyor" der ve tanık karar vermez (panelde uyarı). |
 | Yanlış alarm oranı? | Ölçüm hazırsa Tablo X.9. Değilse: ölçüm yöntemi ve rehber hazır, deneme birimli, eşikler kalibrasyon oturumunda sabitleniyor. |
 | Gecikme? | Kart her mesaja pencere süresi, hesap süresi ve zaman damgası yazıyor; araç CSI → skor → sunucu gecikmesini ayrı ayrı ölçüyor. |

@@ -27,7 +27,8 @@ Oturumlar ve sabit eşikler:
   3) Test oturumu: `--oturum test` (varsayılan). Kararlar YALNIZCA dosyadaki sabit eşiklerle üretilir;
      her deneme eşik karmasını kaydeder, rapor tümünün aynı olduğunu denetler.
 
-Çalıştırma (backend venv'i, proje kökünden; broker + backend açık, kart 1.5.0, kalibrasyon bitti):
+Çalıştırma (backend venv'i, proje kökünden; broker + backend açık, kart 1.5.0+, kalibrasyon bitti
+ve 1.5.1'de kayıtlı kalibrasyon "uygun"):
     python scripts/tanik_deneme.py --oturum kalibrasyon --senaryo yuruyus
     python scripts/tanik_deneme.py --esikleri-sabitle
     python scripts/tanik_deneme.py --senaryo cam --not "kavanoz, 1 m"
@@ -139,9 +140,13 @@ def rf_hazir(kayitlar, kilit, bekle=8.0):
             rf = [v for _, k, v in kayitlar if k == "rf"]
         if rf:
             son = rf[-1]
-            if son.get("kalibrasyon") == "tamam":
+            # 1.5.1: kayıtlı (NVS) kalibrasyon bu ortamda "uygun" bulunana kadar örnekler geçersiz
+            dogrulanmadi = son.get("kal_kaynak") == "kayitli" and son.get("kal_uyum") != "uygun"
+            if son.get("kalibrasyon") == "tamam" and not dogrulanmadi:
                 return "tamam", son
         time.sleep(0.25)
+    if son is not None and son.get("kalibrasyon") == "tamam":
+        return f"kayıtlı, uyum {son.get('kal_uyum') or '?'}", son
     return ("yok" if son is None else son.get("kalibrasyon", "?")), son
 
 
@@ -188,15 +193,20 @@ def kaydet(dugum, oturum, senaryo, sure, geri_sayim, not_, tekrar, ara):
     try:
         durum, son = rf_hazir(kayitlar, kilit)
         if durum == "yok":
-            raise SystemExit(f"{dugum} için .../rf mesajı gelmedi. Kart 1.5.0 mı, Wi-Fi'ye bağlı mı?"
+            raise SystemExit(f"{dugum} için .../rf mesajı gelmedi. Kart 1.5.0+ mı, Wi-Fi'ye bağlı mı?"
                              " (Panelde düğüm çevrimiçi ve Tanıklar kartında skor görünmeli.)")
         if durum != "tamam":
+            if durum.startswith("kayıtlı"):
+                raise SystemExit(f"Kalibrasyon {durum}: kayıtlı kalibrasyon bu ortamda henüz doğrulanmadı."
+                                 " Kart-telefon hattında ve PIR alanında ~10 sn hareket olmasın, sonra "
+                                 "tekrar çalıştırın. 'uymuyor' ise \"0\" butonuyla yeniden kalibre edin.")
             raise SystemExit(f"Kalibrasyon {durum} (kalan {son.get('kal_kalan', '?')} sn). Bitince "
-                             "tekrar çalıştırın; kalibrasyonda oda boş ve telefon yerinde olmalı.")
+                             "tekrar çalıştırın; kalibrasyonda kart-telefon hattında ve PIR alanında "
+                             "hareket olmamalı, telefon yerinde olmalı.")
         baglanti_t = time.time()
         print(f"RF hazır: skor {son.get('skor')} eşik {son.get('esik')} örnek "
               f"{son.get('gecerli_ornek')}/{son.get('beklenen_ornek')} RSSI {son.get('rssi_medyan')} "
-              f"kal {son.get('kalibrasyon_id')}")
+              f"kal {son.get('kalibrasyon_id')} ({son.get('kal_kaynak') or '1.5.0'})")
         for i in range(tekrar):
             print(f"\n[{i + 1}/{tekrar}] {SENARYO_AD[senaryo]} ({oturum}) — {sure:.0f} sn + "
                   f"{KUYRUK_SN:.0f} sn kuyruk")

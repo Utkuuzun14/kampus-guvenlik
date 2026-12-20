@@ -18,6 +18,8 @@
  *     Sayaç NVS'de saklanır, yeniden başlatmada geri gitmez (bkz. "Mesaj imzası")
  *   - Ağ Tanıklığı (1.5.0, SOZLESMELER §3.2): Wi-Fi CSI'den hareket skoru (PIR'dan farklı prensipli ikinci tanık),
  *     her 1 sn imzalı .../rf (src/rf_tanik.cpp). "0" butonu 3 sn: yeniden kalibrasyon
+ *   - Kalıcı kalibrasyon (1.5.1): kalibrasyon NVS'de ("rfkal") saklanır; açılışta kayıt varsa
+ *     kullanılır ve ortama uyumu denetlenir, yoksa 30 sn kalibrasyon yapılıp kaydedilir.
  * Wi-Fi: iki ağ (gizli.h WIFI_*, WIFI2_*); broker adresi mDNS (<MQTT_MDNS>.local),
  * çözülemezse ağın MQTT_HOST/MQTT_HOST2'si. Ağda broker yoksa diğer ağa geçilir.
  * Kapalı sensör (pinler.h) hiç okunmaz ve hiç yayınlanmaz.
@@ -71,7 +73,7 @@ static_assert(sizeof(MQTT_MDNS) > 1, "MQTT_MDNS bos: TLS sertifikasi <MQTT_MDNS>
 static_assert(sizeof(IMZA_ANAHTAR_HEX) == 65, "IMZA_ANAHTAR_HEX 64 hex karakter (32 bayt) olmali");
 
 // Firmware değişince elle artırılır; sağlık mesajında yayınlanır
-#define FIRMWARE_SURUM "1.5.0"
+#define FIRMWARE_SURUM "1.5.1"
 
 // sahte_veri.py'deki "sahte-<dugum>" deseninin gerçek kart karşılığı.
 // Önek farklı: sahte üreteç yanlışlıkla aynı düğümle açılırsa iki istemci
@@ -145,7 +147,7 @@ class TlsIstemci : public WiFiClientSecure {
 };
 
 static TlsIstemci agIstemci;
-static MQTTClient mqtt(512);
+static MQTTClient mqtt(768);   // 1.5.1: .../rf kalibrasyon alanlarıyla ~470 bayt
 
 static const char *KONU_DURUM = KONU_ONEK "durum";
 static const char *KONU_SAGLIK = KONU_ONEK "saglik";
@@ -721,7 +723,7 @@ static void mqttDongu() {
 }
 
 // ============================================================
-// Ağ Tanıklığı: .../rf yayını ve "0" butonu (1.5.0)
+// Ağ Tanıklığı: .../rf yayını ve "0" butonu (1.5.0; kalıcı kalibrasyon 1.5.1)
 // ============================================================
 #if RF_AKTIF
 static const char *KONU_RF = KONU_ONEK "rf";
@@ -737,6 +739,10 @@ static void rfYayinla() {
   if (r.kal == RF_KAL_SURUYOR) doc["kal_kalan"] = r.kalKalanSn;
   // İmzalı tanık kalitesi (SOZLESMELER §3.2): hepsi HMAC kapsamında, backend denetler
   doc["kalibrasyon_id"] = rfKalKimligi();
+  // Kalıcı kalibrasyon (1.5.1): kaynak ve kayıtlı kalibrasyonun ortama uyumu (HMAC kapsamında)
+  doc["kal_kaynak"] = rfKaynakMetni(r.kaynak);
+  doc["kal_zaman"] = r.kalZaman;
+  doc["kal_uyum"] = rfUyumMetni(r.uyum);
   doc["yontem"] = "csi";
   doc["paket"] = r.paket;
   doc["gecerli_ornek"] = r.gecerli;
@@ -749,7 +755,7 @@ static void rfYayinla() {
   struct timeval tv;
   gettimeofday(&tv, nullptr);
   doc["zaman_ms"] = tv.tv_sec >= GECERLI_EPOCH ? (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000 : 0LL;
-  char yuk[448];
+  char yuk[640];
   if (!imzaliYuk(KONU_RF, doc, yuk, sizeof(yuk))) {
     Serial.println("[RF] !! İMZALANAMADI, yayınlanmadı");
     return;
@@ -774,7 +780,7 @@ static void butonDongu() {
   if (basildi == 0) basildi = millis();
   if (!tetiklendi && millis() - basildi >= BUTON_UZUN_MS) {
     tetiklendi = true;
-    Serial.println("[RF] \"0\" butonu 3 sn basılı: yeniden kalibrasyon.");
+    Serial.println("[RF] \"0\" butonu 3 sn basılı: yeniden kalibrasyon (bitince NVS'ye kaydedilir).");
     rfKalibrasyonBaslat();
     ledFlas();
   }
@@ -889,10 +895,10 @@ static void turDongu() {
 #if RF_AKTIF
     const RfDurum &r = rfDurum();
     Serial.printf("[SENSOR] PIR pin=%s -> hareket=%d | RF skor=%.3f eşik=%.3f hareket=%d "
-                  "kalibrasyon=%s(%s)%s örnek=%u/%u rssi=%d\n",
+                  "kalibrasyon=%s(%s, %s, uyum=%s)%s örnek=%u/%u rssi=%d\n",
                   digitalRead(PIN_PIR) ? "HIGH" : "LOW", hareket, r.skor, r.esik, r.hareket ? 1 : 0,
-                  rfKalMetni(r.kal), rfKalKimligi(), r.hazir ? "" : " (CSI yok)", r.gecerli,
-                  r.beklenen, r.rssiMedyan);
+                  rfKalMetni(r.kal), rfKalKimligi(), rfKaynakMetni(r.kaynak), rfUyumMetni(r.uyum),
+                  r.hazir ? "" : " (CSI yok)", r.gecerli, r.beklenen, r.rssiMedyan);
 #else
     Serial.printf("[SENSOR] PIR pin=%s -> hareket=%d\n",
                   digitalRead(PIN_PIR) ? "HIGH" : "LOW", hareket);
@@ -962,6 +968,7 @@ void setup() {
   sensorHazirla();
 #if RF_AKTIF
   pinMode(PIN_BUTON, INPUT_PULLUP);
+  rfKayitliYukle();                  // kayıt yoksa Wi-Fi bağlanınca 30 sn kalibrasyon (rfBaslat)
 #endif
   imzaHazirla();
   mqttHazirla();

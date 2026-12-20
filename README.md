@@ -213,16 +213,18 @@ Komutlar proje kökünden, backend venv aktifken çalıştırılır.
      (4095) bile ~2800 eder.
    - **Not:** aynı tür olay 30 sn'de bir yazılır (sel koruması); demoyu 30 sn içinde tekrarlarsan
      betik kalan süreyi kendisi bekler. Demodan sonra kayıtları silmek için: `--temizle`.
-7. **Ağ Tanıklığı (gerçek kart, firmware 1.5.0):** kart Wi-Fi'sinin kanal bilgisinden (CSI)
+7. **Ağ Tanıklığı (gerçek kart, firmware 1.5.1):** kart Wi-Fi'sinin kanal bilgisinden (CSI)
    PIR'dan farklı fiziksel prensiple çalışan ikinci bir hareket tanığı üretir. Uyuşmazlık teşhis
    değildir: tek uyuşmazlık bilgi kaydı, 10 dk'da ≥ 3 tekrar uyarı, + yeni cihaz + mesai dışı/gece
    kritik "fiziksel sızma şüphesi" (ayrıntı: docs/SOZLESMELER.md §4.4, docs/GUVENLIK.md §4.5).
-   - **Kalibrasyon:** telefonu (erişim noktası) kartla aynı yükseklikte ~2 m uzağa koy; yürüyüş
-     ikisinin arasındaki hattı kesmeli. Panelde Siber-Fiziksel → **Tanıklar** kartında `dugum1`
-     rozeti "Kalibrasyon" iken (kart açılışında 30 sn) **odadan çık** (hareketsiz oturmak eşiği
-     yükseltir), telefon yerinde dursun. Yeniden kalibrasyon: kartın **"0" butonunu 3 sn basılı
-     tut**. Rozet "İzleniyor" olur, kesikli çizgi eşiktir; eşik 0,85'in üstündeyse yeniden
-     kalibre et. Konuşma akışı: `docs/SUNUM_NOTLARI_AG_TANIKLIGI.md`.
+   - **Kurulum ve kalibrasyon:** PIR breadboard kenarına bantlı, telefona doğru hafif aşağı
+     bakar; telefon (erişim noktası) karttan 45 cm, sabit. Kalibrasyon **evde bir kez** yapılır,
+     kartın hafızasına kaydedilir (1.5.1); salonda kalibrasyon adımı yoktur. Kartı tak, ~20 sn
+     hattan ve PIR'ın önünden uzak dur: Siber-Fiziksel → **Tanıklar** kartında `dugum1` rozeti
+     **İzleniyor**, "Kalibrasyon: kayıtlı · <ev tarihi> · ortama uygun". Kesikli çizgi eşiktir.
+     Uyarı "kalibrasyon ortama uymuyor olabilir" çıkarsa kurulumu evdeki gibi yap; son çare "0"
+     butonu 3 sn (30 sn yeni kalibrasyon). Ayrıntı: `docs/SUNUM_GUNU_KONTROL.md`; konuşma
+     akışı: `docs/SUNUM_NOTLARI_AG_TANIKLIGI.md`.
    - **Normal:** PIR'ın önünden yürü → RF eğrisi eşiğin üstüne çıkar, PIR bloğu yanar, rozet
      **Doğrulandı**; olay akışındaki hareket olayında "Tanık: doğrulandı".
    - **Körleme (cam/kavanoz):** PIR'ın önüne şeffaf cam ya da plastik kavanoz koy, arkasında
@@ -234,7 +236,7 @@ Komutlar proje kökünden, backend venv aktifken çalıştırılır.
      kalır → 3 bilgi kaydı (**PIR uyuşmazlığı**) ve ardından **olası hayalet hareket** uyarısı
      (orta, **ATT&CK T0832**); hareket olayları "Tanık: uyuşmazlık" etiketi alır.
      Ekranda betiğin "SİMÜLASYON" yazdığını göster.
-   - **Tanık zayıf:** telefonu (erişim noktası) uzaklaştır ya da kartı yeniden kalibre et → rozet
+   - **Tanık zayıf:** telefonu (erişim noktası) uzaklaştır → rozet
      **Tanık zayıf**, kalite satırında neden; bu durumda sistem "hareket yok" demez.
    - **Anlatılacak nokta:** imza mesajın kaynağını korur, sensörün gördüğünü korumaz. Işık ve
      cam radyo yayılımını değiştirmez, insan vücudu değiştirir. PIR ve RF aynı alanı kapsamaz
