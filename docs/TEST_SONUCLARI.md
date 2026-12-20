@@ -92,6 +92,14 @@ Sonuçlar panelden ve veritabanındaki olay kayıtlarından doğrulandı.
   `tekrar_oynatma` ile reddediyordu: 18.12 17:31'de bir betik dugum1 adına saat tabanlı sayaçla
   yayın yapmıştı. Yönetici sayaç sıfırlamasıyla (`DELETE /api/butunluk/dugum1/sayac`) giderildi;
   sıfırlamadan önce kaydedilmiş LWT'nin tek reddi beklenen yan etkidir.
+- **20 Aralık 2026, 15:40–15:44 — firmware 1.5.1 kartta (dugum1, 45 cm kurulum):** yükleme
+  (yalnız uygulama bölümü, `esptool --before no_reset`; ilk deneme USB kopmasıyla %76'da kesildi,
+  MQ-2 beslemesi çıkarılıp yinelendi, hash doğrulandı). İlk açılış: NVS'de kayıt yok → 30 sn
+  kalibrasyon `d4111179`, ham medyan 0,0742, MAD 0,0050 → skor eşiği 0,671 (PIR yüzünden 14
+  pencere atlandı), NVS'ye kaydedildi; imza sayacı korundu (46000'dan devam). RST sonrası:
+  kalibrasyon yapılmadı, "kayıtlı d4111179" yüklendi, 10 sn ısınma + 10 ardışık sakin pencereyle
+  30 sn'de "ortama uygun"; `/api/tanik` kaynak `kayitli`, uyum `uygun`, kalite iyi. Sakin hatta skor
+  0,50–0,57 (eşiğe pay ~0,1).
 - **20 Aralık 2026, ~15:10–15:35 — tam çalıştırma (T1–T37, dal `kalici-kalibrasyon`, firmware
   1.5.1 kalıcı kalibrasyon):** 33/33 BAŞARILI (T27–T33: 11, 12, 9, 16, 7, 7, 18; yeni T34–T37: 12,
   10, 5, 8 kontrol). Sahte üreteç kapalı; gerçek kart (henüz 1.5.0) bağlıydı, testler yalnızca
